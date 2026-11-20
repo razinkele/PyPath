@@ -33,6 +33,7 @@ EwE solves both together, with its second-order time step.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
@@ -195,7 +196,17 @@ class StanzaSpaceIndex:
                     rflow = relr * (1.0 - np.exp(-z * tstanza[0]))
                 else:
                     rflow = density[rows[k - 1]]
-                w = (self.index[row] + dt * rflow) / (1.0 + dt * z)
+                if os.environ.get("PYPATH_SPIKE_BDF2_STANZA") == "1":
+                    # SPIKE: the index by BDF2 too (first step: previous = now)
+                    prev = getattr(self, "_spike_prev", {}).get(row, self.index[row])
+                    if not hasattr(self, "_spike_prev"):
+                        self._spike_prev = {}
+                    self._spike_prev[row] = self.index[row].copy()
+                    w = (4.0 * self.index[row] - prev + 2.0 * dt * rflow) / (
+                        3.0 + 2.0 * dt * z
+                    )
+                else:
+                    w = (self.index[row] + dt * rflow) / (1.0 + dt * z)
                 if move is not None:
                     w = move(row, w * self.patch_share) / self.patch_share
                 self.index[row] = np.maximum(w, 0.0)

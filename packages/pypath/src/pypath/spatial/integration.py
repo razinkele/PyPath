@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import os
 import warnings
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
@@ -1282,6 +1283,7 @@ def _run_spatial(
     # Ftime is static — snapshot once before the loop
     _ftime_snapshot = scenario.start_state.Ftime.copy()
 
+    _spike_prev = None  # SPIKE: the biomass one month back, for BDF2
     for month_idx in range(1, n_rows):
         t = month_idx * DELTA_T
 
@@ -1438,7 +1440,57 @@ def _run_spatial(
             )
             _det_out_pending = False
         first_stage = last_stage = None
-        for sub in range(rk4_steps):
+        _bdf2 = os.environ.get("PYPATH_SPIKE_BDF2") == "1"
+        if _bdf2:
+            # SPIKE: semi-implicit BDF2 on the local terms, one step a month.
+            #   (3 y1 - 4 y0 + y_1) / (2 dt) = G(y1) - z(y1) y1,  z = loss / y
+            # solved by fixed-point sweeps on the linearised form
+            #   y1 = (4 y0 - y_1 + 2 dt G) / (3 + 2 dt z).
+            # The first month takes y_1 = y0 (EwE's start), which gives 2/3 of
+            # an implicit Euler step.
+            _iters = int(os.environ.get("PYPATH_SPIKE_BDF2_ITERS", "3"))
+            _hden_all = os.environ.get("PYPATH_SPIKE_BDF2_HDEN", "once") == "all"
+            _keys = ("TotGain", "TotLoss", "NetGain", "NetLoss", "FoodGain", "LossPropToB")
+
+            def _all_rates():
+                return {k: np.zeros((n_groups + 1, n_patches)) for k in _keys}
+
+            y0 = current_biomass
+            y_prev = _spike_prev if _spike_prev is not None else y0
+            r = _all_rates()
+            _f(y0, t, DELTA_T, rates_out=r)  # start state; advances Hden once
+            first_stage = r
+            y = y0.copy()
+            for _it in range(_iters):
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    z = np.where(y > 0, r["TotLoss"] / y, 0.0)
+                y_new = (4.0 * y0 - y_prev + 2.0 * DELTA_T * r["TotGain"]) / (
+                    3.0 + 2.0 * DELTA_T * z
+                )
+                if use_fast:
+                    y_new[fast_mask] = _rk4_fast_equilibrium(r, y, y0, fast_mask, SORWT)
+                y = np.maximum(y_new, 0.0)
+                r = _all_rates()
+                if _hden_all:
+                    _f(y, t + DELTA_T, DELTA_T, rates_out=r)
+                else:
+                    with _frozen_hden(params_dict):
+                        _f(y, t + DELTA_T, DELTA_T, rates_out=r)
+            last_stage = r
+            _spike_prev = y0.copy()
+            current_biomass = y
+            if implicit_movement:
+                for row, rate in moving_rows:
+                    current_biomass[row] = implicit_diffusion_step(
+                        current_biomass[row],
+                        rate,
+                        ecospace.grid,
+                        ecospace.grid.adjacency_matrix,
+                        DELTA_T,
+                        cache=diffusion_lu,
+                        capacity=movement_capacity(ecospace, row - 1),
+                    )
+        for sub in range(0 if _bdf2 else rk4_steps):
             t_sub = t + sub * hh
             y0 = current_biomass
             r1 = _stage_rates()
