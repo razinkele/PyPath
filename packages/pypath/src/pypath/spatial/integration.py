@@ -1458,8 +1458,22 @@ def _run_spatial(
             y0 = current_biomass
             y_prev = _spike_prev if _spike_prev is not None else y0
             r = _all_rates()
-            _f(y0, t, DELTA_T, rates_out=r)  # start state; advances Hden once
+            _d = _f(y0, t, DELTA_T, rates_out=r)  # start state; advances Hden once
+            # step the run's own derivative: gain = derivative + loss (TotGain
+            # - TotLoss alone differs from it by up to 6 % of the loss)
+            _same_call_gap = _d - (r["TotGain"] - r["TotLoss"])
+            r["TotGain"] = _d + r["TotLoss"]
             first_stage = r
+            if os.environ.get("PYPATH_SPIKE_CHECK") == "1" and _spike_prev is None:
+                _gap = _same_call_gap
+                _scale = np.maximum(np.abs(r["TotLoss"]), 1e-30)
+                _rel = np.abs(_gap) / _scale
+                print("CHECK rk4_steps", rk4_steps, "implicit_movement", implicit_movement,
+                      "moving rows", len(moving_rows) if implicit_movement else None)
+                _nm = [str(n).strip() for n in params.spname]
+                _worst = np.argsort(-_rel.max(axis=1))[:8]
+                for g in _worst:
+                    print(f"CHECK {_nm[g]:16s} max |deriv - (gain-loss)| / loss = {_rel[g].max():.2e}")
             y = y0.copy()
             for _it in range(_iters):
                 with np.errstate(divide="ignore", invalid="ignore"):
@@ -1472,10 +1486,11 @@ def _run_spatial(
                 y = np.maximum(y_new, 0.0)
                 r = _all_rates()
                 if _hden_all:
-                    _f(y, t + DELTA_T, DELTA_T, rates_out=r)
+                    _d = _f(y, t + DELTA_T, DELTA_T, rates_out=r)
                 else:
                     with _frozen_hden(params_dict):
-                        _f(y, t + DELTA_T, DELTA_T, rates_out=r)
+                        _d = _f(y, t + DELTA_T, DELTA_T, rates_out=r)
+                r["TotGain"] = _d + r["TotLoss"]
             last_stage = r
             _spike_prev = y0.copy()
             current_biomass = y
