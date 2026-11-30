@@ -88,6 +88,10 @@ app_ui = ui.page_fluid(
             name="viewport",
             content="width=device-width, initial-scale=1, viewport-fit=cover",
         ),
+        # The tab icon. Relative, so it resolves under the app's own path
+        # (/pypath/); without it browsers ask the server root for
+        # /favicon.ico and get a 404.
+        ui.tags.link(rel="icon", type="image/svg+xml", href="icon_no_text.svg"),
         ui.tags.link(
             rel="stylesheet",
             href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Outfit:wght@300;400;500;600;700&display=swap",
