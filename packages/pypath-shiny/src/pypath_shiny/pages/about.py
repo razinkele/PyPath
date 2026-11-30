@@ -285,11 +285,12 @@ def about_ui():
                 ui.card_header("Speed"),
                 ui.card_body(
                     ui.p(
-                        "With numba installed, Ecosim's Runge-Kutta 4 months "
-                        "and Ecospace's cells run as compiled code (pypath-ewe "
-                        "1.26.2 and 1.26.3); runs with prey switching, "
-                        "mediation, an IBM group or a metabolic model keep the "
-                        "slower Python step. On the compiled path a simulated year of Ecosim takes about as long "
+                        "With numba installed, Ecosim's Runge-Kutta 4 and "
+                        "Adams-Bashforth months and Ecospace's cells run as "
+                        "compiled code; runs with mediation, an IBM group, a "
+                        "metabolic model, or prey switching with link forcing "
+                        "keep the slower Python step. On the compiled path a "
+                        "simulated year of Ecosim takes about as long "
                         "as in EwE-F built with optimisation, and less than in "
                         "EwE 6. Milliseconds per simulated year, measured "
                         "2026-11-30:",
@@ -324,8 +325,8 @@ def about_ui():
                     ),
                     ui.p(
                         "The Linux and Windows rows come from different "
-                        "machines. Adams-Bashforth and the continuous solvers "
-                        "are not compiled and take 10 to several hundred times "
+                        "machines. The continuous solvers are not compiled and "
+                        "take a hundred times or more "
                         "longer than RK4. Details: ",
                         _external_link(
                             "Performance Benchmarks",

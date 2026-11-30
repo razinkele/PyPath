@@ -23,9 +23,11 @@ handling time (Hden), nutrient limitation, Rpath primary production,
 multi-stanza predator ratios, search-rate forcing, MoPred, other-mortality
 forcing and moTot, imported diet, migration, link-based detritus under both
 rules (DetritusOut, DetPassedProp, DF once, pass-on) and fast-equilibrium
-groups. :func:`unsupported_reason` names anything else (mediation, prey
-switching, IBM groups, Ecospace keys, UseVarPQ, metabolic models,
-instrumentation, ...); ``rsim_run`` then keeps the Python step.
+groups, prey switching. :func:`unsupported_reason` names anything else
+(mediation, prey switching with link forcing, IBM groups, Ecospace keys,
+UseVarPQ, metabolic models, instrumentation, ...); ``rsim_run`` then keeps
+the Python step. Adams-Bashforth uses the same derivative and loop
+(:func:`_ab_month`); ``PYPATH_FAST_AB=0`` keeps its Python step alone.
 
 Setting the environment variable ``PYPATH_FAST_RK4=0`` (or ``false``,
 ``no``, ``off``) before import keeps the Python step everywhere.
@@ -47,6 +49,7 @@ from pypath.core.ecosim_deriv import (
 )
 
 FAST_RK4_ENV = "PYPATH_FAST_RK4"
+FAST_AB_ENV = "PYPATH_FAST_AB"
 
 
 def _requested(environ=os.environ) -> bool:
@@ -56,6 +59,13 @@ def _requested(environ=os.environ) -> bool:
 
 #: Whether rsim_run uses the compiled RK4 step (read at each run).
 ENABLED = bool(HAS_NUMBA and _requested())
+#: Whether rsim_run's Adams-Bashforth uses the compiled derivative.
+AB_ENABLED = os.environ.get(FAST_AB_ENV, "").strip().lower() not in (
+    "0",
+    "false",
+    "no",
+    "off",
+)
 
 
 def python_hooks_intact(*modules) -> bool:
@@ -821,6 +831,10 @@ def _deriv(y, IV, FV, A1, A2, AI, out_rates):
         else:
             ng[i] = t
             nl[i] = tl
+        if out_rates.shape[0] >= 7:
+            # Rpath's TotGain and TotLoss (deriv_vector's rates)
+            out_rates[5, i] = t
+            out_rates[6, i] = tl
     return deriv
 
 
@@ -1244,6 +1258,21 @@ class FastRK4:
         a2 = tuple(np.ascontiguousarray(a, dtype=np.float64) for a in a2)
         return iv, fv, a1, a2, self.ai
 
+    def deriv(self, state, packed, frozen=False):
+        """deriv_vector at ``state`` with a month's ``packed`` inputs.
+
+        Returns the derivative and the rates (7, n): FoodGain, FoodLoss,
+        LossPropToB, NetGain, NetLoss, TotGain, TotLoss. ``frozen`` holds
+        Hden, as ``_frozen_hden`` does.
+        """
+        iv, fv, a1, a2, ai = packed
+        if frozen:
+            iv = iv.copy()
+            iv[I_HDEN_FROZEN] = 1
+        rates = np.zeros((7, self.n))
+        d = _deriv(np.asarray(state, dtype=np.float64), iv, fv, a1, a2, ai, rates)
+        return d, rates
+
     def step(
         self, state, forcing, fish_mort, link_fish_rate, dt, n_steps=1, stage_rates=None
     ):
@@ -1326,8 +1355,9 @@ CRASH_THRESHOLD = 1e-4
     R_START_YEAR,
     R_FS_Q,
     R_MO_UNSCALED,
+    R_AB,
     R_N,
-) = range(22)
+) = range(23)
 
 # run 1-D float arrays (RA)
 (
@@ -1343,8 +1373,10 @@ CRASH_THRESHOLD = 1e-4
     Q_RISKMO,
     Q_NUT,
     Q_LOWER,
+    Q_BBASE,
+    Q_ABHIST,
     Q_N,
-) = range(13)
+) = range(15)
 
 # stanza ints (SI1: n_stanzas, rec_stanza, fixed, idx) and 2-D (SI2)
 (S_NST, S_REC, S_FIXED, S_IDX, S_I1N) = range(5)
@@ -1653,6 +1685,91 @@ def _arena_remap(VV0, QQb0, ftime, fprey, VV, QQb):
 
 
 @_njit
+def _sanitize(v):
+    """ecosim_deriv._sanitize_deriv: non-finite to 0 / +-1e6, clipped."""
+    out = np.empty(len(v))
+    for i in range(len(v)):
+        x = v[i]
+        if np.isnan(x):
+            x = 0.0
+        elif x > 1e6:
+            x = 1e6
+        elif x < -1e6:
+            x = -1e6
+        out[i] = x
+    return out
+
+
+@_njit
+def _ab_month(state, month_start, month, IV, FV, A1, A2, AI, RA, rates):
+    """rsim_run's Adams-Bashforth month (integrate_ab and its bookkeeping).
+
+    Month 1 takes one RK4 step and stores the derivative of its end state;
+    later months take the 2-step Adams-Bashforth step on the stored one,
+    with Rpath's bounds, NoIntegrate groups at their equilibrium biomass.
+    """
+    n = len(state)
+    nb = IV[I_NL] + IV[I_ND]
+    noint = RA[Q_NOINT]
+    hist = RA[Q_ABHIST]
+    bb = RA[Q_BBASE]
+    any_ni = False
+    for i in range(n):
+        if noint[i] != 0.0:
+            any_ni = True
+    if month <= 1:
+        scratch_a = np.zeros((5, n))
+        scratch_b = np.zeros((5, n))
+        new = _rk4_month(state, IV, FV, A1, A2, AI, scratch_a, scratch_b)
+        d = _sanitize(_deriv(new, IV, FV, A1, A2, AI, rates))
+        if any_ni:
+            for i in range(n):
+                if noint[i] != 0.0:
+                    d[i] = 0.0
+        for i in range(n):
+            hist[i] = d[i]
+        return new
+    d = _sanitize(_deriv(state, IV, FV, A1, A2, AI, rates))
+    h = _sanitize(hist)
+    half = FV[F_DT] / 2.0
+    new = np.empty(n)
+    for i in range(n):
+        new[i] = state[i] + half * (3.0 * d[i] - h[i])
+    for i in range(1, n):
+        if bb[i] > 0:
+            lo = bb[i] * 1e-15
+            hi = bb[i] * 1e15
+            v = new[i]
+            if v < lo:
+                v = lo
+            if v > hi:
+                v = hi
+            new[i] = v
+        elif new[i] < 0.0:
+            new[i] = 0.0
+    if any_ni:
+        for i in range(n):
+            if noint[i] != 0.0:
+                new[i] = bb[i]
+                d[i] = 0.0
+        IV[I_HDEN_FROZEN] = 1
+        _deriv(month_start.copy(), IV, FV, A1, A2, AI, rates)
+        IV[I_HDEN_FROZEN] = 0
+        for i in range(1, nb + 1):
+            if noint[i] != 0.0:
+                tg = rates[5, i]
+                tl = rates[6, i]
+                b = month_start[i]
+                if tl <= 0 or b <= 0:
+                    new[i] = b
+                else:
+                    new[i] = 0.5 * (tg / (tl / b)) + 0.5 * b
+    for i in range(n):
+        hist[i] = d[i]
+    return new
+
+
+@_njit
 def _run_months(
     m_first,
     m_last,
@@ -1734,7 +1851,7 @@ def _run_months(
     qpred = PF[4]
     ffrom = AI[J_FFROM]
     QQm = np.zeros((n, n))
-    rates = np.zeros((5, n))
+    rates = np.zeros((7, n))
     ratio = np.full(n, np.nan)
     stanza_idx = SI1[S_IDX]
     base_pred = SF1[S_BPRED]
@@ -1857,9 +1974,17 @@ def _run_months(
             for i in range(n):
                 if s_has[i] != 0.0:
                     ft_index[i] = bref[i] * ratio[i]
-        # ---- the RK4 step -------------------------------------------------
+        # ---- the step ------------------------------------------------------
         IV[I_HDEN_FROZEN] = 0
-        state = _rk4_month(state, IV, FV, A1, A2, AI, first, last)
+        if RF[R_AB] != 0:
+            if ft_start:
+                # rsim_run's start-of-month rates for the feeding-time update
+                IV[I_HDEN_FROZEN] = 1
+                _deriv(month_start.copy(), IV, FV, A1, A2, AI, first)
+                IV[I_HDEN_FROZEN] = 0
+            state = _ab_month(state, month_start, month, IV, FV, A1, A2, AI, RA, rates)
+        else:
+            state = _rk4_month(state, IV, FV, A1, A2, AI, first, last)
         for i in range(n):
             if fbio[i] > 0:
                 state[i] = fbio[i]
@@ -1891,7 +2016,9 @@ def _run_months(
                 )
             else:
                 IV[I_HDEN_FROZEN] = 1
-                rs = state.copy()
+                # Rpath takes the rates after the RK4 step, at the start of
+                # the month under AB
+                rs = month_start.copy() if RF[R_AB] != 0 else state.copy()
                 _deriv(rs.copy(), IV, FV, A1, A2, AI, rates)
                 IV[I_HDEN_FROZEN] = 0
                 _stanza_update(
@@ -2047,13 +2174,20 @@ class CompiledRun:
     """
 
     @classmethod
-    def build(cls, scenario, setup, fast: FastRK4, rk4_steps, dt, outputs):
+    def build(
+        cls, scenario, setup, fast: FastRK4, rk4_steps, dt, outputs, method="RK4"
+    ):
         try:
-            return cls(scenario, setup, fast, rk4_steps, dt, outputs)
+            return cls(scenario, setup, fast, rk4_steps, dt, outputs, method)
         except _Unsupported:
             return None
 
-    def __init__(self, scenario, setup, fast: FastRK4, rk4_steps, dt, outputs):
+    def __init__(
+        self, scenario, setup, fast: FastRK4, rk4_steps, dt, outputs, method="RK4"
+    ):
+        ab = method.upper() == "AB"
+        if ab:
+            rk4_steps = 1  # AB's first month: one RK4 step
         from pypath.core.ecosim_deriv import fishing_mortality
 
         params = scenario.params
@@ -2168,12 +2302,16 @@ class CompiledRun:
         rf[R_RISK] = int(setup.risk0 is not None)
         stz = setup.stanza_state is not None
         rf[R_STANZA] = int(stz)
+        # rsim_run reads the RK4 stages only under RK4
         rf[R_STANZA_STAGES] = int(
-            stz and bool(getattr(params, "STANZA_STAGE_RATES", False))
+            stz
+            and method.upper() == "RK4"
+            and bool(getattr(params, "STANZA_STAGE_RATES", False))
         )
         rf[R_START_YEAR] = int(scenario.start_year)
         rf[R_FS_Q] = 1
         rf[R_MO_UNSCALED] = int(bool(p.get("DETRITUS_MO_UNSCALED", False)))
+        rf[R_AB] = int(ab)
         self.rf = rf
 
         pt = np.asarray(fast.PP_type, dtype=float)[:n]
@@ -2203,6 +2341,11 @@ class CompiledRun:
             nut[:k] = np.asarray(nf, dtype=float)[:k]
         ra[Q_NUT] = nut
         ra[Q_LOWER] = np.array([float(getattr(params, "ForagingTimeLowerLimit", 0.1))])
+        bbase = p.get("Bbase")
+        if ab and bbase is None:
+            raise _Unsupported("AB without Bbase")
+        ra[Q_BBASE] = np.zeros(n) if bbase is None else np.asarray(bbase, dtype=float)
+        ra[Q_ABHIST] = np.zeros(n)
         for k in (
             Q_BBASEREF,
             Q_FTADJ,

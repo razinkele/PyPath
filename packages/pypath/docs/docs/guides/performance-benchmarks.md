@@ -3,15 +3,16 @@
 ## Engine speed beside EwE 6 and EwE-F
 
 Since pypath-ewe 1.26.2 Ecosim's RK4 months run as one loop compiled with
-[numba](https://numba.pydata.org/), and since 1.26.3 Ecospace's cells and months
-do too. Install the extra to get it: `pip install "pypath-ewe[numba]"` (the conda
+[numba](https://numba.pydata.org/), since 1.26.3 Ecospace's cells and months
+do too, and Adams-Bashforth (`method="AB"`) runs in the same compiled loop. Install the extra to get it: `pip install "pypath-ewe[numba]"` (the conda
 package includes numba). Without numba the same calculation runs in Python.
 
-The compiled RK4 month covers the EwE and Rpath rules' usual options (foraging
-arena, handling time, nutrient limitation, multi-stanza groups, forcing,
-migration, detritus, fast-equilibrium groups). A run that uses mediation, prey
-switching, IBM groups, UseVarPQ or a metabolic model keeps the Python step even
-with numba installed (`pypath.core.ecosim_fast.unsupported_reason` names the
+The compiled month covers the EwE and Rpath rules' usual options (foraging
+arena, handling time, prey switching, nutrient limitation, multi-stanza groups,
+forcing, migration, detritus, fast-equilibrium groups). A run that uses
+mediation, IBM groups, UseVarPQ, a metabolic model, or prey switching together
+with link forcing (`ForcedSearchLink`, `ForcedVulLink`) keeps the Python step
+even with numba installed (`pypath.core.ecosim_fast.unsupported_reason` names the
 cause), and so takes the pre-1.26.2 time. The figures below are for runs on the
 compiled path, after the first run of the process.
 
@@ -46,24 +47,28 @@ year and 9 to 15 times EwE 6's.
 
 What is not faster:
 
-- **Adams-Bashforth** (`method="AB"`) is not compiled: about 14-45 ms per
-  simulated year on the same models.
 - **Continuous solvers** (LSODA, BDF, Radau, DOP853) call the Python
-  derivative. On the Lithuanian Coast model 50 years take 0.11 s with RK4,
-  1.2 s with AB and 31 s with LSODA.
+  derivative. On the Lithuanian Coast model 50 years take 0.12 s with RK4,
+  0.09 s with AB and 31 s with LSODA.
+
+Adams-Bashforth on the compiled loop takes 0.3-1.8 ms per simulated year on the
+example models, 13 to 35 times less than in Python.
 - **Starting up.** The first run in a new Python process loads the compiled
   code; a whole run of a model from its files takes 1-2.5 s, most of it Python
   and numba starting.
 
 ### Switching the compiled code off
 
-The compiled paths are on by default when numba is installed. Each can be
+The compiled paths are on by default when numba is installed. Round-off
+differences grow in runs that are unstable anyway (a group collapsing to the
+biomass floor), so compare such runs by their trend, not digit by digit. Each can be
 turned off by setting an environment variable to `0` (or `false`, `no`, `off`)
 before `pypath` is imported:
 
 | Variable | Turns off | Results with it on |
 |---|---|---|
-| `PYPATH_FAST_RK4` | Ecosim's compiled RK4 month | identical to the Python path |
+| `PYPATH_FAST_RK4` | Ecosim's compiled RK4 and AB months | identical to the Python path without multi-stanza groups; with them equal to round-off (a few units in the last place a month): the stanza update's `exp` and power round differently in numba and NumPy |
+| `PYPATH_FAST_AB` | Adams-Bashforth only | as above |
 | `PYPATH_NUMBA_CONSUMPTION` | the compiled consumption kernel | identical |
 | `PYPATH_FAST_ECOSPACE` | Ecospace's compiled cell loop | identical |
 | `PYPATH_FAST_ECOSPACE_MONTH` | Ecospace's compiled month | equal to round-off (about 1e-15 relative): diffusion adds its terms in another order |

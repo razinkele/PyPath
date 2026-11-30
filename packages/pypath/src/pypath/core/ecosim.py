@@ -3325,11 +3325,27 @@ def rsim_run(
             is None
         ):
             _fast_rk4 = _ecosim_fast.FastRK4(params_dict, fishing_dict)
+    # The compiled derivative for Adams-Bashforth, under the same gates
+    _fast_ab = None
+    if not _continuous and method.upper() == "AB":
+        from pypath.core import ecosim_fast as _ecosim_fast
+
+        if (
+            _ecosim_fast.ENABLED
+            and _ecosim_fast.AB_ENABLED
+            and _ecosim_fast.python_hooks_intact(sys.modules[__name__])
+            and _ecosim_fast.unsupported_reason(
+                params_dict, fishing_dict, scenario.forcing
+            )
+            is None
+        ):
+            _fast_ab = _ecosim_fast.FastRK4(params_dict, fishing_dict)
     # ... and the whole monthly loop compiled (ecosim_fast.CompiledRun) when
     # the run has no fleet dynamics, Ecotracer or mediation
     _compiled = None
+    _fast_loop = _fast_rk4 if _fast_rk4 is not None else _fast_ab
     if (
-        _fast_rk4 is not None
+        _fast_loop is not None
         and ecotracer is None
         and fleet_dynamics is None
         and mediation is None
@@ -3337,7 +3353,7 @@ def rsim_run(
         _compiled = _ecosim_fast.CompiledRun.build(
             scenario,
             setup,
-            _fast_rk4,
+            _fast_loop,
             rk4_steps,
             dt,
             (
@@ -3349,6 +3365,7 @@ def rsim_run(
                 out_hden,
                 annual_qlink,
             ),
+            **({"method": "AB"} if _fast_ab is not None else {}),
         )
     if _compiled is not None:
         if on_month is None:
@@ -3493,6 +3510,36 @@ def rsim_run(
             if _fg_from_stage:
                 _fg_rates = _stages["first"]
                 _fg_ftime = np.asarray(_fg_rates["FoodGain"], dtype=float)
+        elif method.upper() == "AB" and _fast_ab is not None:
+            # integrate_ab and its bookkeeping below, on the compiled derivative
+            _ab_packed = _fast_ab.month(forcing_dict, _month_f, _month_link_f, 1, dt)
+            if month <= 1:
+                state = _fast_ab.step(state, forcing_dict, _month_f, _month_link_f, dt)
+                new_deriv, _ = _fast_ab.deriv(state, _ab_packed)
+                new_deriv = np.nan_to_num(new_deriv, nan=0.0, posinf=1e6, neginf=-1e6)
+                new_deriv = np.clip(new_deriv, -1e6, 1e6)
+                if np.any(no_integrate_mask):
+                    new_deriv[no_integrate_mask] = 0.0
+            else:
+                state, new_deriv = _ab_step_compiled(
+                    _fast_ab, _ab_packed, state, derivs_history, params_dict, dt
+                )
+                if np.any(no_integrate_mask):
+                    from pypath.core.ecosim_deriv import compute_biomeq
+
+                    _, _eq = _fast_ab.deriv(month_start_state, _ab_packed, frozen=True)
+                    for i in np.where(no_integrate_mask)[0]:
+                        if i == 0 or i > params.NUM_LIVING + params.NUM_DEAD:
+                            continue
+                        state[i] = compute_biomeq(
+                            float(_eq[5, i]),
+                            float(_eq[6, i]),
+                            float(month_start_state[i]),
+                        )
+                    new_deriv[no_integrate_mask] = 0.0
+            derivs_history.insert(0, new_deriv)
+            if len(derivs_history) > 1:
+                derivs_history.pop()
         elif method.upper() == "AB":
             # Warmup: use RK4 for the first month to populate derivative history
             # before switching to Adams-Bashforth 2-step (matching Rpath)
@@ -3778,14 +3825,19 @@ def rsim_run(
             else:
                 rate_state = month_start_state if method.upper() == "AB" else state
                 stanza_rates: dict = {}
-                with _frozen_hden(params_dict):
-                    deriv_vector(
-                        rate_state.copy(),
-                        params_dict,
-                        forcing_dict,
-                        fishing_dict,
-                        rates=stanza_rates,
-                    )
+                if _fast_ab is not None:
+                    _, _sr_rates = _fast_ab.deriv(rate_state, _ab_packed, frozen=True)
+                    stanza_rates["FoodGain"] = _sr_rates[0]
+                    stanza_rates["LossPropToB"] = _sr_rates[2]
+                else:
+                    with _frozen_hden(params_dict):
+                        deriv_vector(
+                            rate_state.copy(),
+                            params_dict,
+                            forcing_dict,
+                            fishing_dict,
+                            rates=stanza_rates,
+                        )
                 split_update(
                     stanzas_obj,
                     stanza_state,
@@ -4482,6 +4534,38 @@ def _compute_Q_matrix(
             QQ[0, pred] = QQbase[0, pred] / Bbase[pred] * BB[pred]
 
     return QQ
+
+
+def _ab_step_compiled(fast, packed, state, derivs_history, params_dict, dt):
+    """integrate_ab on the compiled derivative (``fast.deriv``).
+
+    The same arithmetic as :func:`integrate_ab` without its instrumentation,
+    which the compiled path refuses.
+    """
+    from pypath.core.ecosim_deriv import _sanitize_deriv
+
+    deriv_current, _ = fast.deriv(state, packed)
+    deriv_current = _sanitize_deriv(deriv_current)
+    if len(derivs_history) >= 1:
+        new_state = state + (dt / 2.0) * (
+            3.0 * deriv_current - _sanitize_deriv(np.asarray(derivs_history[0]))
+        )
+    else:
+        new_state = state + dt * deriv_current
+    Bbase = params_dict.get("Bbase", state)
+    pos_mask = Bbase[1:] > 0
+    new_state[1:] = np.where(
+        pos_mask,
+        np.clip(new_state[1:], Bbase[1:] * 1e-15, Bbase[1:] * 1e15),
+        np.maximum(new_state[1:], 0.0),
+    )
+    no_integrate = (
+        np.asarray(params_dict.get("NoIntegrate", np.zeros(len(new_state)))) != 0
+    )
+    if np.any(no_integrate) and params_dict.get("Bbase") is not None:
+        new_state[no_integrate] = params_dict["Bbase"][no_integrate]
+        deriv_current[no_integrate] = 0.0
+    return new_state, deriv_current
 
 
 # The functions as defined in this module, for pypath.core.ecosim_fast: it
