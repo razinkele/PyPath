@@ -1773,7 +1773,8 @@ def ecosim_server(
                 ),
                 ui.h6("Running a Simulation"),
                 ui.p(
-                    "RK4 and AB run as compiled code unless the scenario uses "
+                    "With numba installed, RK4 and AB run as compiled code "
+                    "unless the scenario uses "
                     "mediation, a metabolic model, or prey switching with "
                     "link forcing; the continuous methods are not compiled. "
                     "The first run after the server starts adds a few seconds "
