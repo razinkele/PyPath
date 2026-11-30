@@ -429,6 +429,8 @@ def read_box_series(
     box_tables = _MonthlyMeans() if monthly else []
     flow_tables = _MonthlyMeans() if monthly else []
     boxes = variables = sec_from = sec_to = None
+    # older files list the open boundaries in a table of their own ("OBC")
+    obc_ends = None
     # the record being read: kept only once it is complete, so a table can
     # never be paired with another record's time
     pending: dict = {}
@@ -443,6 +445,8 @@ def read_box_series(
             lacks = "box table"
         elif sec_from is not None and "flow" not in pending:
             lacks = "section table"
+        elif obc_ends is not None and "obc" not in pending:
+            lacks = "OBC table"
         elif "flow" in pending and times and not len(flow_tables):
             raise ValueError(
                 f"the record at {stamp} has sections, earlier records have none"
@@ -481,17 +485,22 @@ def read_box_series(
                         break
                     _, tokens = data_line()
                     pending["stamp"] = _parse_stamp(tokens[-1])
-                elif text.startswith("#") and text.split()[1:3] == ["boxes", "nvars"]:
+                elif text.startswith("#") and text.split()[1:3] in (
+                    ["boxes", "nvars"],
+                    ["boxes"],
+                ):
                     if not pending or "boxes" in pending:
                         continue  # not the box table of a time record
                     _, tokens = data_line()
-                    n_boxes, n_vars = int(tokens[0]), int(tokens[1])
+                    n_boxes = int(tokens[0])
                     if not 0 < n_boxes <= _MAX_BOXES:
                         raise ValueError(f"{n_boxes} boxes cannot be right")
-                    if not 0 < n_vars <= _MAX_BOX_VARIABLES:
-                        raise ValueError(f"{n_vars} variables cannot be right")
                     _, header = next(lines)
                     names = header.replace("#", " ").split()[1:]
+                    # older files give no variable count: the header names them
+                    n_vars = int(tokens[1]) if len(tokens) > 1 else len(names)
+                    if not 0 < n_vars <= _MAX_BOX_VARIABLES:
+                        raise ValueError(f"{n_vars} variables cannot be right")
                     if len(names) != n_vars:
                         raise ValueError(
                             f"{n_vars} variables announced, {len(names)} named"
@@ -517,13 +526,17 @@ def read_box_series(
                     n_sections = int(tokens[0])
                     if not 0 <= n_sections <= _MAX_SECTIONS:
                         raise ValueError(f"{n_sections} sections cannot be right")
-                    next(lines)  # the column header
+                    # the column header: newer files number each section
+                    # ("# section from to ..."), older ones do not
+                    lineno, header = next(lines)
+                    columns = header.lstrip("#").split()
+                    first = 1 if columns[:1] == ["section"] else 0
                     ends = np.empty((n_sections, 2), dtype=int)
                     flow = np.empty((n_sections, 3))
                     for k in range(n_sections):
                         _, tokens = data_line()
-                        ends[k] = int(tokens[1]), int(tokens[2])
-                        flow[k] = [float(v) for v in tokens[3:6]]
+                        ends[k] = int(tokens[first]), int(tokens[first + 1])
+                        flow[k] = [float(v) for v in tokens[first + 2 : first + 5]]
                     if sec_from is None:
                         sec_from, sec_to = ends[:, 0].copy(), ends[:, 1].copy()
                     elif not (
@@ -532,6 +545,30 @@ def read_box_series(
                     ):
                         raise ValueError("the sections differ from the first record's")
                     pending["flow"] = flow
+                elif text.startswith("#") and text.split()[1:] == ["obc"]:
+                    # older files: the open boundaries' flows, after the
+                    # sections; kept as sections from a negative box, as
+                    # newer files list them. "0 0" rows are placeholders.
+                    if "flow" not in pending or "obc" in pending:
+                        continue
+                    _, tokens = data_line()
+                    n_obc = int(tokens[0])
+                    if not 0 <= n_obc <= _MAX_SECTIONS:
+                        raise ValueError(f"{n_obc} open boundaries cannot be right")
+                    next(lines)  # the column header: from to total positive negative
+                    rows = [data_line()[1] for _ in range(n_obc)]
+                    ends = np.array([[int(r[0]), int(r[1])] for r in rows], dtype=int)
+                    flow = np.array([[float(v) for v in r[2:5]] for r in rows])
+                    keep = ~np.all(ends.reshape(-1, 2) == 0, axis=1)
+                    ends, flow = ends.reshape(-1, 2)[keep], flow.reshape(-1, 3)[keep]
+                    if obc_ends is None:
+                        obc_ends = ends.copy()
+                    elif not np.array_equal(ends, obc_ends):
+                        raise ValueError(
+                            "the open boundaries differ from the first record's"
+                        )
+                    pending["flow"] = np.vstack([pending["flow"], flow])
+                    pending["obc"] = True
             except (ValueError, IndexError, StopIteration) as exc:
                 raise ValueError(f"{path}, near line {lineno}: {exc}") from exc
         else:
@@ -548,6 +585,9 @@ def read_box_series(
         times = box_tables.months
     n = len(times)
     logger.debug("%s: %d records, %d boxes", path, n, len(boxes))
+    if obc_ends is not None and sec_from is not None:
+        sec_from = np.concatenate([sec_from, obc_ends[:, 0]])
+        sec_to = np.concatenate([sec_to, obc_ends[:, 1]])
 
     def flows(tables) -> np.ndarray:
         return np.stack(tables[:n]) if len(flow_tables) else np.empty((n, 0, 3))

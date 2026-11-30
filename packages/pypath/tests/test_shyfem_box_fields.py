@@ -22,8 +22,18 @@ pytestmark = pytest.mark.filterwarnings(
 )
 
 
-def _box_file(tmp_path, boxes=(1, 2, 3), hours=24 * 59, sections=True, name="b.txt"):
+def _box_file(
+    tmp_path,
+    boxes=(1, 2, 3),
+    hours=24 * 59,
+    sections=True,
+    name="b.txt",
+    numbered=True,
+):
     """An hourly boxes_2d.txt for January and February 2001.
+
+    ``numbered=False`` writes the older section table, whose rows have no
+    section number (``from to total positive negative``).
 
     temp = 10 x box in January and 20 x box in February; salt = box; volume
     = 1e6 x box. Records are stamped at the end of their hour, as SHYFEM's.
@@ -46,13 +56,18 @@ def _box_file(tmp_path, boxes=(1, 2, 3), hours=24 * 59, sections=True, name="b.t
         for b in reversed(boxes):
             lines.append(f"   {b}  {factor * b:.5f}  {float(b):.5f}  {b * 1e6:.6E}")
         if sections:
-            lines += [
-                "#   sections",
-                "          2",
-                "# section  from    to         total      positive      negative",
-                f"        1     {boxes[0]}    {boxes[1]}  0.500000E+02  0.700000E+02  0.200000E+02",
-                f"        2    -1     {boxes[0]} -0.100000E+02  0.000000E+00  0.100000E+02",
+            rows = [
+                f"     {boxes[0]}    {boxes[1]}  0.500000E+02  0.700000E+02  0.200000E+02",
+                f"    -1     {boxes[0]} -0.100000E+02  0.000000E+00  0.100000E+02",
             ]
+            if numbered:
+                header = (
+                    "# section  from    to         total      positive      negative"
+                )
+                rows = [f"        {k}{row}" for k, row in enumerate(rows, start=1)]
+            else:
+                header = "# from    to         total      positive      negative"
+            lines += ["#   sections", "          2", header, *rows]
     path = tmp_path / name
     path.write_text("\n".join(lines) + "\n")
     return path
@@ -97,6 +112,15 @@ def test_read_box_series_values_times_and_sections(tmp_path):
     np.testing.assert_allclose(series.section_flow[0, 0], [50.0, 70.0, 20.0])
     with pytest.raises(KeyError, match="oxygen"):
         series.variable("oxygen")
+
+
+def test_the_older_section_table_without_section_numbers_is_read(tmp_path):
+    older = read_box_series(_box_file(tmp_path, hours=48, numbered=False))
+    newer = read_box_series(_box_file(tmp_path, hours=48, name="n.txt"))
+    assert older.section_from.tolist() == [1, -1]
+    assert older.section_to.tolist() == [2, 1]
+    np.testing.assert_array_equal(older.section_flow, newer.section_flow)
+    np.testing.assert_array_equal(older.values, newer.values)
 
 
 def test_read_box_series_without_sections_and_with_a_record_limit(tmp_path):
