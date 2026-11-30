@@ -493,6 +493,76 @@ def create_cell_styles(
 # =============================================================================
 
 
+#: The shading colours of the value tables, as CSS custom properties holding
+#: an "r, g, b" triple (custom.css sets them per theme) and their fallbacks.
+SHADE_DIET = "var(--pp-shade-diet, 13, 148, 136)"
+SHADE_LANDINGS = "var(--pp-shade-landings, 37, 99, 235)"
+SHADE_DISCARDS = "var(--pp-shade-discards, 234, 88, 12)"
+#: The opacity of the faintest and of the strongest shaded cell: light enough
+#: at the top for the numbers to stay readable in both themes.
+SHADE_ALPHA_MIN = 0.08
+SHADE_ALPHA_MAX = 0.55
+
+
+def value_shading_styles(
+    df: pd.DataFrame,
+    colors: Dict[str, str],
+    scale_max: Optional[float] = None,
+    sqrt: bool = False,
+    skip: Optional[List[Dict[str, Any]]] = None,
+) -> List[Dict[str, Any]]:
+    """DataGrid styles that shade each positive cell by its value.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        The table as displayed; non-numeric cells are left alone.
+    colors : dict
+        Column name -> colour (an "r, g, b" triple or a CSS ``var()`` giving
+        one) for the columns to shade.
+    scale_max : float, optional
+        The value of the strongest shade; by default the largest value of the
+        shaded columns. Values above it take the strongest shade.
+    sqrt : bool
+        Shade by the square root of value / scale_max, so that small values
+        stay visible beside large ones (catches); else linearly (fractions).
+    skip : list of dict, optional
+        Styles already set (``create_cell_styles``): their cells keep them.
+
+    Returns
+    -------
+    list of dict
+        One ``{"location": "body", "rows", "cols", "style"}`` per shaded cell.
+    """
+    taken = {(s.get("rows"), s.get("cols")) for s in (skip or [])}
+    cols = [c for c in colors if c in df.columns]
+    if not cols:
+        return []
+    values = df[cols].apply(pd.to_numeric, errors="coerce")
+    top = float(np.nanmax(values.to_numpy())) if scale_max is None else scale_max
+    if not np.isfinite(top) or top <= 0:
+        return []
+    styles: List[Dict[str, Any]] = []
+    for col in cols:
+        j = int(df.columns.get_loc(col))
+        for i, v in enumerate(values[col].to_numpy()):
+            if not (np.isfinite(v) and v > 0) or (i, j) in taken:
+                continue
+            level = min(v / top, 1.0)
+            if sqrt:
+                level = level**0.5
+            alpha = SHADE_ALPHA_MIN + (SHADE_ALPHA_MAX - SHADE_ALPHA_MIN) * level
+            styles.append(
+                {
+                    "location": "body",
+                    "rows": i,
+                    "cols": j,
+                    "style": {"background-color": f"rgba({colors[col]}, {alpha:.3f})"},
+                }
+            )
+    return styles
+
+
 def get_model_info(model: Any) -> Optional[Dict[str, Any]]:
     """Extract comprehensive model information from Rpath or RpathParams object.
 

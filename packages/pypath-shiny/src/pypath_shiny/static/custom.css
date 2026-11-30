@@ -37,6 +37,10 @@
   --pp-cell-remark-line: #f0ad4e;
   --pp-cell-stanza-bg: #e6f3ff;
   --pp-cell-stanza-line: #0066cc;
+  /* Value shading of the diet and fisheries tables: "r, g, b" for rgba() */
+  --pp-shade-diet: 13, 148, 136;
+  --pp-shade-landings: 37, 99, 235;
+  --pp-shade-discards: 234, 88, 12;
 
   /* Feedback */
   --pp-success: #10b981;
@@ -82,6 +86,9 @@
   --pp-cell-remark-line: #f59e0b;
   --pp-cell-stanza-bg: #12304d;
   --pp-cell-stanza-line: #38bdf8;
+  --pp-shade-diet: 45, 212, 191;
+  --pp-shade-landings: 96, 165, 250;
+  --pp-shade-discards: 251, 146, 60;
   --pp-marine: #60a5fa;
   --pp-teal: #38bdf8;
   --pp-teal-dark: #7dd3fc;
