@@ -6,6 +6,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.26.5 (2026-11-30)
+
+### Bug Fixes
+
+- **ecosim**: Prey switching with link forcing keeps the continuous path in Python
+  ([`4be4e4b`](https://github.com/razinkele/PyPath/commit/4be4e4b6e313501e9ae874823ebf75a57f6ef8df))
+
+### Performance Improvements
+
+- **ecosim**: Feeding-time states and nutrient limitation on the compiled continuous path
+  ([`15a5e5a`](https://github.com/razinkele/PyPath/commit/15a5e5a65350380d23150b034792eb3570fb77c0))
+
+
 ## v1.26.4 (2026-11-30)
 
 ### Performance Improvements
