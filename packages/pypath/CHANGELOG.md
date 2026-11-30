@@ -6,6 +6,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.26.4 (2026-11-30)
+
+### Performance Improvements
+
+- **ecosim**: Compile Adams-Bashforth
+  ([`56f3960`](https://github.com/razinkele/PyPath/commit/56f39601042d2de3742c90767e315dd481721cda))
+
+- **ecosim**: Compile the continuous solvers' right-hand side
+  ([`ae612fc`](https://github.com/razinkele/PyPath/commit/ae612fc8c7046c3c6e1e82f0ffb5e16b81b19440))
+
+
 ## v1.26.3 (2026-11-30)
 
 With numba installed, Ecospace runs compiled: the cells of a month in one loop, EwE
