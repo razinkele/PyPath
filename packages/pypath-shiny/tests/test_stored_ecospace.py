@@ -285,7 +285,8 @@ def test_the_pages_are_wired_for_the_new_routes():
 
 
 def test_run_times_are_worded_by_size():
-    assert _duration_text(0.2) == "1 seconds"
+    assert _duration_text(0.2) == "a second"  # callers say "about"
+    assert _duration_text(5) == "5 seconds"
     assert _duration_text(90) == "90 seconds"
     assert _duration_text(600) == "10 minutes"
     assert _duration_text(3 * 3600) == "3.0 hours"

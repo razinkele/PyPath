@@ -33,20 +33,22 @@ __all__ = [
 MAX_MESH_BYTES = 64 * 1024 * 1024
 MAX_MESH_ELEMENTS = 500_000
 
-# Seconds of a spatial run on the server per patch and month, at one RK4
-# sub-step a month (models under the EwE rule): a part that does not depend
-# on the model, and a part per group. From runs of 5 to 73 groups on 29 to
-# 2,027 patches (measured ms per patch-month: 5 groups 1.15, 20 groups 1.4 to
-# 1.5, 23 groups 1.6, 45 groups 1.9, 73 groups 2.9); the estimate is within a
-# quarter above each of them. One rate per group, as before, was right for 5
-# groups and six times too high for 73.
-_SECONDS_PER_PATCH_MONTH = 1.05e-3
-_SECONDS_PER_PATCH_MONTH_GROUP = 3.0e-5
-# The time grows with the sub-steps a month (measured: 2 sub-steps 2.00
-# times, 4 sub-steps 3.95 times). Under the Rpath rule, which has no groups
-# to solve at equilibrium in every stage, a sub-step costs less: its 4
-# sub-steps took 1.72 times the EwE rule's one.
-_RPATH_RULE_SUBSTEP_COST = 0.43
+# Seconds of a spatial run on the server, compiled Ecospace (pypath-ewe
+# 1.26.4, measured 2026-11-30 on 5 to 45 groups, 29 to 2,027 patches). Per
+# patch and RK4 sub-step a month, a part that grows with the groups and
+# faster than linearly (the links): _K0 + _K1 g + _K2 g^2; and per month a
+# part that does not depend on the patches (_M0 + _M1 g), which is most of a
+# run on a few dozen boxes. The estimate is at most half above each run it
+# was fitted to (test_mesh_grids) and never below one.
+_K0 = 2.6e-7
+_K1 = 5.2e-7
+_K2 = 1.13e-8
+_M0 = 4.5e-4
+_M1 = 1.0e-5
+# Under the Rpath rule, which has no groups to solve at equilibrium in every
+# stage, a sub-step costs less: its 4 sub-steps took 3.1 times the EwE rule's
+# one.
+_RPATH_RULE_SUBSTEP_COST = 0.78
 
 UNIT_LABELS = {"degrees": "degrees (longitude, latitude)", "m": "metres", "km": "km"}
 
@@ -170,10 +172,9 @@ def estimated_run_seconds(
     equilibrium (``RK4_FAST_EQUILIBRIUM``, the EwE rule). The defaults are a
     model under the EwE rule.
     """
-    per_patch_month = (
-        _SECONDS_PER_PATCH_MONTH + _SECONDS_PER_PATCH_MONTH_GROUP * n_groups
-    )
-    per_substep = 1.0 if fast_equilibrium else _RPATH_RULE_SUBSTEP_COST
-    return (
-        per_patch_month * n_patches * 12.0 * years * max(int(substeps), 1) * per_substep
-    )
+    g = float(n_groups)
+    per_patch_substep = _K0 + _K1 * g + _K2 * g * g
+    per_month = _M0 + _M1 * g
+    substep_cost = 1.0 if fast_equilibrium else _RPATH_RULE_SUBSTEP_COST
+    substep_cost *= max(int(substeps), 1)
+    return 12.0 * years * (per_month + n_patches * per_patch_substep * substep_cost)
