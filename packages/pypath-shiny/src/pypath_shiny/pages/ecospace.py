@@ -231,8 +231,10 @@ WIZARD_ORIGIN = "the Ecospace Wizard's configuration"
 
 def _duration_text(seconds: float) -> str:
     """A run time for a note: seconds below two minutes, then minutes, hours."""
+    if seconds < 1.5:
+        return "about a second"
     if seconds < 120:
-        return f"{max(seconds, 1):.0f} seconds"
+        return f"{seconds:.0f} seconds"
     if seconds < 2 * 3600:
         return f"{seconds / 60:.0f} minutes"
     return f"{seconds / 3600:.1f} hours"
@@ -1600,13 +1602,13 @@ def ecospace_server(
                 )
             )
         if n_patches > SPATIAL.huge_grid_threshold:
-            minutes = estimated_run_seconds(n_patches, 20, 10) / 60.0
+            seconds = estimated_run_seconds(n_patches, 20, 10)
             notes.append(
                 ui.p(
-                    f"A run on {n_patches:,} patches is slow: about "
-                    f"{minutes:,.0f} minutes for a 20-group model over 10 years "
-                    "under the EwE rule (one sub-step a month; more sub-steps "
-                    "take that many times as long).",
+                    f"A run on {n_patches:,} patches takes about "
+                    f"{_duration_text(seconds)} for a 20-group model over 10 "
+                    "years under the EwE rule (one sub-step a month; more "
+                    "sub-steps take up to that many times as long).",
                     class_="text-warning small mb-1",
                 )
             )
