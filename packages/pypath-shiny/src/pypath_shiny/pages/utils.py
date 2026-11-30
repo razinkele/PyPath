@@ -539,6 +539,8 @@ def value_shading_styles(
     if not cols:
         return []
     values = df[cols].apply(pd.to_numeric, errors="coerce")
+    if values.empty:
+        return []
     top = float(np.nanmax(values.to_numpy())) if scale_max is None else scale_max
     if not np.isfinite(top) or top <= 0:
         return []

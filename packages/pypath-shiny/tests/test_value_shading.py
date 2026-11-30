@@ -53,7 +53,14 @@ def test_text_and_empty_tables_are_left_alone():
     assert value_shading_styles(df, {"Missing": SHADE_DIET}) == []
 
 
+def test_a_table_without_rows_has_no_shading():
+    df = pd.DataFrame({"Group": [], "F_Land": [], "F_Disc": []})
+    assert value_shading_styles(df, {"F_Land": "1, 2, 3", "F_Disc": "4, 5, 6"}) == []
+
+
 def test_both_tables_use_the_shading():
     diet = inspect.getsource(ecopath.ecopath_server)
     assert "value_shading_styles(" in diet
     assert "SHADE_LANDINGS" in diet and "SHADE_DISCARDS" in diet
+    # styles as a function of the data: Shiny shades again after an edit
+    assert diet.count("def styles(data: pd.DataFrame)") == 2
