@@ -7,6 +7,14 @@ Since pypath-ewe 1.26.2 Ecosim's RK4 months run as one loop compiled with
 do too. Install the extra to get it: `pip install "pypath-ewe[numba]"` (the conda
 package includes numba). Without numba the same calculation runs in Python.
 
+The compiled RK4 month covers the EwE and Rpath rules' usual options (foraging
+arena, handling time, nutrient limitation, multi-stanza groups, forcing,
+migration, detritus, fast-equilibrium groups). A run that uses mediation, prey
+switching, IBM groups, UseVarPQ or a metabolic model keeps the Python step even
+with numba installed (`pypath.core.ecosim_fast.unsupported_reason` names the
+cause), and so takes the pre-1.26.2 time. The figures below are for runs on the
+compiled path, after the first run of the process.
+
 Measured on 2026-11-30 with pypath-ewe 1.26.3, `scripts/benchmark_engines.py`,
 one thread. Times are milliseconds per simulated year of Ecosim with RK4: the
 slope of the wall time over runs of 10, 20 and 40 years.

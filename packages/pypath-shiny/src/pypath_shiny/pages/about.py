@@ -285,9 +285,11 @@ def about_ui():
                 ui.card_header("Speed"),
                 ui.card_body(
                     ui.p(
-                        "Ecosim's Runge-Kutta 4 months and Ecospace's cells run "
-                        "as code compiled with numba (pypath-ewe 1.26.2 and "
-                        "1.26.3). A simulated year of Ecosim takes about as long "
+                        "With numba installed, Ecosim's Runge-Kutta 4 months "
+                        "and Ecospace's cells run as compiled code (pypath-ewe "
+                        "1.26.2 and 1.26.3); runs with prey switching, "
+                        "mediation, an IBM group or a metabolic model keep the "
+                        "slower Python step. On the compiled path a simulated year of Ecosim takes about as long "
                         "as in EwE-F built with optimisation, and less than in "
                         "EwE 6. Milliseconds per simulated year, measured "
                         "2026-11-30:",
