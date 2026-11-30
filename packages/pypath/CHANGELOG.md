@@ -6,6 +6,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.26.3 (2026-11-30)
+
+### Performance Improvements
+
+- **ecospace**: Batch EwE-calibrated runs and compile the cell loop with numba
+  ([#193](https://github.com/razinkele/PyPath/pull/193),
+  [`a5af61f`](https://github.com/razinkele/PyPath/commit/a5af61fe802d3d987de732721b4546b99b86fe1b))
+
+- **ecospace**: Run the RK4 months on the compiled derivative, compiled diffusion
+  ([#194](https://github.com/razinkele/PyPath/pull/194),
+  [`79b95f9`](https://github.com/razinkele/PyPath/commit/79b95f963320e570a89427c0868d87887913d24e))
+
+
 ## v1.26.2 (2026-11-27)
 
 ### Performance Improvements
