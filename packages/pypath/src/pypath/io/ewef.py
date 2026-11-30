@@ -598,8 +598,9 @@ def _read_vulnerabilities(
                 missing.append(f"{pred} eats {prey}")
     if missing:
         warnings.warn(
-            f"EwE-F gives no vulnerability for diet links {missing}: EwE-F's Ecosim "
-            "skips them; PyPath keeps them at the default vulnerability, as EwE 6 does",
+            f"EwE-F gives no vulnerability for diet links {missing}: PyPath keeps "
+            "them at the default vulnerability, as EwE 6 does (Ecosim-F builds "
+            "before 2026-12-01 drop such links)",
             UserWarning,
             stacklevel=3,
         )
