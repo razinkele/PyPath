@@ -282,6 +282,62 @@ def about_ui():
                 ),
             ),
             ui.card(
+                ui.card_header("Speed"),
+                ui.card_body(
+                    ui.p(
+                        "With numba installed, Ecosim's Runge-Kutta 4 months "
+                        "and Ecospace's cells run as compiled code (pypath-ewe "
+                        "1.26.2 and 1.26.3); runs with prey switching, "
+                        "mediation, an IBM group or a metabolic model keep the "
+                        "slower Python step. On the compiled path a simulated year of Ecosim takes about as long "
+                        "as in EwE-F built with optimisation, and less than in "
+                        "EwE 6. Milliseconds per simulated year, measured "
+                        "2026-11-30:",
+                    ),
+                    ui.tags.table(
+                        ui.tags.thead(
+                            ui.tags.tr(
+                                ui.tags.th("Model"),
+                                ui.tags.th("PyPath", class_="text-end"),
+                                ui.tags.th("EwE-F (-O2)", class_="text-end"),
+                                ui.tags.th("EwE 6", class_="text-end"),
+                            )
+                        ),
+                        ui.tags.tbody(
+                            *[
+                                ui.tags.tr(
+                                    ui.tags.td(name),
+                                    ui.tags.td(pypath_ms, class_="text-end"),
+                                    ui.tags.td(ewef_ms, class_="text-end"),
+                                    ui.tags.td(ewe6_ms, class_="text-end"),
+                                )
+                                for name, pypath_ms, ewef_ms, ewe6_ms in (
+                                    ("Central Baltic (Linux)", "0.99", "1.07", "-"),
+                                    ("Curonian Lagoon (Linux)", "0.79", "0.78", "-"),
+                                    ("Lithuanian Coast (Linux)", "2.41", "3.95", "-"),
+                                    ("Black Sea (Windows)", "0.52", "-", "1.68"),
+                                    ("LT2022 (Windows)", "0.75", "-", "5.37"),
+                                )
+                            ]
+                        ),
+                        class_="table table-sm w-auto",
+                    ),
+                    ui.p(
+                        "The Linux and Windows rows come from different "
+                        "machines. Adams-Bashforth and the continuous solvers "
+                        "are not compiled and take 10 to several hundred times "
+                        "longer than RK4. Details: ",
+                        _external_link(
+                            "Performance Benchmarks",
+                            "https://razinkele.github.io/PyPath/guides/"
+                            "performance-benchmarks/",
+                        ),
+                        ".",
+                        class_="text-muted small mb-0",
+                    ),
+                ),
+            ),
+            ui.card(
                 ui.card_header("Example Models"),
                 ui.card_body(
                     ui.p(
