@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.27.1 (2026-11-30)
+
+### Bug Fixes
+
+- **io**: EwE-F imports apply nutrient forcing and handling time
+  ([`6546cea`](https://github.com/razinkele/PyPath/commit/6546cead8b011a6417976a2ba27c1f83717fdd8f))
+
+
 ## v1.27.0 (2026-11-30)
 
 ### Features
