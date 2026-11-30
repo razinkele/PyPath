@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.25.2 (2026-11-30)
+
+### Bug Fixes
+
+- **shiny**: Theme button label after reload, light logo on the dark theme
+  ([`efb75a9`](https://github.com/razinkele/PyPath/commit/efb75a9b7ea9a9bd27fd5cc72491f68315c647c7))
+
+
 ## v1.25.1 (2026-11-30)
 
 ### Features
