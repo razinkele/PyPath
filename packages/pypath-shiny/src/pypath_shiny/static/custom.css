@@ -400,6 +400,11 @@ a:hover {
   height: 26px;
 }
 
+/* The logo is single-colour black: turn it light on the dark theme. */
+[data-bs-theme="dark"] .pypath-topbar .pypath-brand img {
+  filter: invert(1);
+}
+
 .nav-collapse-btn {
   margin-right: 0.6rem;
   color: var(--pp-text-secondary);

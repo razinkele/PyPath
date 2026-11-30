@@ -114,7 +114,7 @@ app_ui = ui.page_fluid(
                   button.setAttribute('aria-pressed', String(darkMode));
                   const icon = button.querySelector('.bi');
                   if (icon) {
-                    icon.className = 'bi ' + nextIcon;
+                    icon.className = 'bi ' + nextIcon + ' me-1';
                   }
                 }
                 localStorage.setItem(storageKey, darkMode ? 'dark' : 'light');
@@ -128,7 +128,13 @@ app_ui = ui.page_fluid(
               };
               const savedTheme = localStorage.getItem(storageKey);
               const preferredDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-              applyTheme(savedTheme ? savedTheme === 'dark' : preferredDark);
+              const startDark = savedTheme ? savedTheme === 'dark' : preferredDark;
+              applyTheme(startDark);
+              // This runs in <head>, before the header's button exists:
+              // set its label and icon again once the page is parsed.
+              document.addEventListener('DOMContentLoaded', function() {
+                applyTheme(startDark);
+              });
               document.addEventListener('click', function(event) {
                 const button = event.target.closest('[data-theme-toggle="true"]');
                 if (!button) return;
