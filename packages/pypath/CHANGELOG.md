@@ -8,6 +8,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 ## v1.26.3 (2026-11-30)
 
+Ecospace runs compiled with numba: the cells of a month in one loop, EwE
+databases' calibrated runs included, then the whole RK4 month with its
+diffusion. Results equal the Python path to round-off (about 1e-15 relative,
+from the diffusion's order of sums); `PYPATH_FAST_ECOSPACE_MONTH=0` keeps the
+exact path, `PYPATH_FAST_ECOSPACE=0` the derivative in Python. See the
+[Performance Benchmarks](https://razinkele.github.io/PyPath/guides/performance-benchmarks/)
+guide for timings beside EwE 6 and EwE-F.
+
 ### Performance Improvements
 
 - **ecospace**: Batch EwE-calibrated runs and compile the cell loop with numba
@@ -20,6 +28,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 
 ## v1.26.2 (2026-11-27)
+
+Ecosim's RK4 month runs as one loop compiled with numba, with results identical
+to the Python path. A simulated year now takes about 1-2.5 ms, as long as in
+EwE-F built with `-O2` and less than in EwE 6 (24-43 ms in 1.26.0, on the same machine).
+`PYPATH_FAST_RK4=0` keeps the Python step. Adams-Bashforth and the continuous
+solvers are not compiled.
 
 ### Performance Improvements
 
