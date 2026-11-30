@@ -325,9 +325,9 @@ def about_ui():
                     ),
                     ui.p(
                         "The Linux and Windows rows come from different "
-                        "machines. The continuous solvers are not compiled and "
-                        "take a hundred times or more "
-                        "longer than RK4. Details: ",
+                        "machines. The continuous solvers also run compiled "
+                        "but take 30 to 100 times longer than RK4, as they "
+                        "solve the equations to a tolerance. Details: ",
                         _external_link(
                             "Performance Benchmarks",
                             "https://razinkele.github.io/PyPath/guides/"

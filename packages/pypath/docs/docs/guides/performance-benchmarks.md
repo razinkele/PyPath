@@ -45,14 +45,22 @@ The two tables come from different machines; do not rank EwE 6 against EwE-F
 from them. Before 1.26.2 PyPath took 6 to 18 times EwE-F's time per simulated
 year and 9 to 15 times EwE 6's.
 
-What is not faster:
-
-- **Continuous solvers** (LSODA, BDF, Radau, DOP853) call the Python
-  derivative. On the Lithuanian Coast model 50 years take 0.12 s with RK4,
-  0.09 s with AB and 31 s with LSODA.
-
 Adams-Bashforth on the compiled loop takes 0.3-1.8 ms per simulated year on the
 example models, 13 to 35 times less than in Python.
+
+The continuous solvers (LSODA, BDF, Radau, DOP853) evaluate their right-hand
+side and the month's mean rates on the compiled derivative, with handling time
+solved at each state. On the Lithuanian Coast model 50 years take 5.3 s with
+LSODA (30 s in Python), 3.7 s with BDF (12 s), 3.8 s with Radau (14 s) and
+12 s with DOP853 (72 s); RK4 and AB take about 0.1 s. Without handling time
+(the Rpath rule) the results are those of the Python path; with it handling
+time is solved by another algorithm to the same tolerance, so they agree to
+about the solver's tolerance.
+
+What is not faster:
+
+- **Continuous runs with feeding-time adjustment or forcing interpolated
+  within the month** keep the Python evaluation.
 - **Starting up.** The first run in a new Python process loads the compiled
   code; a whole run of a model from its files takes 1-2.5 s, most of it Python
   and numba starting.
@@ -69,6 +77,7 @@ before `pypath` is imported:
 |---|---|---|
 | `PYPATH_FAST_RK4` | Ecosim's compiled RK4 and AB months | identical to the Python path without multi-stanza groups; with them equal to round-off (a few units in the last place a month): the stanza update's `exp` and power round differently in numba and NumPy |
 | `PYPATH_FAST_AB` | Adams-Bashforth only | as above |
+| `PYPATH_FAST_CONTINUOUS` | the continuous solvers' compiled evaluation | identical without handling time; with it equal to the handling-time tolerance |
 | `PYPATH_NUMBA_CONSUMPTION` | the compiled consumption kernel | identical |
 | `PYPATH_FAST_ECOSPACE` | Ecospace's compiled cell loop | identical |
 | `PYPATH_FAST_ECOSPACE_MONTH` | Ecospace's compiled month | equal to round-off (about 1e-15 relative): diffusion adds its terms in another order |

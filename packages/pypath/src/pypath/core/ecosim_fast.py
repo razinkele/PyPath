@@ -145,11 +145,12 @@ else:  # pragma: no cover - the module is not used without numba
     I_NSTEPS,
     I_PREDSEARCH,
     I_SWITCH,
+    I_HDEN_EXACT,
     I_N,
-) = range(26)
+) = range(27)
 
 # float64 scalars (FV)
-(F_COUPLED, F_NUT_BASE, F_NUT_PROP, F_NUT_SHAPE, F_SORWT, F_DT, F_N) = range(7)
+(F_COUPLED, F_NUT_BASE, F_NUT_PROP, F_NUT_SHAPE, F_SORWT, F_DT, F_HTOL, F_N) = range(8)
 
 # 1-D float64 arrays (A1)
 (
@@ -501,6 +502,85 @@ def _consume(QQ, BB, VVc, QQc, A2, AI, IV, FV, preyYY, pdy):
 
 
 @_njit
+def _colsum_q(QQ, n):
+    q = np.zeros(n)
+    for j in range(n):
+        q[j] = QQ[1, j]
+    for r in range(2, n):
+        for j in range(n):
+            q[j] += QQ[r, j]
+    return q
+
+
+@_njit
+def _solve_hden_exact(
+    QQ, BB, VVc, QQc, A2, AI, IV, FV, preyYY, predYY, A1, s_has, hsol
+):
+    """Handling time solved at this state (the continuous path's
+    solve_hden_kernel): H = 1 + H q(H) / (CmCo QB index) per predator, by a
+    safeguarded Newton from Hden0 inside [1, 1e6), the slope from a forward
+    difference. Leaves QQ at the solved H and returns whether it converged
+    (relative residual <= FV[F_HTOL])."""
+    n = len(BB)
+    hden0 = A1[A_HDEN0]
+    cmco = A1[A_CMCO]
+    s_idx = A1[A_STANZA_INDEX]
+    denom = np.ones(n)
+    active = np.zeros(n, dtype=np.bool_)
+    H = np.ones(n)
+    for j in range(n):
+        idx = s_idx[j] if s_has[j] != 0.0 else BB[j]
+        if cmco[j] > 0 and idx > 0:
+            active[j] = True
+            denom[j] = cmco[j] * idx
+            H[j] = hden0[j]
+    lo = np.ones(n)
+    hi = np.full(n, 1e6)
+    pdy = np.empty(n)
+    tol = FV[F_HTOL]
+    for it in range(60):
+        for i in range(n):
+            pdy[i] = predYY[i] * (hden0[i] / H[i])
+        _consume(QQ, BB, VVc, QQc, A2, AI, IV, FV, preyYY, pdy)
+        q = _colsum_q(QQ, n)
+        done = True
+        F = np.zeros(n)
+        for j in range(n):
+            if active[j]:
+                F[j] = 1.0 + H[j] * q[j] / denom[j] - H[j]
+                if not (np.isfinite(F[j]) and abs(F[j]) / H[j] <= tol):
+                    done = False
+        if done:
+            for j in range(n):
+                hsol[j] = H[j]
+            return True
+        Hp = H.copy()
+        for j in range(n):
+            if active[j]:
+                Hp[j] = H[j] * (1.0 + 1e-7)
+        for i in range(n):
+            pdy[i] = predYY[i] * (hden0[i] / Hp[i])
+        _consume(QQ, BB, VVc, QQc, A2, AI, IV, FV, preyYY, pdy)
+        qp = _colsum_q(QQ, n)
+        for j in range(n):
+            if not active[j]:
+                continue
+            if F[j] > 0.0:
+                lo[j] = max(lo[j], H[j])
+            elif F[j] < 0.0:
+                hi[j] = min(hi[j], H[j])
+            if abs(F[j]) / H[j] <= tol:
+                continue
+            Fp = 1.0 + Hp[j] * qp[j] / denom[j] - Hp[j]
+            slope = (Fp - F[j]) / (Hp[j] - H[j])
+            step = H[j] - F[j] / slope if slope != 0.0 else np.nan
+            if not np.isfinite(step) or step <= lo[j] or step >= hi[j]:
+                step = 0.5 * (lo[j] + hi[j])
+            H[j] = step
+    return False
+
+
+@_njit
 def _deriv(y, IV, FV, A1, A2, AI, out_rates):
     """deriv_vector for one state, with the month's inputs packed.
 
@@ -560,8 +640,21 @@ def _deriv(y, IV, FV, A1, A2, AI, out_rates):
             VVc = VVs
             QQc = QQs
 
-    # consumption (with EwE handling time: two passes around one Hden step)
-    if IV[I_HDEN] != 0:
+    # consumption (with EwE handling time: two passes around one Hden step;
+    # on the continuous path Hden solved exactly at this state)
+    if IV[I_HDEN] != 0 and IV[I_HDEN_EXACT] != 0:
+        hsol = np.ones(n)
+        h_ok = _solve_hden_exact(
+            QQ, BB, VVc, QQc, A2, AI, IV, FV, preyYY, predYY, A1, s_has, hsol
+        )
+        if out_rates.shape[0] >= 12:
+            for i in range(n):
+                out_rates[11, i] = hsol[i]
+        if not h_ok:
+            for i in range(n):
+                deriv[i] = np.nan
+            return deriv
+    elif IV[I_HDEN] != 0:
         hden = A1[A_HDEN]
         hden0 = A1[A_HDEN0]
         pdy = np.empty(n)
@@ -686,6 +779,8 @@ def _deriv(y, IV, FV, A1, A2, AI, out_rates):
         else:
             prod = PB[i] * BB[i]
         prod *= RM[i]
+        if out_rates.shape[0] >= 12:
+            out_rates[7, i] = prod
         deriv[i] = prod - ploss - FM[i] * BB[i] - M0e[i] * BB[i] + FMig[i]
     emig = A1[A_EMIG]
     immig = A1[A_IMMIG]
@@ -723,6 +818,7 @@ def _deriv(y, IV, FV, A1, A2, AI, out_rates):
     det_passed = A1[A_DET_PASSED]
     det_gain = np.zeros(nb + 1)
     det_loss = np.zeros(nb + 1)
+    export = np.zeros(nb + 1)
     other_df = np.zeros(nb + 1)
     if ewe and df_once:
         for k in range(1, len(det_from)):
@@ -746,6 +842,8 @@ def _deriv(y, IV, FV, A1, A2, AI, out_rates):
         flow = det_frac[k] * (mz[src] + un[src])
         if 0 < dest <= nb and received:
             det_gain[dest] += flow
+        elif not (0 < dest <= nb):
+            export[src] += flow
         if src > NL:
             det_loss[src] += flow
     fish_from = AI[J_FFROM]
@@ -793,6 +891,7 @@ def _deriv(y, IV, FV, A1, A2, AI, out_rates):
                     v = 1e-20
                 det_out[d] = v
             loss[d] += (em + det_out[d]) * BB[d]
+            export[d] += (det_out[d] - det_passed[d]) * BB[d]
     for d in range(NL + 1, nb + 1):
         deriv[d] = gain[d] - loss[d]
 
@@ -835,6 +934,17 @@ def _deriv(y, IV, FV, A1, A2, AI, out_rates):
             # Rpath's TotGain and TotLoss (deriv_vector's rates)
             out_rates[5, i] = t
             out_rates[6, i] = tl
+    if out_rates.shape[0] >= 12:
+        # the continuous path's month budget: pools' gain, loss and export
+        for d in range(NL + 1, nb + 1):
+            out_rates[8, d] = gain[d]
+            out_rates[9, d] = loss[d]
+        for i in range(1, nb + 1):
+            out_rates[10, i] = export[i]
+    if out_rates.shape[0] >= 14:
+        for i in range(n):
+            out_rates[12, i] = imp[i]
+            out_rates[13, i] = emig_loss[i]
     return deriv
 
 
@@ -1049,6 +1159,7 @@ class FastRK4:
         fv[F_NUT_BASE] = float(np.sum(Bbase[1 : n_bio + 1]))
         if p.get("NutBaseFreeProp") is not None:
             fv[F_NUT_PROP] = float(p["NutBaseFreeProp"])
+        fv[F_HTOL] = 1e-12
         fv[F_SORWT] = float(p.get("SorWt", 0.5))
         self.fv = fv
 
@@ -1270,6 +1381,16 @@ class FastRK4:
             iv = iv.copy()
             iv[I_HDEN_FROZEN] = 1
         rates = np.zeros((7, self.n))
+        d = _deriv(np.asarray(state, dtype=np.float64), iv, fv, a1, a2, ai, rates)
+        return d, rates
+
+    def budget(self, state, packed):
+        """deriv_vector at ``state`` with the rates the continuous path's
+        month budget reads, (14, n): FoodGain, FoodLoss, LossPropToB, NetGain,
+        NetLoss, TotGain, TotLoss, Production, DetGain, DetLoss, DetExport,
+        Hden (the solved handling time), Import, EmigLoss."""
+        iv, fv, a1, a2, ai = packed
+        rates = np.zeros((14, self.n))
         d = _deriv(np.asarray(state, dtype=np.float64), iv, fv, a1, a2, ai, rates)
         return d, rates
 

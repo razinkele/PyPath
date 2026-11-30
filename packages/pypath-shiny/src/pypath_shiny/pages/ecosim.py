@@ -532,10 +532,10 @@ def ecosim_ui() -> ui.Tag:
                     ui.p(
                         "Fast saves time only where the solver takes many steps a "
                         "month (Black Sea 37 %, REco 8 %); Reference costs 2-3.5 "
-                        "\u00d7 Default. RK4 and AB usually run compiled (not with "
-                        "mediation or a metabolic model); a continuous run costs "
-                        "far more (Lithuanian Coast, 50 years: RK4 0.1 s, AB "
-                        "0.1 s, LSODA 31 s, after the first run).",
+                        "\u00d7 Default. With numba the methods run compiled "
+                        "(not with mediation or a metabolic model); a continuous "
+                        "run still costs far more (Lithuanian Coast, 50 years: "
+                        "RK4 0.1 s, AB 0.1 s, LSODA 5 s, after the first run).",
                         class_="text-muted small",
                     ),
                     ui.accordion(
@@ -1776,11 +1776,12 @@ def ecosim_server(
                     "With numba installed, RK4 and AB run as compiled code "
                     "unless the scenario uses "
                     "mediation, a metabolic model, or prey switching with "
-                    "link forcing; the continuous methods are not compiled. "
-                    "The first run after the server starts adds a few seconds "
-                    "of loading. At the default 50 years the Lithuanian Coast "
-                    "model takes 0.1 s with RK4 or AB and about 30 s with "
-                    "LSODA (measured 2026-11-30). Runs go in "
+                    "link forcing; the continuous methods run compiled too, "
+                    "except with feeding-time adjustment. The first run after "
+                    "the server starts adds a few seconds of loading. At the "
+                    "default 50 years the Lithuanian Coast model takes 0.1 s "
+                    "with RK4 or AB and about 5 s with LSODA (measured "
+                    "2026-11-30). Runs go in "
                     "the background, up "
                     "to 2 at a time on the server, so a run may wait in a "
                     "queue. Cancel "
