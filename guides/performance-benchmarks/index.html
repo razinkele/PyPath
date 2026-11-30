@@ -1287,14 +1287,15 @@
 <h1 id="performance-benchmarks">Performance Benchmarks<a class="headerlink" href="#performance-benchmarks" title="Permanent link">&para;</a></h1>
 <h2 id="engine-speed-beside-ewe-6-and-ewe-f">Engine speed beside EwE 6 and EwE-F<a class="headerlink" href="#engine-speed-beside-ewe-6-and-ewe-f" title="Permanent link">&para;</a></h2>
 <p>Since pypath-ewe 1.26.2 Ecosim's RK4 months run as one loop compiled with
-<a href="https://numba.pydata.org/">numba</a>, and since 1.26.3 Ecospace's cells and months
-do too. Install the extra to get it: <code>pip install "pypath-ewe[numba]"</code> (the conda
+<a href="https://numba.pydata.org/">numba</a>, since 1.26.3 Ecospace's cells and months
+do too, and Adams-Bashforth (<code>method="AB"</code>) runs in the same compiled loop. Install the extra to get it: <code>pip install "pypath-ewe[numba]"</code> (the conda
 package includes numba). Without numba the same calculation runs in Python.</p>
-<p>The compiled RK4 month covers the EwE and Rpath rules' usual options (foraging
-arena, handling time, nutrient limitation, multi-stanza groups, forcing,
-migration, detritus, fast-equilibrium groups). A run that uses mediation, prey
-switching, IBM groups, UseVarPQ or a metabolic model keeps the Python step even
-with numba installed (<code>pypath.core.ecosim_fast.unsupported_reason</code> names the
+<p>The compiled month covers the EwE and Rpath rules' usual options (foraging
+arena, handling time, prey switching, nutrient limitation, multi-stanza groups,
+forcing, migration, detritus, fast-equilibrium groups). A run that uses
+mediation, IBM groups, UseVarPQ, a metabolic model, or prey switching together
+with link forcing (<code>ForcedSearchLink</code>, <code>ForcedVulLink</code>) keeps the Python step
+even with numba installed (<code>pypath.core.ecosim_fast.unsupported_reason</code> names the
 cause), and so takes the pre-1.26.2 time. The figures below are for runs on the
 compiled path, after the first run of the process.</p>
 <p>Measured on 2026-11-30 with pypath-ewe 1.26.3, <code>scripts/benchmark_engines.py</code>,
@@ -1376,17 +1377,19 @@ from them. Before 1.26.2 PyPath took 6 to 18 times EwE-F's time per simulated
 year and 9 to 15 times EwE 6's.</p>
 <p>What is not faster:</p>
 <ul>
-<li><strong>Adams-Bashforth</strong> (<code>method="AB"</code>) is not compiled: about 14-45 ms per
-  simulated year on the same models.</li>
 <li><strong>Continuous solvers</strong> (LSODA, BDF, Radau, DOP853) call the Python
-  derivative. On the Lithuanian Coast model 50 years take 0.11 s with RK4,
-  1.2 s with AB and 31 s with LSODA.</li>
-<li><strong>Starting up.</strong> The first run in a new Python process loads the compiled
-  code; a whole run of a model from its files takes 1-2.5 s, most of it Python
-  and numba starting.</li>
+  derivative. On the Lithuanian Coast model 50 years take 0.12 s with RK4,
+  0.09 s with AB and 31 s with LSODA.</li>
 </ul>
+<p>Adams-Bashforth on the compiled loop takes 0.3-1.8 ms per simulated year on the
+example models, 13 to 35 times less than in Python.
+- <strong>Starting up.</strong> The first run in a new Python process loads the compiled
+  code; a whole run of a model from its files takes 1-2.5 s, most of it Python
+  and numba starting.</p>
 <h3 id="switching-the-compiled-code-off">Switching the compiled code off<a class="headerlink" href="#switching-the-compiled-code-off" title="Permanent link">&para;</a></h3>
-<p>The compiled paths are on by default when numba is installed. Each can be
+<p>The compiled paths are on by default when numba is installed. Round-off
+differences grow in runs that are unstable anyway (a group collapsing to the
+biomass floor), so compare such runs by their trend, not digit by digit. Each can be
 turned off by setting an environment variable to <code>0</code> (or <code>false</code>, <code>no</code>, <code>off</code>)
 before <code>pypath</code> is imported:</p>
 <table>
@@ -1400,8 +1403,13 @@ before <code>pypath</code> is imported:</p>
 <tbody>
 <tr>
 <td><code>PYPATH_FAST_RK4</code></td>
-<td>Ecosim's compiled RK4 month</td>
-<td>identical to the Python path</td>
+<td>Ecosim's compiled RK4 and AB months</td>
+<td>identical to the Python path without multi-stanza groups; with them equal to round-off (a few units in the last place a month): the stanza update's <code>exp</code> and power round differently in numba and NumPy</td>
+</tr>
+<tr>
+<td><code>PYPATH_FAST_AB</code></td>
+<td>Adams-Bashforth only</td>
+<td>as above</td>
 </tr>
 <tr>
 <td><code>PYPATH_NUMBA_CONSUMPTION</code></td>

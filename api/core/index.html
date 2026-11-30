@@ -24461,7 +24461,59 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
 <span class="normal">4166</span>
 <span class="normal">4167</span>
 <span class="normal">4168</span>
-<span class="normal">4169</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rsim_run</span><span class="p">(</span>
+<span class="normal">4169</span>
+<span class="normal">4170</span>
+<span class="normal">4171</span>
+<span class="normal">4172</span>
+<span class="normal">4173</span>
+<span class="normal">4174</span>
+<span class="normal">4175</span>
+<span class="normal">4176</span>
+<span class="normal">4177</span>
+<span class="normal">4178</span>
+<span class="normal">4179</span>
+<span class="normal">4180</span>
+<span class="normal">4181</span>
+<span class="normal">4182</span>
+<span class="normal">4183</span>
+<span class="normal">4184</span>
+<span class="normal">4185</span>
+<span class="normal">4186</span>
+<span class="normal">4187</span>
+<span class="normal">4188</span>
+<span class="normal">4189</span>
+<span class="normal">4190</span>
+<span class="normal">4191</span>
+<span class="normal">4192</span>
+<span class="normal">4193</span>
+<span class="normal">4194</span>
+<span class="normal">4195</span>
+<span class="normal">4196</span>
+<span class="normal">4197</span>
+<span class="normal">4198</span>
+<span class="normal">4199</span>
+<span class="normal">4200</span>
+<span class="normal">4201</span>
+<span class="normal">4202</span>
+<span class="normal">4203</span>
+<span class="normal">4204</span>
+<span class="normal">4205</span>
+<span class="normal">4206</span>
+<span class="normal">4207</span>
+<span class="normal">4208</span>
+<span class="normal">4209</span>
+<span class="normal">4210</span>
+<span class="normal">4211</span>
+<span class="normal">4212</span>
+<span class="normal">4213</span>
+<span class="normal">4214</span>
+<span class="normal">4215</span>
+<span class="normal">4216</span>
+<span class="normal">4217</span>
+<span class="normal">4218</span>
+<span class="normal">4219</span>
+<span class="normal">4220</span>
+<span class="normal">4221</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rsim_run</span><span class="p">(</span>
     <span class="n">scenario</span><span class="p">:</span> <span class="n">RsimScenario</span><span class="p">,</span>
     <span class="n">method</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"RK4"</span><span class="p">,</span>
     <span class="n">years</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">range</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -24918,11 +24970,27 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
             <span class="ow">is</span> <span class="kc">None</span>
         <span class="p">):</span>
             <span class="n">_fast_rk4</span> <span class="o">=</span> <span class="n">_ecosim_fast</span><span class="o">.</span><span class="n">FastRK4</span><span class="p">(</span><span class="n">params_dict</span><span class="p">,</span> <span class="n">fishing_dict</span><span class="p">)</span>
+    <span class="c1"># The compiled derivative for Adams-Bashforth, under the same gates</span>
+    <span class="n">_fast_ab</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">_continuous</span> <span class="ow">and</span> <span class="n">method</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"AB"</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">pypath.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">ecosim_fast</span> <span class="k">as</span> <span class="n">_ecosim_fast</span>
+
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="n">_ecosim_fast</span><span class="o">.</span><span class="n">ENABLED</span>
+            <span class="ow">and</span> <span class="n">_ecosim_fast</span><span class="o">.</span><span class="n">AB_ENABLED</span>
+            <span class="ow">and</span> <span class="n">_ecosim_fast</span><span class="o">.</span><span class="n">python_hooks_intact</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">modules</span><span class="p">[</span><span class="vm">__name__</span><span class="p">])</span>
+            <span class="ow">and</span> <span class="n">_ecosim_fast</span><span class="o">.</span><span class="n">unsupported_reason</span><span class="p">(</span>
+                <span class="n">params_dict</span><span class="p">,</span> <span class="n">fishing_dict</span><span class="p">,</span> <span class="n">scenario</span><span class="o">.</span><span class="n">forcing</span>
+            <span class="p">)</span>
+            <span class="ow">is</span> <span class="kc">None</span>
+        <span class="p">):</span>
+            <span class="n">_fast_ab</span> <span class="o">=</span> <span class="n">_ecosim_fast</span><span class="o">.</span><span class="n">FastRK4</span><span class="p">(</span><span class="n">params_dict</span><span class="p">,</span> <span class="n">fishing_dict</span><span class="p">)</span>
     <span class="c1"># ... and the whole monthly loop compiled (ecosim_fast.CompiledRun) when</span>
     <span class="c1"># the run has no fleet dynamics, Ecotracer or mediation</span>
     <span class="n">_compiled</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">_fast_loop</span> <span class="o">=</span> <span class="n">_fast_rk4</span> <span class="k">if</span> <span class="n">_fast_rk4</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">_fast_ab</span>
     <span class="k">if</span> <span class="p">(</span>
-        <span class="n">_fast_rk4</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="n">_fast_loop</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
         <span class="ow">and</span> <span class="n">ecotracer</span> <span class="ow">is</span> <span class="kc">None</span>
         <span class="ow">and</span> <span class="n">fleet_dynamics</span> <span class="ow">is</span> <span class="kc">None</span>
         <span class="ow">and</span> <span class="n">mediation</span> <span class="ow">is</span> <span class="kc">None</span>
@@ -24930,7 +24998,7 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
         <span class="n">_compiled</span> <span class="o">=</span> <span class="n">_ecosim_fast</span><span class="o">.</span><span class="n">CompiledRun</span><span class="o">.</span><span class="n">build</span><span class="p">(</span>
             <span class="n">scenario</span><span class="p">,</span>
             <span class="n">setup</span><span class="p">,</span>
-            <span class="n">_fast_rk4</span><span class="p">,</span>
+            <span class="n">_fast_loop</span><span class="p">,</span>
             <span class="n">rk4_steps</span><span class="p">,</span>
             <span class="n">dt</span><span class="p">,</span>
             <span class="p">(</span>
@@ -24942,6 +25010,7 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
                 <span class="n">out_hden</span><span class="p">,</span>
                 <span class="n">annual_qlink</span><span class="p">,</span>
             <span class="p">),</span>
+            <span class="o">**</span><span class="p">({</span><span class="s2">"method"</span><span class="p">:</span> <span class="s2">"AB"</span><span class="p">}</span> <span class="k">if</span> <span class="n">_fast_ab</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">{}),</span>
         <span class="p">)</span>
     <span class="k">if</span> <span class="n">_compiled</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">on_month</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -25086,6 +25155,36 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
             <span class="k">if</span> <span class="n">_fg_from_stage</span><span class="p">:</span>
                 <span class="n">_fg_rates</span> <span class="o">=</span> <span class="n">_stages</span><span class="p">[</span><span class="s2">"first"</span><span class="p">]</span>
                 <span class="n">_fg_ftime</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">_fg_rates</span><span class="p">[</span><span class="s2">"FoodGain"</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">method</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"AB"</span> <span class="ow">and</span> <span class="n">_fast_ab</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="c1"># integrate_ab and its bookkeeping below, on the compiled derivative</span>
+            <span class="n">_ab_packed</span> <span class="o">=</span> <span class="n">_fast_ab</span><span class="o">.</span><span class="n">month</span><span class="p">(</span><span class="n">forcing_dict</span><span class="p">,</span> <span class="n">_month_f</span><span class="p">,</span> <span class="n">_month_link_f</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">dt</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">month</span> <span class="o">&lt;=</span> <span class="mi">1</span><span class="p">:</span>
+                <span class="n">state</span> <span class="o">=</span> <span class="n">_fast_ab</span><span class="o">.</span><span class="n">step</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">forcing_dict</span><span class="p">,</span> <span class="n">_month_f</span><span class="p">,</span> <span class="n">_month_link_f</span><span class="p">,</span> <span class="n">dt</span><span class="p">)</span>
+                <span class="n">new_deriv</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">_fast_ab</span><span class="o">.</span><span class="n">deriv</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">_ab_packed</span><span class="p">)</span>
+                <span class="n">new_deriv</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">nan_to_num</span><span class="p">(</span><span class="n">new_deriv</span><span class="p">,</span> <span class="n">nan</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">posinf</span><span class="o">=</span><span class="mf">1e6</span><span class="p">,</span> <span class="n">neginf</span><span class="o">=-</span><span class="mf">1e6</span><span class="p">)</span>
+                <span class="n">new_deriv</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">new_deriv</span><span class="p">,</span> <span class="o">-</span><span class="mf">1e6</span><span class="p">,</span> <span class="mf">1e6</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">no_integrate_mask</span><span class="p">):</span>
+                    <span class="n">new_deriv</span><span class="p">[</span><span class="n">no_integrate_mask</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">state</span><span class="p">,</span> <span class="n">new_deriv</span> <span class="o">=</span> <span class="n">_ab_step_compiled</span><span class="p">(</span>
+                    <span class="n">_fast_ab</span><span class="p">,</span> <span class="n">_ab_packed</span><span class="p">,</span> <span class="n">state</span><span class="p">,</span> <span class="n">derivs_history</span><span class="p">,</span> <span class="n">params_dict</span><span class="p">,</span> <span class="n">dt</span>
+                <span class="p">)</span>
+                <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">no_integrate_mask</span><span class="p">):</span>
+                    <span class="kn">from</span><span class="w"> </span><span class="nn">pypath.core.ecosim_deriv</span><span class="w"> </span><span class="kn">import</span> <span class="n">compute_biomeq</span>
+
+                    <span class="n">_</span><span class="p">,</span> <span class="n">_eq</span> <span class="o">=</span> <span class="n">_fast_ab</span><span class="o">.</span><span class="n">deriv</span><span class="p">(</span><span class="n">month_start_state</span><span class="p">,</span> <span class="n">_ab_packed</span><span class="p">,</span> <span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+                    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">no_integrate_mask</span><span class="p">)[</span><span class="mi">0</span><span class="p">]:</span>
+                        <span class="k">if</span> <span class="n">i</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">or</span> <span class="n">i</span> <span class="o">&gt;</span> <span class="n">params</span><span class="o">.</span><span class="n">NUM_LIVING</span> <span class="o">+</span> <span class="n">params</span><span class="o">.</span><span class="n">NUM_DEAD</span><span class="p">:</span>
+                            <span class="k">continue</span>
+                        <span class="n">state</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">compute_biomeq</span><span class="p">(</span>
+                            <span class="nb">float</span><span class="p">(</span><span class="n">_eq</span><span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="n">i</span><span class="p">]),</span>
+                            <span class="nb">float</span><span class="p">(</span><span class="n">_eq</span><span class="p">[</span><span class="mi">6</span><span class="p">,</span> <span class="n">i</span><span class="p">]),</span>
+                            <span class="nb">float</span><span class="p">(</span><span class="n">month_start_state</span><span class="p">[</span><span class="n">i</span><span class="p">]),</span>
+                        <span class="p">)</span>
+                    <span class="n">new_deriv</span><span class="p">[</span><span class="n">no_integrate_mask</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0</span>
+            <span class="n">derivs_history</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">new_deriv</span><span class="p">)</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">derivs_history</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+                <span class="n">derivs_history</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
         <span class="k">elif</span> <span class="n">method</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"AB"</span><span class="p">:</span>
             <span class="c1"># Warmup: use RK4 for the first month to populate derivative history</span>
             <span class="c1"># before switching to Adams-Bashforth 2-step (matching Rpath)</span>
@@ -25371,14 +25470,19 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">rate_state</span> <span class="o">=</span> <span class="n">month_start_state</span> <span class="k">if</span> <span class="n">method</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"AB"</span> <span class="k">else</span> <span class="n">state</span>
                 <span class="n">stanza_rates</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
-                <span class="k">with</span> <span class="n">_frozen_hden</span><span class="p">(</span><span class="n">params_dict</span><span class="p">):</span>
-                    <span class="n">deriv_vector</span><span class="p">(</span>
-                        <span class="n">rate_state</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span>
-                        <span class="n">params_dict</span><span class="p">,</span>
-                        <span class="n">forcing_dict</span><span class="p">,</span>
-                        <span class="n">fishing_dict</span><span class="p">,</span>
-                        <span class="n">rates</span><span class="o">=</span><span class="n">stanza_rates</span><span class="p">,</span>
-                    <span class="p">)</span>
+                <span class="k">if</span> <span class="n">_fast_ab</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">_</span><span class="p">,</span> <span class="n">_sr_rates</span> <span class="o">=</span> <span class="n">_fast_ab</span><span class="o">.</span><span class="n">deriv</span><span class="p">(</span><span class="n">rate_state</span><span class="p">,</span> <span class="n">_ab_packed</span><span class="p">,</span> <span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+                    <span class="n">stanza_rates</span><span class="p">[</span><span class="s2">"FoodGain"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_sr_rates</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+                    <span class="n">stanza_rates</span><span class="p">[</span><span class="s2">"LossPropToB"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_sr_rates</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="k">with</span> <span class="n">_frozen_hden</span><span class="p">(</span><span class="n">params_dict</span><span class="p">):</span>
+                        <span class="n">deriv_vector</span><span class="p">(</span>
+                            <span class="n">rate_state</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span>
+                            <span class="n">params_dict</span><span class="p">,</span>
+                            <span class="n">forcing_dict</span><span class="p">,</span>
+                            <span class="n">fishing_dict</span><span class="p">,</span>
+                            <span class="n">rates</span><span class="o">=</span><span class="n">stanza_rates</span><span class="p">,</span>
+                        <span class="p">)</span>
                 <span class="n">split_update</span><span class="p">(</span>
                     <span class="n">stanzas_obj</span><span class="p">,</span>
                     <span class="n">stanza_state</span><span class="p">,</span>
