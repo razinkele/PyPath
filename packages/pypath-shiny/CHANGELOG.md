@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.25.1 (2026-11-30)
+
+### Features
+
+- **shiny**: Shorter top bar, tighter Home gap, collapsible side menu
+  ([`effa0f5`](https://github.com/razinkele/PyPath/commit/effa0f512f138c3787a4da45c7b745b986fc3569))
+
+
 ## v1.25.0 (2026-11-30)
 
 ### Bug Fixes
