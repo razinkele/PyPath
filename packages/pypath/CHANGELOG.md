@@ -30,8 +30,10 @@ guide for timings beside EwE 6 and EwE-F.
 ## v1.26.2 (2026-11-27)
 
 With numba installed, Ecosim's RK4 month runs as one compiled loop, with results
-identical to the Python path. Runs with mediation, prey switching, IBM groups,
-UseVarPQ or a metabolic model keep the Python step. A simulated year now takes about 1-2.5 ms, as long as in
+identical to the Python path without multi-stanza groups and equal to round-off
+with them (the stanza update's `exp` and power round differently in numba and
+NumPy). Runs with mediation, IBM groups, UseVarPQ, a metabolic model, or prey
+switching with link forcing keep the Python step. A simulated year now takes about 1-2.5 ms, as long as in
 EwE-F built with `-O2` and less than in EwE 6 (24-43 ms in 1.26.0, on the same machine).
 `PYPATH_FAST_RK4=0` keeps the Python step. Adams-Bashforth and the continuous
 solvers are not compiled.
