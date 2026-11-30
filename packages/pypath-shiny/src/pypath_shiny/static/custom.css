@@ -390,8 +390,40 @@ a:hover {
 }
 
 .pypath-topbar .pypath-brand {
+  display: flex;
+  align-items: center;
   margin-bottom: 0;
-  padding: 1rem 0 0.75rem;
+  padding: 0.35rem 0;
+}
+
+.pypath-topbar .pypath-brand img {
+  height: 26px;
+}
+
+.nav-collapse-btn {
+  margin-right: 0.6rem;
+  color: var(--pp-text-secondary);
+  border: 1px solid transparent;
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 0.25rem 0.4rem;
+}
+
+.nav-collapse-btn:hover,
+.nav-collapse-btn[aria-pressed="true"] {
+  color: var(--pp-teal);
+  border-color: currentColor;
+}
+
+/* Collapsed menu: hide the pill list column, give its width to the page. */
+html.nav-collapsed .row:has(> .well #main_nav) > .well {
+  display: none;
+}
+
+html.nav-collapsed .row:has(> .well #main_nav) > .col-sm-9 {
+  flex: 0 0 100%;
+  max-width: 100%;
+  width: 100%;
 }
 
 .topbar-actions {
@@ -560,7 +592,7 @@ a:hover {
    ========================================================= */
 
 .home-page {
-  padding-top: 0.75rem;
+  padding-top: 0;
   padding-bottom: 1.5rem;
 }
 
