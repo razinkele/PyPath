@@ -282,10 +282,70 @@ def test_what_pypath_cannot_apply_is_reported(ecosim):
     # Beroe and Mnemiopsis eat POM but have no vulnerability (EwE-F drops the
     # link; PyPath, like EwE6, keeps it at the default)
     assert "Beroe" in text and "Mnemiopsis" in text and "POM" in text
-    assert "QBmax/QBo" in text  # handling time is not applied
-    assert "nutrient" in text.lower()
+    # handling time and the nutrient series are applied now (below)
+    assert "QBmax/QBo" not in text
+    assert "nutrient" not in text.lower()
     idx = {g: i for i, g in enumerate(GROUPS)}
     assert (idx["POM"], idx["Beroe"]) not in overrides["vv_overrides"]
+
+
+def test_handling_time_is_applied(ecosim):
+    overrides, _ = ecosim
+    idx = {g: i for i, g in enumerate(GROUPS)}
+    # QBmax/QBo of the scenario file: EwE's CmCo
+    assert overrides["cm_co"][idx["Bonito"]] == 2.0
+    assert overrides["cm_co"][idx["Sprat"]] == 2.0
+
+
+def test_nutrient_settings_are_read(ecosim):
+    overrides, _ = ecosim
+    assert overrides["nut_base_free_prop"] == pytest.approx(0.9)
+    series = overrides["nut_forcing"]
+    assert len(series) == 120
+    assert list(series[:4]) == pytest.approx([0.85, 1.0, 1.15, 0.7])
+
+
+def test_the_scenario_carries_the_nutrient_forcing(params):
+    from pypath.io.ewef import ecosim_scenario_from_ewef
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        sc = ecosim_scenario_from_ewef(ECOPATH_NML, ECOSIM_NML, years=range(1, 4))
+    assert sc.params.NutBaseFreeProp == pytest.approx(0.9)
+    names = [str(n) for n in sc.params.spname]
+    assert sc.params.CmCo[names.index("Bonito")] == 2.0
+    nut = np.asarray(sc.forcing.NutForcing)
+    assert len(nut) == 36
+    assert list(nut[:4]) == pytest.approx([0.85, 1.0, 1.15, 0.7])
+
+
+def test_a_nutrient_series_shorter_than_the_run_ends_at_one(params):
+    from pypath.core.ecopath import rpath
+    from pypath.core.ecosim import rsim_scenario
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        sc = rsim_scenario(
+            rpath(params),
+            params,
+            years=range(1, 3),
+            scenario_overrides={"nut_forcing": np.array([0.5, 0.6])},
+            fast_group_rule="ewe",
+        )
+    assert list(sc.forcing.NutForcing) == pytest.approx([0.5, 0.6] + [1.0] * 22)
+
+
+def test_forcing_types_are_read_in_both_layouts(tmp_path):
+    from pypath.io.ewef import _forcing_types
+
+    # the older layout: a space-separated "types" line
+    assert _forcing_types(CASE / "ecosim" / "Black_Sea_F.csv")[:3] == [1, 1, 1]
+    f = tmp_path / "F.csv"
+    f.write_text(
+        '"Number of months",1\n"Number of groups",2\n"Group number",1,2\n'
+        '"Forcing type",1,4\n"Group name","A","B"\n"Month 1",1,1\n'
+    )
+    assert _forcing_types(f) == [1, 4]
 
 
 def test_scenario_runs(params):
