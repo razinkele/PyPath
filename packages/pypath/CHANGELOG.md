@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.27.0 (2026-11-30)
+
+### Features
+
+- An Info button describes each example model and its provenance
+  ([`4464a0a`](https://github.com/razinkele/PyPath/commit/4464a0a7229799282355131e0345b7d681e18f28))
+
+
 ## v1.26.5 (2026-11-30)
 
 ### Bug Fixes
