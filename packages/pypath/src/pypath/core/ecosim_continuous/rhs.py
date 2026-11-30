@@ -34,6 +34,16 @@ SWITCH_NAMES = (
 _DERIV_VECTOR = deriv_vector  # the defined one, for the per-call check
 
 
+def _switching_with_link_forcing(pd: dict, forcing: dict) -> bool:
+    """Prey switching with link forcing: the compiled step does not combine
+    the two (ecosim_fast.unsupported_reason), so the month stays in Python."""
+    from pypath.core.ecosim_fast import _switching
+
+    return _switching(pd) and any(
+        forcing.get(key) is not None for key in ("ForcedSearchLink", "ForcedVulLink")
+    )
+
+
 def _hooks_intact() -> bool:
     """Whether deriv_vector here and in ecosim_deriv is the defined one: a
     replaced one (a test's spy) keeps the Python evaluation, which calls it."""
@@ -337,7 +347,7 @@ class ContinuousRHS:
         self._forcing_at: Optional[Callable[[float], dict]] = None
         # the compiled derivative (pypath.core.ecosim_fast) for the solver's
         # calls, where it covers the run; else None
-        self._fast = None if feeding is not None else _compiled_rhs(pd, fishing_dict)
+        self._fast = _compiled_rhs(pd, fishing_dict)
         if self._fast is not None:
             from pypath.core.ecosim_fast import F_HTOL
 
@@ -402,10 +412,16 @@ class ContinuousRHS:
         self._reset_stats()
         self._check_pending = True
         self._fast_packed = None
-        if self._fast is not None and forcing_at is None and _hooks_intact():
+        if (
+            self._fast is not None
+            and forcing_at is None
+            and _hooks_intact()
+            and not _switching_with_link_forcing(self._pd, forcing_dict)
+        ):
             from pypath.core.ecosim_deriv import fishing_mortality
 
             f, lf = fishing_mortality(self._pd, forcing_dict, self.fishing)
+            self._fast_f = f
             self._fast_link_f = lf
             self._fast_packed = self._fast.month(forcing_dict, f, lf, 1, 1.0)
 
@@ -587,15 +603,23 @@ class ContinuousRHS:
             and deriv_vector is _DERIV_VECTOR
         ):
             y = np.asarray(y, dtype=float)
-            self.stats["clips"] += int(np.count_nonzero(y < 0))
-            self.stats["min_state"] = min(self.stats["min_state"], float(y.min()))
-            d, _ = self._fast.deriv(self._full_state(y), self._fast_packed)
+            yb = y[: self.n_bio]
+            full = self._full_state(yb)
+            packed, forcing, ft, ftime = self._fast_inputs(y)
+            d, r = self._fast.deriv(full, packed)
             if np.all(np.isfinite(d)):
                 self.evals += 1
+                self.stats["clips"] += int(np.count_nonzero(yb < 0))
+                self.stats["min_state"] = min(self.stats["min_state"], float(yb.min()))
+                if self._nutrient and self._nutrient_free(full, forcing)[1]:
+                    self.stats["nutrient_floor"] += 1
                 dy = np.array(d[1 : self.n_bio + 1], copy=True)
                 dy[self._forced] = 0.0
+                if self.feeding is not None:
+                    rates = {"FoodGain": r[0], "FoodLoss": r[1]}
+                    dft = self._feeding_derivative(full, forcing, rates, ft, ftime)
+                    dy = np.concatenate([dy, dft])
                 return dy
-            self.stats["clips"] -= int(np.count_nonzero(y < 0))
         return self._evaluate(y, None, True, t)[0]
 
     def rates(self, y: np.ndarray, t: float = 0.0) -> dict:
@@ -608,7 +632,7 @@ class ContinuousRHS:
             and not self._check_pending
             and deriv_vector is _DERIV_VECTOR
         ):
-            fast = self._fast_rates(np.asarray(y, dtype=float))
+            fast = self._fast_rates(np.asarray(y, dtype=float), t)
             if fast is not None:
                 return fast
         out: dict = {}
@@ -616,12 +640,28 @@ class ContinuousRHS:
         out["Hden"] = h
         return out
 
-    def _fast_rates(self, y: np.ndarray) -> Optional[dict]:
+    def _fast_inputs(self, y: np.ndarray):
+        """The packed inputs of an evaluation at ``y``: the month's, or with
+        feeding-time states a repack with their Ftime (as :meth:`_evaluate`
+        sets it). Returns (packed, forcing, ft, ftime)."""
+        if self.feeding is None:
+            return self._fast_packed, self._forcing, None, None
+        feeding = self.feeding
+        ft = y[self.n_bio :]
+        ftime = self._ftime_of(self._forcing)
+        ftime[feeding.groups] = np.clip(ft, feeding.lower, feeding.cap[feeding.groups])
+        forcing = dict(self._forcing)
+        forcing["Ftime"] = ftime
+        packed = self._fast.month(forcing, self._fast_f, self._fast_link_f, 1, 1.0)
+        return packed, forcing, ft, ftime
+
+    def _fast_rates(self, y: np.ndarray, t: float = 0.0) -> Optional[dict]:
         """:meth:`rates` from the compiled derivative (the keys the month
         budget reads), or None when it does not give finite numbers."""
         self.evals += 1
-        full = self._full_state(y)
-        d, r = self._fast.budget(full, self._fast_packed)
+        full = self._full_state(y[: self.n_bio])
+        packed, forcing, _, _ = self._fast_inputs(y)
+        d, r = self._fast.budget(full, packed)
         if not np.all(np.isfinite(d)):
             self.evals -= 1
             return None
@@ -647,10 +687,30 @@ class ContinuousRHS:
             "DetExport": r[10].copy(),
             "Landed": self._landed(full),
             "Hden": None if self.cmco_qb is None else r[11].copy(),
-            "Ftime": self._ftime_of(self._forcing),
-            "_forcing": self._forcing,
+            "Ftime": self._ftime_of(forcing),
+            "_forcing": forcing,
         }
+        out["NutFree"], out["NutFloor"] = self._nutrient_free(full, forcing)
         return out
+
+    def _nutrient_free(self, full: np.ndarray, forcing: dict) -> tuple:
+        """deriv_vector's NutFree and NutFloor at ``full``."""
+        prop = self._pd.get("NutBaseFreeProp")
+        if prop is None:
+            return float("nan"), False
+        from pypath.core.ecosim_deriv import _ewe_nutrient_free
+
+        nb = slice(1, int(self._pd["NUM_LIVING"]) + int(self._pd["NUM_DEAD"]) + 1)
+        base = self._pd.get("_nut_base")
+        if base is None:
+            base = self._pd["Bbase"]
+        free, free0 = _ewe_nutrient_free(
+            float(np.sum(full[nb])),
+            float(np.sum(np.asarray(base)[nb])),
+            prop,
+            float(forcing.get("NutForcing", 1.0)),
+        )
+        return free, bool(free <= 0.00101 * free0)
 
     def _landed(self, full: np.ndarray) -> np.ndarray:
         """deriv_vector's Landed at ``full``: the catch of the fishing links
