@@ -138,6 +138,32 @@ app_ui = ui.page_fluid(
             })();
             """
         ),
+        # Collapsible side menu: a class on <html>, remembered per browser.
+        ui.tags.script(
+            """
+            (function() {
+              const key = 'pypath-nav-collapsed';
+              const apply = function(collapsed) {
+                document.documentElement.classList.toggle('nav-collapsed', collapsed);
+                const b = document.getElementById('nav_collapse_toggle');
+                if (b) b.setAttribute('aria-pressed', String(collapsed));
+                try { localStorage.setItem(key, collapsed ? '1' : '0'); } catch (e) {}
+                // Maps and plots size to their box: tell them it changed.
+                window.dispatchEvent(new Event('resize'));
+              };
+              let saved = false;
+              try { saved = localStorage.getItem(key) === '1'; } catch (e) {}
+              document.documentElement.classList.toggle('nav-collapsed', saved);
+              document.addEventListener('DOMContentLoaded', function() {
+                const b = document.getElementById('nav_collapse_toggle');
+                if (b) b.setAttribute('aria-pressed', String(saved));
+              });
+              window.pypathToggleNav = function() {
+                apply(!document.documentElement.classList.contains('nav-collapsed'));
+              };
+            })();
+            """
+        ),
         # Flatly Bootswatch theme applied via a plain stylesheet link.
         # Passing a shinyswatch ShinyswatchTheme object to page_fluid(theme=...)
         # crashes under Shiny Server SockJSAdapter ("Invalid type for attribute"),
@@ -179,6 +205,16 @@ app_ui = ui.page_fluid(
     # Top bar: branding + quick links
     ui.div(
         ui.div(
+            ui.tags.button(
+                ui.tags.i(class_="bi bi-layout-sidebar"),
+                type="button",
+                id="nav_collapse_toggle",
+                class_="btn btn-sm nav-collapse-btn",
+                title="Hide or show the menu",
+                aria_label="Hide or show the side menu",
+                aria_pressed="false",
+                onclick="window.pypathToggleNav && window.pypathToggleNav();",
+            ),
             ui.tags.img(
                 src="icon.svg",
                 height=UI.icon_height_px,
@@ -208,7 +244,7 @@ app_ui = ui.page_fluid(
             ),
             class_="topbar-actions",
         ),
-        class_="pypath-topbar mb-2",
+        class_="pypath-topbar mb-1",
     ),
     # Main navigation — left sidebar pill list
     ui.navset_pill_list(
