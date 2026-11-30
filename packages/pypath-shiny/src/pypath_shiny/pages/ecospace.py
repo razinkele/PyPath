@@ -232,7 +232,7 @@ WIZARD_ORIGIN = "the Ecospace Wizard's configuration"
 def _duration_text(seconds: float) -> str:
     """A run time for a note: seconds below two minutes, then minutes, hours."""
     if seconds < 1.5:
-        return "about a second"
+        return "a second"
     if seconds < 120:
         return f"{seconds:.0f} seconds"
     if seconds < 2 * 3600:
