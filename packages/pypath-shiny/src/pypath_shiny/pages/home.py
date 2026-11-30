@@ -274,6 +274,48 @@ def example_choices() -> dict:
     return choices
 
 
+def example_info_modal(name: str) -> ui.Tag:
+    """The Info dialog of a shipped example: what the model is, its source,
+    and where its data and parameters come from, section by section."""
+    from pypath.examples import example_model
+
+    from pypath_shiny.pages.about import _with_doi_links
+
+    model = example_model(name)
+    sections = getattr(model, "provenance", ()) or ()
+    body = [
+        ui.p(model.description, class_="lead fs-6"),
+        ui.h6("Source", class_="mt-3"),
+        ui.p(*_with_doi_links(model.source), class_="small"),
+    ]
+    if sections:
+        body.append(ui.h5("Data and parameter provenance", class_="mt-4 mb-2"))
+        for heading, text in sections:
+            body.append(ui.h6(heading, class_="mt-3 mb-1"))
+            body.append(ui.p(*_with_doi_links(text), class_="small mb-2"))
+    body.append(
+        ui.p(
+            "Each model's folder in the library (pypath/examples/data) has a "
+            "README with the full account and the files themselves.",
+            class_="text-muted small mt-3 mb-0",
+        )
+    )
+    return ui.modal(
+        *body,
+        title=model.title,
+        size="l",
+        easy_close=True,
+        footer=ui.TagList(
+            ui.input_action_button(
+                "btn_example_info_open",
+                ui.TagList(ui.tags.i(class_="bi bi-folder2-open me-1"), "Open"),
+                class_="btn btn-primary",
+            ),
+            ui.modal_button("Close"),
+        ),
+    )
+
+
 #: What a model opened from this page still needs. Home hands it over
 #: unbalanced, for the Ecopath page to show and edit; until it is balanced,
 #: Ecosim refuses it and Analysis and Results have nothing to draw.
@@ -400,6 +442,16 @@ def home_ui():
                             None,
                             example_choices(),
                             selected="",
+                        ),
+                        ui.input_action_button(
+                            "btn_example_info",
+                            ui.TagList(
+                                ui.tags.i(class_="bi bi-info-circle me-2"),
+                                "Info",
+                            ),
+                            class_="btn-hero-secondary",
+                            title="Describe the chosen model and where its "
+                            "data come from",
                         ),
                         ui.input_action_button(
                             "btn_load_example_model",
@@ -676,10 +728,29 @@ def home_server(
     """
 
     @reactive.effect
+    @reactive.event(input.btn_example_info)
+    def _describe_example_model():
+        """Show the chosen example's description and provenance."""
+        name = input.example_model()
+        if not name:
+            _notify_legacy("Choose a model to describe first.", type="warning")
+            return
+        ui.modal_show(example_info_modal(name))
+
+    @reactive.effect
+    @reactive.event(input.btn_example_info_open)
+    def _open_described_model():
+        """Open the model from its Info dialog."""
+        ui.modal_remove()
+        _open_example(input.example_model())
+
+    @reactive.effect
     @reactive.event(input.btn_load_example_model)
     def _open_example_model():
         """Open the example model chosen in the picker."""
-        name = input.example_model()
+        _open_example(input.example_model())
+
+    def _open_example(name: str) -> None:
         if not name:
             _notify_legacy("Choose a model to open first.", type="warning")
             return

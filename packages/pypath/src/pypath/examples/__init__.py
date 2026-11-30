@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, List, Optional
+from typing import TYPE_CHECKING, List, Optional, Tuple
 
 if TYPE_CHECKING:
     from pypath.core.ecosim import RsimScenario
@@ -44,12 +44,18 @@ class ExampleModel:
         The food web, its groups and the changes made to the source model.
     source : str
         The publication or institution the model comes from.
+    provenance : tuple of (str, str)
+        Where the model's data and parameters come from, section by section
+        (the food web, the Ecopath data, the changes made to the source, the
+        Ecosim parameters, the Ecospace inputs, the files and the checks), as
+        (heading, text) pairs. Drawn from the model folder's README files.
     """
 
     name: str
     title: str
     description: str
     source: str
+    provenance: Tuple[Tuple[str, str], ...] = ()
 
     @property
     def path(self) -> Path:
@@ -95,6 +101,59 @@ _CATALOG = (
             "230, 123-147. https://doi.org/10.1016/j.ecolmodel.2011.12.014 "
             "(modified)"
         ),
+        provenance=(
+            (
+                "The food web",
+                "The Baltic Proper (central Baltic Sea, 240,000 km²) in 1974. 22 "
+                "groups in wet weight (t/km²), with three multi-stanza sets "
+                "(sprat in 2 stages, herring in 2, cod in 4) and three trawl fleets "
+                "(cod, herring and sprat trawls).",
+            ),
+            (
+                "Ecopath data",
+                "The EwE 6 model 'Central Baltic Sea' (EcoBase model 608) of "
+                "Tomczak et al. (2012), compiled from the multi-trophic dataset "
+                "described in that paper. Biomass, P/B, Q/B, diets, detritus fate, "
+                "catches and the stanza sets' growth parameters (K, Wmat/Winf, "
+                "recruitment power) are the published file's, except for the "
+                "changes below.",
+            ),
+            (
+                "Changes to the source",
+                "Made for a stationary Ecosim baseline, so results differ from "
+                "the published model. Each stanza set's biomass accumulation rate "
+                "(BA/B: sprat 0.017, herring -0.009, cod 0.363) is set to 0 and "
+                "added to the P/B of its stages; biomasses and Q/B stay the "
+                "file's, and the accumulated production becomes other mortality "
+                "(adult cod: EE 0.83 to 0.59, P/Q 0.26 to 0.37). The herring "
+                "juvenile stage's truncated name is completed, and two diet "
+                "columns that summed above 1 (Sprat 0 / Sprat 1 1.0004, "
+                "Cod 0 / Cod 1 1.00005) are rescaled to 1.",
+            ),
+            (
+                "Ecosim parameters",
+                "The database stores no Ecosim scenario, so every group has EwE's "
+                "default settings and every diet link a vulnerability of 2 (EwE's "
+                "default). Fishing is held at the Ecopath fishing mortality for 50 "
+                "years. Nutrient settings (base free proportion 0.9999, maximum "
+                "relative P/B 1.5) and the foraging-time floor (0.1) are EwE-F's "
+                "defaults. No time series, forcing shapes or Ecospace scenario.",
+            ),
+            (
+                "Files",
+                "EwE-F Ecopath and Ecosim inputs copied from EPath's test cases "
+                "(ecopath-f and ecosim-f, Central_Baltic) at EPath commit 8029f8d "
+                "(13 November 2026), written by EPath's EwE 6 importer plus the "
+                "changes above.",
+            ),
+            (
+                "Checks",
+                "PyPath's balance matches Ecopath-F's solution (biomass and EE of "
+                "every group). Every EE is at or below 1 and no respiration is "
+                "negative. At constant fishing every group stays within 1.1 % of "
+                "its start over 50 years (EwE-F).",
+            ),
+        ),
     ),
     ExampleModel(
         name="Curonian_Lagoon",
@@ -106,6 +165,72 @@ _CATALOG = (
         source=(
             "EwE 6 model 'curonian pelagic', Marine Research Institute, "
             "Klaipeda University (no peer-reviewed reference)"
+        ),
+        provenance=(
+            (
+                "The food web",
+                "The pelagic food web of the Curonian Lagoon (south-eastern "
+                "Baltic), 2005-2007. 19 groups (17 consumers, phytoplankton and "
+                "detritus) and one fleet. Group names are the database's own "
+                "(e.g. 'Fitoplankton', 'oligochets', 'larus').",
+            ),
+            (
+                "Ecopath data",
+                "The EwE 6 database 'curonian pelagic' of the Marine Research "
+                "Institute, Klaipeda University. No peer-reviewed reference is "
+                "attached to it. Biomass, P/B, Q/B, EE, diets, detritus fate and "
+                "catches are the database's.",
+            ),
+            (
+                "Changes to the source",
+                "Meiobenthos has both B and EE in the database, one parameter too "
+                "many: its B is left for Ecopath to estimate from the EE of 0.95 "
+                "(0.536 instead of the entered 0.1685, with which its EE exceeds "
+                "1). Seven consumers take part of their diet from outside the "
+                "lagoon (the database's ImpVar: Demersal fish 0.345, the five bird "
+                "groups 0.2 each, Predatory fish 0.306), carried as diet import. "
+                "Groups are reordered consumers, producers, detritus.",
+            ),
+            (
+                "Ecosim parameters",
+                "The database holds no Ecosim scenario, time series or fitted "
+                "vulnerabilities: EwE's default group settings (maximum relative "
+                "P/B 2, feeding-time adjustment 0.5, Q/B max 1000, no switching), "
+                "a vulnerability of 2 on every diet link, and fishing held at the "
+                "Ecopath fishing mortality for 50 years. Only Demersal fish and "
+                "Predatory fish are landed.",
+            ),
+            (
+                "Ecospace inputs",
+                "A grid of 94 x 51 cells of about 1 km (0.009° x 0.0158°), 1,576 "
+                "of them sea: the lagoon (1,563) and the Klaipeda strait (13), "
+                "from a 200 m water mask and the domain of a 29-box hydrodynamic "
+                "model. Cell depth is the mean of a filled depth raster (0-5.3 m, "
+                "the dredged strait 12 m). Each group's habitat map follows depth "
+                "by a stated curve (chironomids and oligochaetes also sediment "
+                "organic carbon): assumptions, not fitted. Chosen by PyPath, as "
+                "the EwE-F files do not hold them: the 1 km cell side and the "
+                "dispersal speeds (300 km a year, detritus 10). The case's "
+                "advection field is not shipped. An alternative grid is a SHYFEM "
+                "mesh (2,027 elements) whose element types are the 29 boxes of "
+                "the box model.",
+            ),
+            (
+                "Files",
+                "EwE-F Ecopath, Ecosim and Ecospace inputs copied from EPath's "
+                "test cases (Curonian_Lagoon) at EPath commit 5bdbeb9 (24 "
+                "November 2026), written by EPath's EwE 6 importer from the "
+                "database.",
+            ),
+            (
+                "Checks",
+                "PyPath's balance matches Ecopath-F's solution (biomass and EE of "
+                "every group). The 50-year Ecosim baseline stays within 0.03 % of "
+                "its start. On its own grid the spatial model settles at about "
+                "0.6 of its start: under EwE 6's rule phytoplankton cannot sustain "
+                "itself where its depth-based habitat capacity is below 0.5 "
+                "(43 % of the cells); see the model's README.",
+            ),
         ),
     ),
     ExampleModel(
@@ -123,6 +248,64 @@ _CATALOG = (
             "Coastal and Shelf Science, 195, 110-123. "
             "https://doi.org/10.1016/j.ecss.2017.04.030; round goby from "
             "Skabeikis, A. (2019), doctoral dissertation, Klaipeda University"
+        ),
+        provenance=(
+            (
+                "The food web",
+                "The exposed sandy coast of Lithuania (south-eastern Baltic, the "
+                "0-20 m zone from Nida to Butinge). 44 groups in wet weight (g/m², "
+                "= t/km²), with round goby as a three-stage multi-stanza set, "
+                "immigration for 17 groups and one fleet, which lands 13 groups "
+                "and discards wintering piscivorous birds and diving ducks as "
+                "by-catch.",
+            ),
+            (
+                "Ecopath data",
+                "The EwE 6 model 'coast' (2017) of Razinkovas-Baziukas et al. "
+                "(2017), with round goby added on the way to the model of "
+                "Skabeikis (2019). It is a working version: it lacks the thesis's "
+                "cod and shorthorn sculpin groups, and several biomasses differ "
+                "from the thesis's (its Annex 2).",
+            ),
+            (
+                "Changes to the source",
+                "The round goby columns were incomplete, so these come from "
+                "Skabeikis (2019): adult Q/B 2.44 (Annex 2); P/B 1 for juveniles "
+                "and 0.55 for sub-adults and adults (Annex 2, replacing "
+                "placeholders of 2.0); the three stages' diets (Annex 8); "
+                "immigration of three-spined stickleback 0.093 and juvenile smelt "
+                "4.32 (Annex 2). Detritus import 204 to 210 is not from the "
+                "sources: the smallest round value that keeps the detritus EE "
+                "below 1 once round goby eats benthos. Long group names are "
+                "shortened for EwE-F. Stickleback and juvenile smelt have a "
+                "negative EE, as their immigration exceeds what the food web "
+                "takes.",
+            ),
+            (
+                "Ecosim parameters",
+                "The file's scenario 'New Ecosim scenario', with EwE's default "
+                "group settings. It stores no vulnerabilities, so every diet link "
+                "has 2 (EwE's default). Fishing is held at the Ecopath fishing "
+                "mortality for 50 years. Nutrient settings (base free proportion "
+                "0.9999, maximum relative P/B 1.5) and the foraging-time floor "
+                "(0.1) are EwE-F's defaults. No time series, applied forcing "
+                "shapes or Ecospace scenario.",
+            ),
+            (
+                "Files",
+                "EwE-F Ecopath and Ecosim inputs copied from EPath's test cases "
+                "(Lithuanian_Coast) at EPath commit 8029f8d (13 November 2026), "
+                "written by EPath's EwE 6 importer plus the changes above, "
+                "reviewed on 12 November 2026.",
+            ),
+            (
+                "Checks",
+                "PyPath's balance matches Ecopath-F's solution (biomass and EE of "
+                "every group). Every EE is at or below 1 and no respiration is "
+                "negative. At constant "
+                "fishing every group ends within 0.1 % of its start over 30 years "
+                "(EwE-F).",
+            ),
         ),
     ),
 )
