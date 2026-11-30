@@ -1613,6 +1613,10 @@ def rsim_scenario(
         - 'ftime_adjust': dict mapping 0-based group index -> FtimeAdjust value
         - 'vv_overrides': dict mapping (prey_0based, pred_0based) -> VV value
         - 'forced_bio': dict mapping 0-based group index -> array of annual biomass values
+        - 'nut_base_free_prop': EwE's NutBaseFreeProp (EWE rule only)
+        - 'nut_forcing': monthly factors on EwE's total nutrient, from the
+          first simulated month; months past its end take 1
+        - 'cm_co': dict mapping 0-based group index -> QBmax/QB0 (handling)
     fast_group_rule : {"ewe", "rpath"}, optional
         Passed to :func:`rsim_params`. Default: by the model's origin
         (``compat``): ``'ewe'`` for EwE imports, ``'rpath'`` otherwise. The
@@ -1728,6 +1732,14 @@ def rsim_scenario(
     state = rsim_state(params)
     forcing = rsim_forcing(params, years)
     fishing = rsim_fishing(params, years)
+    # EwE nutrient forcing: one factor per month on the total nutrient;
+    # months past the series' end take 1 (no forcing)
+    if scenario_overrides and scenario_overrides.get("nut_forcing") is not None:
+        series = np.asarray(scenario_overrides["nut_forcing"], dtype=float)
+        nut = np.ones(forcing.ForcedBio.shape[0])
+        n = min(len(series), len(nut))
+        nut[:n] = series[:n]
+        forcing.NutForcing = nut
 
     # Stanza handling: initialize if rpath_params contains stanza definitions
     stanzas = None

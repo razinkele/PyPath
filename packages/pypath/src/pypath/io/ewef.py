@@ -514,6 +514,10 @@ def read_ewef_ecosim(path: PathLike, params: RpathParams) -> Dict[str, Any]:
         pb = {g: v for g, v in values.get("pb_max", {}).items() if types[g] == 1}
         if pb:
             overrides["pb_maxs"] = pb
+        # QBmax/QBo is EwE's CmCo, the handling time of a consumer's intake
+        cm_co = {g: v for g, v in values.get("qbmax_qbo", {}).items() if types[g] < 1}
+        if cm_co:
+            overrides["cm_co"] = cm_co
 
         def _differs(key, default, label):
             off = {
@@ -527,22 +531,19 @@ def read_ewef_ecosim(path: PathLike, params: RpathParams) -> Dict[str, Any]:
         _differs("ftime", 1.0, "initial feeding time")
         _differs("pred_effect", 0.0, "predator effect on feeding time")
         _differs("qmax_qo", 1.0, "density-dependent catchability Qmax/Qo")
-        _differs(
-            "qbmax_qbo",
-            1000.0,
-            "QBmax/QBo (handling time; PyPath's handling term stays at its default)",
-        )
 
     vul_path = _resolve(nml_path, nml.get("Vulnerability_fname"))
     if vul_path is not None:
         overrides["vv_overrides"] = _read_vulnerabilities(vul_path, params, index)
 
-    if _resolve(nml_path, nml.get("NutrientForcing_fname")) is not None:
-        unapplied.append(
-            "nutrient limitation of primary production (NutrientForcing_fname, "
-            f"NutBaseFreeProp={nml.get('NutBaseFreeProp')}, "
-            f"NutPBmax={nml.get('NutPBmax')})"
-        )
+    # EwE-F limits primary production by the free nutrient as EwE6 does
+    # (derivs.F90); NutPBmax is read there but never used
+    base_free = nml.get("NutBaseFreeProp")
+    if isinstance(base_free, (int, float)):
+        overrides["nut_base_free_prop"] = float(base_free)
+    nut_path = _resolve(nml_path, nml.get("NutrientForcing_fname"))
+    if nut_path is not None:
+        overrides["nut_forcing"] = _read_nutrient_forcing(nut_path)
     relax = nml.get("relax")
     if isinstance(relax, (int, float)) and not np.isclose(relax, 0.5):
         unapplied.append(f"relax={relax} (PyPath relaxes fast groups with 0.5)")
@@ -606,18 +607,59 @@ def _read_vulnerabilities(
 
 
 def _forcing_types(path: Path) -> List[int]:
-    """The ``types`` line of an EwE-F fishing forcing file."""
-    for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
-        cells = line.replace(",", " ").split()
-        if cells and cells[0].lower() == "types":
+    """The forcing types of an EwE-F fishing forcing file.
+
+    Current files have a ``"Forcing type",t1,t2,...`` row; older ones a
+    space-separated ``types t1 t2 ...`` line.
+    """
+    with open(path, newline="", encoding="utf-8-sig", errors="replace") as fh:
+        for row in csv.reader(fh):
+            if not row:
+                continue
+            if row[0].strip().lower() == "forcing type":
+                values = row[1:]
+            else:
+                cells = " ".join(row).split()
+                if not cells or cells[0].lower() != "types":
+                    continue
+                values = cells[1:]
             out = []
-            for c in cells[1:]:
+            for c in values:
                 try:
                     out.append(int(float(c)))
                 except ValueError:
                     pass
             return out
     return []
+
+
+def _read_nutrient_forcing(path: Path) -> np.ndarray:
+    """An EwE-F nutrient forcing file: the monthly factor on total nutrient.
+
+    Lines ``nrows N`` and ``ncols 1``, a names line, then ``N`` rows of a
+    label and the month's value (readNutrientForcingFunction_io.F90).
+    """
+    lines = [
+        line.replace(",", " ").split()
+        for line in Path(path)
+        .read_text(encoding="utf-8", errors="replace")
+        .splitlines()
+    ]
+    lines = [cells for cells in lines if cells]
+    try:
+        n_rows = int(float(lines[0][1]))
+        values = np.array([float(cells[1]) for cells in lines[3 : 3 + n_rows]])
+    except (IndexError, ValueError) as e:
+        raise ValueError(
+            f"{Path(path).name}: expected 'nrows N', 'ncols 1', a names line, "
+            f"then N rows of a label and a value ({e})"
+        ) from e
+    if len(values) != n_rows or not np.all(np.isfinite(values)):
+        raise ValueError(
+            f"{Path(path).name}: expected {n_rows} finite monthly values, "
+            f"found {len(values)}"
+        )
+    return values
 
 
 def ecosim_scenario_from_ewef(
