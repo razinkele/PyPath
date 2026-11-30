@@ -69,10 +69,14 @@ from .import_validation import (
 # Import shared utilities
 from .utils import (
     COLUMN_TOOLTIPS,
+    SHADE_DIET,
+    SHADE_DISCARDS,
+    SHADE_LANDINGS,
     create_cell_styles,
     format_dataframe_for_display,
     is_balanced_model,
     is_rpath_params,
+    value_shading_styles,
 )
 from .validation import (
     validate_biomass,
@@ -565,12 +569,22 @@ def ecopath_ui():
                         "Enter diet fractions (columns must sum to 1.0 for each predator)"
                     ),
                     ui.output_data_frame("diet_matrix_table"),
+                    ui.p(
+                        "Shading: the darker a cell, the larger the share of the "
+                        "predator's diet.",
+                        class_="text-muted small mt-1",
+                    ),
                     ui.output_ui("diet_matrix_table_tips"),
                 ),
                 ui.nav_panel(
                     "Fisheries",
                     ui.h4("Landings & Discards", class_="mt-3"),
                     ui.output_data_frame("fisheries_table"),
+                    ui.p(
+                        "Shading: landings blue, discards orange; the darker a "
+                        "cell, the larger the catch.",
+                        class_="text-muted small mt-1",
+                    ),
                 ),
                 ui.nav_panel(
                     "Model Results",
@@ -883,7 +897,16 @@ def ecopath_server(
         formatted_df, no_data_mask, remarks_mask, _ = format_dataframe_for_display(
             df, decimal_places=3
         )
-        styles = create_cell_styles(formatted_df, no_data_mask, remarks_mask)
+        base = create_cell_styles(formatted_df, no_data_mask, remarks_mask)
+        # each diet fraction shaded by its size (0 to 1, by the square root
+        # so that the many small fractions show); a function of the grid's
+        # data, so Shiny shades again after a cell edit
+        diet_cols = {c: SHADE_DIET for c in formatted_df.columns if c != "Group"}
+
+        def styles(data: pd.DataFrame) -> list:
+            return base + value_shading_styles(
+                data, diet_cols, scale_max=1.0, sqrt=True, skip=base
+            )
 
         return render.DataGrid(
             formatted_df, editable=True, filters=False, styles=styles
@@ -968,7 +991,17 @@ def ecopath_server(
         formatted_df, no_data_mask, remarks_mask, _ = format_dataframe_for_display(
             df, decimal_places=3
         )
-        styles = create_cell_styles(formatted_df, no_data_mask, remarks_mask)
+        base = create_cell_styles(formatted_df, no_data_mask, remarks_mask)
+        # landings blue, discards orange, by the square root of the catch over
+        # the table's largest (taken again from the data after an edit)
+        catch_cols = {
+            c: SHADE_DISCARDS if c.endswith("_Disc") else SHADE_LANDINGS
+            for c in formatted_df.columns
+            if c.endswith("_Land") or c.endswith("_Disc")
+        }
+
+        def styles(data: pd.DataFrame) -> list:
+            return base + value_shading_styles(data, catch_cols, sqrt=True, skip=base)
 
         return render.DataGrid(
             formatted_df, editable=True, filters=False, styles=styles
