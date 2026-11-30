@@ -6,6 +6,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.25.0 (2026-11-30)
+
+### Bug Fixes
+
+- **shiny**: Table shading follows cell edits; no rows, no shading
+  ([`9cd94f4`](https://github.com/razinkele/PyPath/commit/9cd94f4335adc968c880c16bac81854caef459a5))
+
+### Features
+
+- **shiny**: The diet and fisheries tables shade each cell by its value
+  ([`edf2559`](https://github.com/razinkele/PyPath/commit/edf255958679ef8d5ca6feb087e82e3e4140722e))
+
+
 ## v1.24.0 (2026-11-30)
 
 ### Features
