@@ -97,3 +97,17 @@ def test_switch_off_keeps_python(monkeypatch):
     monkeypatch.setenv("PYPATH_FAST_CONTINUOUS", "0")
     _, rhs = _rhs_of_run(_scenario("Curonian_Lagoon", "rpath", 2), monkeypatch)
     assert rhs._fast is None
+
+
+def test_feeding_time_states_run_compiled(monkeypatch):
+    """Feeding-time states (FtimeAdj) on the compiled path: each evaluation
+    repacks with its Ftime; the run agrees with Python to the tolerance."""
+    sc = _scenario("Central_Baltic", "ewe", 2)
+    nl = sc.params.NUM_LIVING
+    adj = np.zeros(len(sc.params.B_BaseRef))
+    adj[1 : nl + 1] = 0.5
+    sc.params.FtimeAdj = adj
+    out, rhs = _rhs_of_run(sc, monkeypatch)
+    assert rhs.feeding is not None and rhs._fast is not None
+    ref = _python_run(sc, monkeypatch)
+    np.testing.assert_allclose(out.out_Biomass, ref.out_Biomass, rtol=1e-7)

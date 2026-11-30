@@ -59,8 +59,10 @@ about the solver's tolerance.
 
 What is not faster:
 
-- **Continuous runs with feeding-time adjustment or forcing interpolated
-  within the month** keep the Python evaluation.
+- **Continuous runs with forcing interpolated within the month** keep the
+  Python evaluation. Runs with feeding-time adjustment are compiled but
+  repack the month's inputs at each evaluation, so they gain less (LT2022:
+  10 years with LSODA 20 s in Python, 6 s compiled).
 - **Starting up.** The first run in a new Python process loads the compiled
   code; a whole run of a model from its files takes 1-2.5 s, most of it Python
   and numba starting.
