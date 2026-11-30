@@ -31,6 +31,58 @@ SWITCH_NAMES = (
 )
 
 
+_DERIV_VECTOR = deriv_vector  # the defined one, for the per-call check
+
+
+def _hooks_intact() -> bool:
+    """Whether deriv_vector here and in ecosim_deriv is the defined one: a
+    replaced one (a test's spy) keeps the Python evaluation, which calls it."""
+    import sys
+
+    from pypath.core import ecosim_fast
+
+    return ecosim_fast.python_hooks_intact(sys.modules[__name__])
+
+
+# keys the continuous path sets that the compiled derivative takes as given
+_CONTINUOUS_KEYS = ("_hden_exact", "_hden_solver", "_KERNEL_VECTOR")
+
+
+def _compiled_rhs(pd: dict, fishing_dict: dict):
+    """A FastRK4 that evaluates the continuous right-hand side (handling time
+    solved exactly at each state), or None when numba is missing, switched
+    off (PYPATH_FAST_CONTINUOUS=0) or the run uses something it does not
+    cover."""
+    import os
+
+    from pypath.core import ecosim_fast
+
+    if os.environ.get("PYPATH_FAST_CONTINUOUS", "").strip().lower() in (
+        "0",
+        "false",
+        "no",
+        "off",
+    ):
+        return None
+    if not ecosim_fast.ENABLED:
+        return None
+    if pd.get("_hden") is not None and pd.get("_hden_solver") is None:
+        return None  # a given Hden, not solved: not covered
+    check = {k: v for k, v in pd.items() if k not in _CONTINUOUS_KEYS}
+    if pd.get("MEDIATION_INTERPOLATE") or ecosim_fast.unsupported_reason(
+        check, fishing_dict
+    ):
+        return None
+    try:
+        fast = ecosim_fast.FastRK4(check, fishing_dict)
+    except Exception as e:  # an option FastRK4 refuses
+        logger.debug("continuous RHS stays in Python: %s", e)
+        return None
+    if fast.iv[ecosim_fast.I_HDEN]:
+        fast.iv[ecosim_fast.I_HDEN_EXACT] = 1
+    return fast
+
+
 def continuous_emig(
     emig: Optional[np.ndarray], emig_rate: Optional[np.ndarray], n_living: int
 ) -> Optional[np.ndarray]:
@@ -283,6 +335,14 @@ class ContinuousRHS:
         )
         self._forcing = neutral_forcing(pd)
         self._forcing_at: Optional[Callable[[float], dict]] = None
+        # the compiled derivative (pypath.core.ecosim_fast) for the solver's
+        # calls, where it covers the run; else None
+        self._fast = None if feeding is not None else _compiled_rhs(pd, fishing_dict)
+        if self._fast is not None:
+            from pypath.core.ecosim_fast import F_HTOL
+
+            self._fast.fv[F_HTOL] = self.hden_tol
+        self._fast_packed = None
         self._base = base.copy()  # the unforced base state (base_loss_rate)
         self._state_full = base
         self._forced = np.zeros(self.n_bio, dtype=bool)
@@ -341,6 +401,13 @@ class ContinuousRHS:
         self._forced_values = np.array(vals[sl], dtype=float, copy=True)
         self._reset_stats()
         self._check_pending = True
+        self._fast_packed = None
+        if self._fast is not None and forcing_at is None and _hooks_intact():
+            from pypath.core.ecosim_deriv import fishing_mortality
+
+            f, lf = fishing_mortality(self._pd, forcing_dict, self.fishing)
+            self._fast_link_f = lf
+            self._fast_packed = self._fast.month(forcing_dict, f, lf, 1, 1.0)
 
     def _full_state(self, y: np.ndarray) -> np.ndarray:
         """The full state ``deriv_vector`` sees at the biomass states
@@ -514,6 +581,21 @@ class ContinuousRHS:
         return 12.0 * (target - ft)
 
     def __call__(self, t: float, y: np.ndarray) -> np.ndarray:
+        if (
+            self._fast_packed is not None
+            and not self._check_pending
+            and deriv_vector is _DERIV_VECTOR
+        ):
+            y = np.asarray(y, dtype=float)
+            self.stats["clips"] += int(np.count_nonzero(y < 0))
+            self.stats["min_state"] = min(self.stats["min_state"], float(y.min()))
+            d, _ = self._fast.deriv(self._full_state(y), self._fast_packed)
+            if np.all(np.isfinite(d)):
+                self.evals += 1
+                dy = np.array(d[1 : self.n_bio + 1], copy=True)
+                dy[self._forced] = 0.0
+                return dy
+            self.stats["clips"] -= int(np.count_nonzero(y < 0))
         return self._evaluate(y, None, True, t)[0]
 
     def rates(self, y: np.ndarray, t: float = 0.0) -> dict:
@@ -521,10 +603,86 @@ class ContinuousRHS:
         Hden (None without handling time), ``"Ftime"`` the month's feeding
         time as the evaluation used it (full length) and ``"_forcing"`` the
         forcing dict it applied (not to be written); no stats."""
+        if (
+            self._fast_packed is not None
+            and not self._check_pending
+            and deriv_vector is _DERIV_VECTOR
+        ):
+            fast = self._fast_rates(np.asarray(y, dtype=float))
+            if fast is not None:
+                return fast
         out: dict = {}
         _, h = self._evaluate(y, out, False, t)
         out["Hden"] = h
         return out
+
+    def _fast_rates(self, y: np.ndarray) -> Optional[dict]:
+        """:meth:`rates` from the compiled derivative (the keys the month
+        budget reads), or None when it does not give finite numbers."""
+        self.evals += 1
+        full = self._full_state(y)
+        d, r = self._fast.budget(full, self._fast_packed)
+        if not np.all(np.isfinite(d)):
+            self.evals -= 1
+            return None
+        nl = int(self._pd["NUM_LIVING"])
+        n_bio = nl + int(self._pd["NUM_DEAD"])
+        dead = slice(nl + 1, n_bio + 1)
+        n = len(full)
+        det_gain = np.zeros(n)
+        det_loss = np.zeros(n)
+        det_gain[dead] = r[8][dead]
+        det_loss[dead] = r[9][dead]
+        out = {
+            "FoodGain": r[0].copy(),
+            "FoodLoss": r[1].copy(),
+            "LossPropToB": r[2].copy(),
+            "TotGain": r[5].copy(),
+            "TotLoss": r[6].copy(),
+            "Production": r[7].copy(),
+            "Import": r[12].copy(),
+            "EmigLoss": r[13].copy(),
+            "DetGain": det_gain,
+            "DetLoss": det_loss,
+            "DetExport": r[10].copy(),
+            "Landed": self._landed(full),
+            "Hden": None if self.cmco_qb is None else r[11].copy(),
+            "Ftime": self._ftime_of(self._forcing),
+            "_forcing": self._forcing,
+        }
+        return out
+
+    def _landed(self, full: np.ndarray) -> np.ndarray:
+        """deriv_vector's Landed at ``full``: the catch of the fishing links
+        to no detritus pool plus the forced F (none of a pool's catch under
+        the EwE rule)."""
+        pd = self._pd
+        nl = int(pd["NUM_LIVING"])
+        n_bio = nl + int(pd["NUM_DEAD"])
+        landed = np.zeros(len(full))
+        from pypath.core.ecosim_deriv import _fishing_links
+
+        all_from = np.asarray(_fishing_links(self.fishing)[0], dtype=np.int64)
+        fish_from = all_from[1:]
+        fish_to = np.asarray(pd.get("FishTo", np.zeros(len(all_from))))
+        dest = np.zeros(len(fish_from), dtype=np.int64)
+        m = min(len(fish_to) - 1, len(dest))
+        if m > 0:
+            dest[:m] = np.asarray(fish_to[1 : m + 1], dtype=np.int64)
+        off = ~((dest > nl) & (dest <= n_bio))
+        np.add.at(
+            landed,
+            fish_from[off],
+            np.asarray(self._fast_link_f, dtype=float)[1:][off] * full[fish_from[off]],
+        )
+        forced_f = self._forcing.get("ForcedF")
+        if forced_f is not None:
+            ff = np.asarray(forced_f, dtype=float)
+            nf = min(len(ff), n_bio + 1)
+            landed[1:nf] += ff[1:nf] * full[1:nf]
+        if pd.get("DetPassedProp") is not None:
+            landed[nl + 1 : n_bio + 1] = 0.0
+        return landed
 
     def exchange(self, rates: dict, y: np.ndarray) -> float:
         """:func:`exchange_rate` of ``rates`` (from :meth:`rates` at ``y``),
