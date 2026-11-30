@@ -6,6 +6,28 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.23.2 (2026-11-30)
+
+### Bug Fixes
+
+- **shiny**: A short run reads 'about a second', not 'about about a second'
+  ([`5ffeced`](https://github.com/razinkele/PyPath/commit/5ffecedf4c53c9bc2e7fb8629bdd808b8c3a889b))
+
+- **shiny**: The Ecospace run-time estimate measured on the compiled Ecospace
+  ([`a3a242e`](https://github.com/razinkele/PyPath/commit/a3a242eeca23a1dd1a3cfc1f5c1c1670dbe1ada5))
+
+### Performance Improvements
+
+- **ecosim**: Compile Adams-Bashforth
+  ([`56f3960`](https://github.com/razinkele/PyPath/commit/56f39601042d2de3742c90767e315dd481721cda))
+
+- **ecosim**: Compile the continuous solvers' right-hand side
+  ([`ae612fc`](https://github.com/razinkele/PyPath/commit/ae612fc8c7046c3c6e1e82f0ffb5e16b81b19440))
+
+- **ecosim**: Feeding-time states and nutrient limitation on the compiled continuous path
+  ([`15a5e5a`](https://github.com/razinkele/PyPath/commit/15a5e5a65350380d23150b034792eb3570fb77c0))
+
+
 ## v1.23.1 (2026-11-26)
 
 ### Bug Fixes
