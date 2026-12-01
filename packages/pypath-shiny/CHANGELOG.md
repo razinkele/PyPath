@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.26.0 (2026-12-01)
+
+### Bug Fixes
+
+- **analysis**: Mixed trophic impacts as EwE and Rpath 1.2.0
+  ([`432f0c0`](https://github.com/razinkele/PyPath/commit/432f0c055efe500f420c1657b2a316fe46e578a3))
+
+
 ## v1.25.3 (2026-12-01)
 
 ### Bug Fixes
