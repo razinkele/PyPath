@@ -176,6 +176,57 @@ def test_an_older_record_without_its_obc_table_is_refused(tmp_path):
         read_box_series(_older_box_file(tmp_path, drop_obc_at=10))
 
 
+def test_an_indented_section_header_still_finds_the_numbered_columns(tmp_path):
+    path = _box_file(tmp_path, hours=4)
+    text = path.read_text().replace("# section  from", "   # section  from")
+    path.write_text(text)
+    series = read_box_series(path)
+    assert series.section_from.tolist() == [1, -1]
+    np.testing.assert_allclose(series.section_flow[0, 0], [50.0, 70.0, 20.0])
+
+
+@pytest.mark.parametrize("cut", ["count", "rows"])
+def test_an_older_file_cut_inside_its_last_obc_table_keeps_the_rest(tmp_path, cut):
+    path = _older_box_file(tmp_path, hours=5)
+    lines = path.read_text().splitlines()
+    last_obc = max(i for i, line in enumerate(lines) if line.strip() == "#        OBC")
+    # end after the OBC count line, or after the first of its two rows
+    end = last_obc + (2 if cut == "count" else 4)
+    path.write_text("\n".join(lines[:end]) + "\n")
+    series = read_box_series(path)
+    assert len(series.times) == 4
+    assert series.section_from.tolist() == [1, -2]
+    assert series.section_flow.shape == (4, 2, 3)
+
+
+def test_obc_ends_of_a_discarded_last_record_are_not_kept(tmp_path):
+    # one complete record, then a last record that has sections and an OBC
+    # table but no box table: it is left out, and so are its boundaries
+    path = _older_box_file(tmp_path, hours=1)
+    path.write_text(
+        path.read_text()
+        + "\n".join(
+            [
+                "# new time record",
+                "   252468000.000000      2001-01-01::02:00:00",
+                "#   sections",
+                "          1",
+                "# from    to         total      positive      negative",
+                "     1     2  0.100000E+01  0.100000E+01  0.000000E+00",
+                "#        OBC",
+                "           1",
+                "# from    to         total      positive      negative",
+                "    -7     1  0.100000E+01  0.100000E+01  0.000000E+00",
+            ]
+        )
+        + "\n"
+    )
+    series = read_box_series(path)
+    assert len(series.times) == 1
+    assert series.section_from.tolist() == [1, -2]
+    assert series.section_flow.shape == (1, 2, 3)
+
+
 def test_an_older_file_round_trips_through_the_monthly_box_file(tmp_path):
     from pypath.io.shyfem import _read_box_netcdf, write_box_netcdf
 

@@ -376,6 +376,10 @@ def _parse_stamp(text: str) -> np.datetime64:
     return np.datetime64(text.replace("::", "T"), "s")
 
 
+class _EndOfFile(ValueError):
+    """The file ends inside a record."""
+
+
 def read_box_series(
     path: Union[str, Path],
     max_records: Optional[int] = None,
@@ -437,6 +441,7 @@ def read_box_series(
 
     def commit(last: bool) -> None:
         """Keep the pending record, or refuse an incomplete one."""
+        nonlocal obc_ends
         if not pending:
             return
         stamp = pending["stamp"]
@@ -456,6 +461,14 @@ def read_box_series(
                 pending.clear()
                 return
             raise ValueError(f"the record at {stamp} has no {lacks}")
+        # the open boundaries of an older file count once the record is kept
+        if "obc_ends" in pending:
+            if obc_ends is None:
+                obc_ends = pending["obc_ends"]
+            elif not np.array_equal(pending["obc_ends"], obc_ends):
+                raise ValueError(
+                    f"the open boundaries at {stamp} differ from the first record's"
+                )
         times.append(stamp)
         for store, key in ((box_tables, "boxes"), (flow_tables, "flow")):
             if key in pending:
@@ -474,7 +487,7 @@ def read_box_series(
                 tokens = line.split()
                 if tokens and not tokens[0].startswith("#"):
                     return lineno, tokens
-            raise ValueError(f"{path}: the file ends inside a record")
+            raise _EndOfFile(f"{path}: the file ends inside a record")
 
         for lineno, line in lines:
             text = line.strip().lower()
@@ -529,7 +542,7 @@ def read_box_series(
                     # the column header: newer files number each section
                     # ("# section from to ..."), older ones do not
                     lineno, header = next(lines)
-                    columns = header.lstrip("#").split()
+                    columns = header.strip().lstrip("#").split()
                     first = 1 if columns[:1] == ["section"] else 0
                     ends = np.empty((n_sections, 2), dtype=int)
                     flow = np.empty((n_sections, 3))
@@ -551,22 +564,23 @@ def read_box_series(
                     # newer files list them. "0 0" rows are placeholders.
                     if "flow" not in pending or "obc" in pending:
                         continue
-                    _, tokens = data_line()
-                    n_obc = int(tokens[0])
-                    if not 0 <= n_obc <= _MAX_SECTIONS:
-                        raise ValueError(f"{n_obc} open boundaries cannot be right")
-                    next(lines)  # the column header: from to total positive negative
-                    rows = [data_line()[1] for _ in range(n_obc)]
+                    try:
+                        _, tokens = data_line()
+                        n_obc = int(tokens[0])
+                        if not 0 <= n_obc <= _MAX_SECTIONS:
+                            raise ValueError(f"{n_obc} open boundaries cannot be right")
+                        next(lines)  # the column header: from to total ...
+                        rows = [data_line()[1] for _ in range(n_obc)]
+                    except (_EndOfFile, StopIteration):
+                        # a file cut short inside the last record's OBC
+                        # table: that record is left out, the rest kept
+                        pending.clear()
+                        break
                     ends = np.array([[int(r[0]), int(r[1])] for r in rows], dtype=int)
                     flow = np.array([[float(v) for v in r[2:5]] for r in rows])
                     keep = ~np.all(ends.reshape(-1, 2) == 0, axis=1)
                     ends, flow = ends.reshape(-1, 2)[keep], flow.reshape(-1, 3)[keep]
-                    if obc_ends is None:
-                        obc_ends = ends.copy()
-                    elif not np.array_equal(ends, obc_ends):
-                        raise ValueError(
-                            "the open boundaries differ from the first record's"
-                        )
+                    pending["obc_ends"] = ends.copy()
                     pending["flow"] = np.vstack([pending["flow"], flow])
                     pending["obc"] = True
             except (ValueError, IndexError, StopIteration) as exc:
