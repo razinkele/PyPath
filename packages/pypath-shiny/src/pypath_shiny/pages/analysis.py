@@ -617,9 +617,16 @@ def analysis_server(
 
         try:
             groups = list(model.Group[: len(ks)])
+            # fleets carry no biomass and so no keystoneness
+            keep = np.asarray(model.type, dtype=float)[: len(ks)] < 3
 
             # Create DataFrame with group names
-            df = pd.DataFrame({"Group": groups, "Keystoneness": ks})
+            df = pd.DataFrame(
+                {
+                    "Group": np.asarray(groups)[keep],
+                    "Keystoneness": np.asarray(ks)[keep],
+                }
+            )
             df = df.sort_values("Keystoneness", ascending=False)
             return df
         except Exception as e:
@@ -635,8 +642,12 @@ def analysis_server(
         if model is None or ks is None:
             return build_keystoneness_figure([], np.array([]), np.array([]))
         n = len(ks)
+        # fleets have no biomass for the log axis
+        keep = np.asarray(model.type, dtype=float)[:n] < 3
         return build_keystoneness_figure(
-            list(model.Group[:n]), np.asarray(model.Biomass[:n], dtype=float), ks
+            list(np.asarray(model.Group[:n])[keep]),
+            np.asarray(model.Biomass[:n], dtype=float)[keep],
+            np.asarray(ks)[keep],
         )
 
     @render.ui

@@ -63,17 +63,14 @@ def _living_and_bio_groups(rpath: Rpath) -> tuple[np.ndarray, np.ndarray]:
 
 
 def mixed_trophic_impacts(rpath: Rpath) -> np.ndarray:
-    """Calculate Mixed Trophic Impacts matrix.
+    """Mixed trophic impacts, as EwE and Rpath 1.2.0 compute them.
 
-    MTI measures the direct and indirect effects of a small change in
-    biomass of each group on all other groups. Positive values indicate
-    that increasing the impacting group benefits the impacted group.
-
-    MTI = (I - Q)^-1 * diag(DC) * (I - DC)^-1
-
-    where:
-    - Q[i,j] = proportion of j's production consumed by i
-    - DC[i,j] = diet composition (fraction of i's diet from j)
+    The direct impact of group i on group j is ``DC[i, j] - FC[j, i]``:
+    the share of j's diet that is i (a fleet's "diet" is its landings)
+    less the share of j's outflow that i takes (consumption, and landings
+    plus discards for a fleet). Detritus is not a predator. The total
+    impact is ``pinv(I - direct) - I``, with the detritus groups' own
+    impact set to 0 (Ulanowicz and Puccia 1990; Rpath's ``MTI()``).
 
     Parameters
     ----------
@@ -83,58 +80,54 @@ def mixed_trophic_impacts(rpath: Rpath) -> np.ndarray:
     Returns
     -------
     np.ndarray
-        MTI matrix [impacting, impacted] over the living and detritus
-        groups, in model order, where:
-        - Rows are impacting groups
-        - Columns are impacted groups
-        - Values show relative impact
+        MTI matrix [impacting, impacted] over every group, fleets
+        included, in model order.
 
     Example
     -------
     >>> mti = mixed_trophic_impacts(rpath)
-    >>> # Impact of group 1 on group 2
-    >>> impact = mti[1, 2]
+    >>> impact = mti[1, 2]  # of the second group on the third
     """
+    types = np.asarray(rpath.type, dtype=float)
+    n = len(types)
     living, bio = _living_and_bio_groups(rpath)
-    n_groups = len(bio)
-    position = {group: k for k, group in enumerate(bio)}
+    dead = np.flatnonzero(types == 2)
+    fleets = np.flatnonzero(types == 3)
+    biomass = np.asarray(rpath.Biomass, dtype=float)
+    qb = np.asarray(rpath.QB, dtype=float)
+    landings = np.asarray(rpath.Landings, dtype=float)[:n]
+    discards = np.asarray(rpath.Discards, dtype=float)[:n]
 
-    # Diet composition as a square (prey x predator) matrix over the living
-    # and detritus groups: rpath.DC's rows are groups and its columns living
-    # groups, both in model order.
-    DC = np.zeros((n_groups, n_groups))
-    for col, pred in enumerate(living[: rpath.DC.shape[1]]):
-        DC[:, position[pred]] = rpath.DC[bio, col]
-    biomass, qb, pb = rpath.Biomass[bio], rpath.QB[bio], rpath.PB[bio]
+    # Diet composition [prey, predator] over every group: the living
+    # predators' diets without the import row, the fleets' landings;
+    # each column then sums to 1
+    dcc = np.zeros((n, n))
+    diet = np.nan_to_num(np.asarray(rpath.DC, dtype=float))
+    for col, pred in enumerate(living[: diet.shape[1]]):
+        dcc[bio, pred] = diet[bio, col]
+    for k, fleet in enumerate(fleets[: landings.shape[1]]):
+        dcc[:, fleet] = landings[:, k]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        dcc = dcc / dcc.sum(axis=0)
+    dcc[~np.isfinite(dcc)] = 0.0
 
-    # Calculate Q matrix: Q[i,j] = proportion of j consumed by i
-    Q = np.zeros((n_groups, n_groups))
+    # Flows [prey, predator]: consumption by the living groups, landings
+    # plus discards by the fleets; none to detritus
+    flows = np.zeros((n, n))
+    for pred in living:
+        flows[bio, pred] = biomass[pred] * qb[pred] * dcc[bio, pred]
+    for k, fleet in enumerate(fleets[: landings.shape[1]]):
+        flows[:, fleet] = landings[:, k] + discards[:, k]
+    flows[:, dead] = 0.0
+    with np.errstate(divide="ignore", invalid="ignore"):
+        fc = flows / flows.sum(axis=1, keepdims=True)
+    fc[~np.isfinite(fc)] = 0.0
 
-    for pred in range(n_groups):
-        for prey in range(n_groups):
-            if biomass[pred] > 0 and qb[pred] > 0:
-                # Consumption of prey by pred
-                consump = DC[prey, pred] * qb[pred] * biomass[pred]
-                # Production of prey
-                prod = pb[prey] * biomass[prey]
-                if prod > 0:
-                    Q[pred, prey] = consump / prod
-
-    # Calculate MTI using Leontief inverse
-    eye = np.eye(n_groups)
-
-    try:
-        # Use net food web matrix approach (avoid allocating unused inverses)
-        net = DC - Q.T  # Diet minus proportion consumed
-
-        # MTI as Leontief inverse of net matrix
-        mti = np.linalg.inv(eye - net) - eye
-
-    except np.linalg.LinAlgError:
-        # Matrix is singular, use pseudoinverse
-        net = DC - Q.T
-        mti = np.linalg.pinv(eye - net) - eye
-
+    direct = dcc - fc.T
+    eye = np.eye(n)
+    # MASS::ginv's tolerance, as Rpath
+    mti = np.linalg.pinv(eye - direct, rcond=np.sqrt(np.finfo(float).eps)) - eye
+    mti[dead, dead] = 0.0
     return mti
 
 
@@ -156,22 +149,28 @@ def keystoneness_index(rpath: Rpath, mti: Optional[np.ndarray] = None) -> np.nda
     Returns
     -------
     np.ndarray
-        Keystoneness index for each living and detritus group, in model
-        order (the order of the MTI matrix).
+        Keystoneness index for each group, in model order (the order of
+        the MTI matrix); 0 for fleets, which have no biomass. A group's
+        overall impact sums its impacts on the other groups, fleets left
+        out.
     """
     if mti is None:
         mti = mixed_trophic_impacts(rpath)
 
     n_groups = mti.shape[0]
     keystoneness = np.zeros(n_groups)
-    biomass = rpath.Biomass[_living_and_bio_groups(rpath)[1]][:n_groups]
+    # fleets have no biomass, so no keystoneness, and are not counted
+    # among the groups a group impacts
+    not_fleet = np.asarray(rpath.type, dtype=float)[:n_groups] < 3
+    biomass = np.where(not_fleet, np.asarray(rpath.Biomass, dtype=float)[:n_groups], 0)
 
     # Total biomass
     total_bio = np.sum(biomass)
 
     for i in range(n_groups):
-        # Overall impact: sum of absolute impacts excluding self
-        impact = np.sum(np.abs(mti[i, :])) - np.abs(mti[i, i])
+        # Overall impact: sum of absolute impacts on the other groups
+        row = np.abs(mti[i, :]) * not_fleet
+        impact = np.sum(row) - row[i]
 
         # Biomass proportion
         bio_prop = biomass[i] / total_bio if total_bio > 0 else 0
