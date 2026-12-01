@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.25.3 (2026-12-01)
+
+### Bug Fixes
+
+- **shiny**: A tab icon, so browsers stop asking the server root for favicon.ico
+  ([`ec66bf9`](https://github.com/razinkele/PyPath/commit/ec66bf90eab9e5bc5a1b5b8dd6484cdb4da86318))
+
+
 ## v1.25.2 (2026-11-30)
 
 ### Bug Fixes
