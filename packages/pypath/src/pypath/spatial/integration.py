@@ -950,6 +950,12 @@ def _warn_explicit_rates(moving, rk4_steps, names) -> None:
     )
 
 
+def _with_notes(output, notes):
+    """The output with the run's notes in front of its own."""
+    output.notes = list(notes) + list(getattr(output, "notes", None) or [])
+    return output
+
+
 def rsim_run_spatial(
     scenario: RsimScenario,
     method: str = "RK4",
@@ -1071,7 +1077,7 @@ def rsim_run_spatial(
     # (as rsim_run)
     from pypath.core.ecosim import _without_stanza_forced_biomass
 
-    scenario = _without_stanza_forced_biomass(scenario)
+    scenario, run_notes = _without_stanza_forced_biomass(scenario)
     run = dict(
         scenario=scenario,
         method=method,
@@ -1087,17 +1093,17 @@ def rsim_run_spatial(
     )
     if ecospace is None:
         resolve_n_jobs(n_jobs, 1)  # checked, though nothing runs in workers
-        return _run_spatial(**run)
+        return _with_notes(_run_spatial(**run), run_notes)
     n_workers = _n_patch_workers(scenario, ecospace, n_jobs)
     if n_workers == 1:
-        return _run_spatial(**run)
+        return _with_notes(_run_spatial(**run), run_notes)
 
     pool = ProcessPoolExecutor(max_workers=n_workers, mp_context=context)
     finished = False
     try:
         output = _run_spatial(**run, patch_pool=(pool, n_workers))
         finished = True
-        return output
+        return _with_notes(output, run_notes)
     except BrokenProcessPool as exc:
         raise BrokenProcessPool(
             "An Ecospace worker process died. It may have run out of memory, "

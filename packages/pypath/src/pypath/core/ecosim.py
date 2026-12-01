@@ -10,7 +10,7 @@ from __future__ import annotations
 import copy
 import sys
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Callable, List, Optional, Tuple
 
 import numpy as np
@@ -555,6 +555,9 @@ class RsimOutput:
     out_Hden: Optional[np.ndarray] = None
     solver_info: Optional[dict] = None
     out_Catch_month_end: Optional[np.ndarray] = None
+    # Notes about the run for its reader (an app shows them): inputs the run
+    # did not use as given, each also raised as a UserWarning
+    notes: List[str] = field(default_factory=list)
 
 
 def detritus_self_fates(rpath, nliving: int, ndead: int) -> dict:
@@ -1945,7 +1948,9 @@ class RunSetup:
     handling: Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]]
 
 
-def _without_stanza_forced_biomass(scenario: RsimScenario) -> RsimScenario:
+def _without_stanza_forced_biomass(
+    scenario: RsimScenario,
+) -> Tuple[RsimScenario, List[str]]:
     """The scenario without biomass forcing of its multi-stanza groups.
 
     The stanza update rebuilds a stanza group's biomass from its age
@@ -1954,11 +1959,12 @@ def _without_stanza_forced_biomass(scenario: RsimScenario) -> RsimScenario:
     two years on Central Baltic) and can make an Adams-Bashforth run
     diverge. Such forcing is dropped, with a warning naming the groups
     (Rpath 1.2.0 refuses it, EwE 6 applies it). The caller's scenario is
-    not changed: a shallow copy carries a copy of the forcing.
+    not changed: a shallow copy carries a copy of the forcing. Returns the
+    scenario to run and the notes for the run's output.
     """
     stanzas = scenario.stanzas
     if stanzas is None or int(getattr(stanzas, "n_split", 0) or 0) <= 0:
-        return scenario
+        return scenario, []
     n_groups = int(scenario.params.NUM_GROUPS)
     if check_stanza_arrays(stanzas, n_groups):
         return scenario  # no age structure: the groups run as simple ones
@@ -1970,7 +1976,7 @@ def _without_stanza_forced_biomass(scenario: RsimScenario) -> RsimScenario:
         if g < forced_bio.shape[1] and np.any(forced_bio[:, g] > 0)
     ]
     if not groups:
-        return scenario
+        return scenario, []
     # _run_setup runs the stanza groups as simple ones when their age
     # structure does not reproduce the entered biomass; their forcing then
     # holds, so it stays (the same test, without its warning)
@@ -1980,21 +1986,20 @@ def _without_stanza_forced_biomass(scenario: RsimScenario) -> RsimScenario:
     for i in stanza_idx:
         scale = max(abs(state[i]), 1e-30)
         if abs(trial[i] - state[i]) / scale > STANZA_START_MISMATCH_RTOL:
-            return scenario
+            return scenario, []
     names = [str(scenario.params.spname[g]).strip() for g in groups]
-    warnings.warn(
+    note = (
         f"Biomass forcing of the multi-stanza groups {names} is dropped: their "
         "biomass comes from the stanza age structure each month, so it cannot "
-        "be forced (EwE 6 applies such forcing, Rpath 1.2.0 refuses it)",
-        UserWarning,
-        stacklevel=3,
+        "be forced (EwE 6 applies such forcing, Rpath 1.2.0 refuses it)"
     )
+    warnings.warn(note, UserWarning, stacklevel=3)
     cleared = forced_bio.copy()
     cleared[:, groups] = -1.0
     out = copy.copy(scenario)
     out.forcing = copy.copy(scenario.forcing)
     out.forcing.ForcedBio = cleared
-    return out
+    return out, [note]
 
 
 def _run_setup(
@@ -3066,7 +3071,7 @@ def rsim_run(
                 "method='RK4' or 'AB'"
             )
 
-    scenario = _without_stanza_forced_biomass(scenario)
+    scenario, _run_notes = _without_stanza_forced_biomass(scenario)
     setup = _run_setup(scenario, years, mediation=mediation)
     params = scenario.params
     fishing_obj = scenario.fishing
@@ -4252,6 +4257,7 @@ def rsim_run(
         # quadrature and output rates
         solver_info["rhs_evals"] = int(rhs.evals)
     return RsimOutput(
+        notes=list(_run_notes),
         out_Biomass=out_biomass,
         out_Catch=out_catch,
         out_Gear_Catch=out_gear_catch,

@@ -104,3 +104,55 @@ def test_a_stanza_group_run_as_a_simple_group_keeps_its_forcing():
     biomass, msgs = _run(scen, "RK4")
     assert msgs == []
     np.testing.assert_allclose(biomass[1:, g], target)
+
+
+def test_the_output_carries_the_note_on_every_run():
+    # the note is data on the output, so a second run in the same process
+    # has it too (a warnings filter shows a warning once per location)
+    for _ in range(2):
+        scen = _scenario("ewe")
+        names = [str(n).strip() for n in scen.params.spname]
+        g = names.index("Ad. Herring")
+        scen.forcing.ForcedBio[:, g] = 5.0
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            out = rsim_run(scen, method="RK4", years=YEARS)
+        assert len(out.notes) == 1 and "Ad. Herring" in out.notes[0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        plain = rsim_run(_scenario("ewe"), method="RK4", years=YEARS)
+    assert plain.notes == []
+
+
+@pytest.mark.parametrize("n_jobs", [1, 2])
+def test_an_ecospace_output_carries_the_note(n_jobs):
+    from pypath.spatial import rsim_run_spatial
+    from tests.test_ecospace_new_multistanza import _ecospace, _stanza_rows
+    from tests.test_ecospace_new_multistanza import _scenario as reco_scenario
+    from tests.test_ecospace_new_multistanza import reco as reco_fixture
+
+    reco = reco_fixture.__wrapped__()
+    g = _stanza_rows(reco)[-1]
+    scen = reco_scenario(reco, "ewe")
+    ng = scen.params.NUM_GROUPS
+    scen.forcing.ForcedBio[:, g] = 2 * scen.params.B_BaseRef[g]
+    eco = _ecospace(ng, np.ones((ng, 3)), [1.0, 1.0, 1.0])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        out = rsim_run_spatial(scen, ecospace=eco, years=range(1, 3), n_jobs=n_jobs)
+    assert any("multi-stanza" in n for n in out.notes)
+
+
+def test_concurrent_runs_keep_their_own_notes():
+    from concurrent.futures import ThreadPoolExecutor
+
+    def run(forced):
+        scen = _scenario("ewe")
+        if forced:
+            names = [str(n).strip() for n in scen.params.spname]
+            scen.forcing.ForcedBio[:, names.index("Ad. Herring")] = 5.0
+        return rsim_run(scen, method="RK4", years=YEARS).notes
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(run, [True, False, True, False]))
+    assert [len(n) for n in results] == [1, 0, 1, 0]

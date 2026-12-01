@@ -2791,6 +2791,9 @@ def ecosim_server(
 
             sim_output.set(output)
             sim_results.set(output)
+            # inputs the run did not use as given (core RsimOutput.notes)
+            for note in getattr(output, "notes", None) or []:
+                notify_warning(note, duration=12)
 
             # Build informative crash message
             if output.crash_year > 0:
