@@ -1067,6 +1067,11 @@ def rsim_run_spatial(
     >>> total_biomass = result.out_Biomass  # [n_months, n_groups] (summed over patches)
     """
     context = mp_context_for(mp_context)  # refuses an unknown method
+    # biomass forcing of stanza groups cannot hold: dropped, with a warning
+    # (as rsim_run)
+    from pypath.core.ecosim import _without_stanza_forced_biomass
+
+    scenario = _without_stanza_forced_biomass(scenario)
     run = dict(
         scenario=scenario,
         method=method,

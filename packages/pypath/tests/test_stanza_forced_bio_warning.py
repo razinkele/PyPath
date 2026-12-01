@@ -66,3 +66,27 @@ def test_the_callers_scenario_keeps_its_forcing():
     scen.forcing.ForcedBio[:, g] = 5.0
     _run(scen, "RK4")
     assert np.all(scen.forcing.ForcedBio[:, g] == 5.0)
+
+
+@pytest.mark.parametrize("rule", ["ewe", "rpath"])
+def test_ecospace_drops_it_too(rule):
+    from pypath.spatial import rsim_run_spatial
+    from tests.test_ecospace_new_multistanza import _ecospace, _stanza_rows
+    from tests.test_ecospace_new_multistanza import _scenario as reco_scenario
+    from tests.test_ecospace_new_multistanza import reco as reco_fixture
+
+    reco = reco_fixture.__wrapped__()
+    g = _stanza_rows(reco)[-1]
+    plain = reco_scenario(reco, rule)
+    ng = plain.params.NUM_GROUPS
+    eco = _ecospace(ng, np.ones((ng, 3)), [1.0, 1.0, 1.0])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        a = rsim_run_spatial(plain, ecospace=eco, years=range(1, 3))
+    forced = reco_scenario(reco, rule)
+    forced.forcing.ForcedBio[:, g] = 2 * forced.params.B_BaseRef[g]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        b = rsim_run_spatial(forced, ecospace=eco, years=range(1, 3))
+    assert any("multi-stanza" in str(w.message) for w in caught)
+    np.testing.assert_array_equal(b.out_Biomass, a.out_Biomass)
