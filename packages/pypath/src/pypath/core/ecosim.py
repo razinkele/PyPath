@@ -1963,13 +1963,24 @@ def _without_stanza_forced_biomass(scenario: RsimScenario) -> RsimScenario:
     if check_stanza_arrays(stanzas, n_groups):
         return scenario  # no age structure: the groups run as simple ones
     forced_bio = np.asarray(scenario.forcing.ForcedBio, dtype=float)
+    stanza_idx = stanza_group_indices(stanzas)
     groups = [
         int(g)
-        for g in stanza_group_indices(stanzas)
+        for g in stanza_idx
         if g < forced_bio.shape[1] and np.any(forced_bio[:, g] > 0)
     ]
     if not groups:
         return scenario
+    # _run_setup runs the stanza groups as simple ones when their age
+    # structure does not reproduce the entered biomass; their forcing then
+    # holds, so it stays (the same test, without its warning)
+    state = np.asarray(scenario.start_state.Biomass, dtype=float).copy()
+    trial = state.copy()
+    split_set_pred(stanzas, RsimStanzaState.from_base(stanzas, n_groups), trial)
+    for i in stanza_idx:
+        scale = max(abs(state[i]), 1e-30)
+        if abs(trial[i] - state[i]) / scale > STANZA_START_MISMATCH_RTOL:
+            return scenario
     names = [str(scenario.params.spname[g]).strip() for g in groups]
     warnings.warn(
         f"Biomass forcing of the multi-stanza groups {names} is dropped: their "

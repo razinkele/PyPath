@@ -67,7 +67,7 @@ def mixed_trophic_impacts(rpath: Rpath) -> np.ndarray:
 
     The direct impact of group i on group j is ``DC[i, j] - FC[j, i]``:
     the share of j's diet that is i (a fleet's "diet" is its landings)
-    less the share of i's outflow that j takes (consumption, and landings
+    less the share of j's outflow that i takes (consumption, and landings
     plus discards for a fleet). Detritus is not a predator. The total
     impact is ``pinv(I - direct) - I``, with the detritus groups' own
     impact set to 0 (Ulanowicz and Puccia 1990; Rpath's ``MTI()``).

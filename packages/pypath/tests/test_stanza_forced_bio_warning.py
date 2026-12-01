@@ -90,3 +90,17 @@ def test_ecospace_drops_it_too(rule):
         b = rsim_run_spatial(forced, ecospace=eco, years=range(1, 3))
     assert any("multi-stanza" in str(w.message) for w in caught)
     np.testing.assert_array_equal(b.out_Biomass, a.out_Biomass)
+
+
+def test_a_stanza_group_run_as_a_simple_group_keeps_its_forcing():
+    # an entered biomass the age structure does not reproduce: the run uses
+    # no age structure (as LT2022's juvenile blue mussels), so forcing holds
+    scen = _scenario("ewe")
+    names = [str(n).strip() for n in scen.params.spname]
+    g = names.index("Ad. Herring")
+    scen.start_state.Biomass[g] *= 1.5
+    target = 2 * scen.params.B_BaseRef[g]
+    scen.forcing.ForcedBio[:, g] = target
+    biomass, msgs = _run(scen, "RK4")
+    assert msgs == []
+    np.testing.assert_allclose(biomass[1:, g], target)
