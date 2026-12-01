@@ -6,6 +6,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.29.0 (2026-12-01)
+
+### Bug Fixes
+
+- Keystoneness over the other living groups; log mean of a large drop
+  ([`91ee2b9`](https://github.com/razinkele/PyPath/commit/91ee2b9f018d2bd88dfc1c125ab06bcca072a44a))
+
+### Features
+
+- A run's notes reach the app (RsimOutput.notes)
+  ([`335c5ef`](https://github.com/razinkele/PyPath/commit/335c5ef270cf73aa81f1b071dfe141eb453ec673))
+
+- **analysis**: Keystoneness as Libralato et al. (2006), EwE's KS1
+  ([`fbc380e`](https://github.com/razinkele/PyPath/commit/fbc380e5d7f12b23f9e63cfc0083490c7d81a233))
+
+- **ecosim**: Rpath-rule catch booked as Rpath 1.2.0 (log-mean biomass)
+  ([`2187ac2`](https://github.com/razinkele/PyPath/commit/2187ac2728a75106a4623ed6a9a8710fa22a4342))
+
+
 ## v1.28.0 (2026-12-01)
 
 ### Bug Fixes
