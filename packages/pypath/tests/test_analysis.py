@@ -501,3 +501,14 @@ class TestRealModel:
         n = model.NUM_LIVING + model.NUM_DEAD
         assert list(dfs["groups"]["Group"]) == [str(g) for g in model.Group[:n]]
         assert dfs["diet"].shape == (n, model.NUM_LIVING)
+
+
+def test_keystoneness_leaves_fleets_out_of_the_overall_effect():
+    """KS1's overall effect runs over the other living groups only."""
+    rpath = MagicMock()
+    rpath.type = np.array([0.0, 1.0, 3.0])
+    rpath.Biomass = np.array([1.0, 1.0, 0.0])
+    mti = np.array([[0.0, 0.3, 0.4], [0.4, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    ks = keystoneness_index(rpath, mti=mti)
+    assert ks[0] == pytest.approx(np.log10(0.3 * 0.5))  # 0.4 on the fleet left out
+    assert np.isnan(ks[2])

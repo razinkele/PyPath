@@ -68,3 +68,17 @@ def test_the_ewe_rule_keeps_month_end_catch():
     np.testing.assert_allclose(
         np.asarray(out.out_Catch)[1:, 1:n], f[1:, 1:n] * biomass[1:, 1:n] / 12.0
     )
+
+
+def test_log_mean_takes_a_collapse_of_many_orders_of_magnitude():
+    from pypath.core.ecosim_deriv import log_mean
+    from pypath.core.ecosim_fast import _log_mean
+
+    a, b = 1.0, 1e-20
+    exact = (b - a) / (np.log(b) - np.log(a))
+    assert float(log_mean(np.array([a]), np.array([b]))[0]) == pytest.approx(exact)
+    assert _log_mean(a, b) == pytest.approx(exact)
+    # and the near-equal branch still agrees between the two
+    assert float(log_mean(np.array([2.0]), np.array([2.0 + 1e-7]))[0]) == _log_mean(
+        2.0, 2.0 + 1e-7
+    )

@@ -3820,7 +3820,12 @@ def log_mean(a, b):
     # magnify a last-bit difference of b; scalar math as the compiled loop
     for i in go:
         x = (flat_b[i] - flat_a[i]) / flat_a[i]
-        out[i] = flat_a[i] * x / math.log1p(x)
+        if x <= -0.5:  # a large drop: log1p(x) would reach log1p(-1)
+            out[i] = (flat_b[i] - flat_a[i]) / (
+                math.log(flat_b[i]) - math.log(flat_a[i])
+            )
+        else:
+            out[i] = flat_a[i] * x / math.log1p(x)
     return out.reshape(a.shape)
 
 

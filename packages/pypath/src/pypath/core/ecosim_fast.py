@@ -970,8 +970,11 @@ def _log_mean(a, b):
     (Rpath 1.2.0's catch smoother); a when the two are within 1e-9 of a."""
     if abs(b - a) < a * 1.0e-9 or a <= 0.0 or b <= 0.0:
         return a
-    # a x / log1p(x), x = (b - a) / a: stable where b is close to a
+    # a x / log1p(x), x = (b - a) / a: stable where b is close to a; a
+    # large drop takes the log difference (log1p(x) would reach log1p(-1))
     x = (b - a) / a
+    if x <= -0.5:
+        return (b - a) / (np.log(b) - np.log(a))
     return a * x / np.log1p(x)
 
 

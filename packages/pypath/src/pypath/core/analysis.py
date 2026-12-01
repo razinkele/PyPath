@@ -136,8 +136,8 @@ def keystoneness_index(rpath: Rpath, mti: Optional[np.ndarray] = None) -> np.nda
 
     ``KS_i = log10(eps_i * (1 - p_i))``, where ``eps_i`` is the overall
     effect of group i, the square root of the sum of its squared mixed
-    trophic impacts on the other groups (its impact on itself and on the
-    detritus groups left out), and ``p_i`` is its share of the total
+    trophic impacts on the other living groups (its impact on itself, on
+    detritus and on fleets left out), and ``p_i`` is its share of the total
     biomass of the living groups. A high value marks a group whose effect
     is large for its biomass. The paper's logarithm base was not checked;
     the base changes the scale only, not the ranking or the sign.
@@ -159,6 +159,10 @@ def keystoneness_index(rpath: Rpath, mti: Optional[np.ndarray] = None) -> np.nda
 
     References
     ----------
+    Valls, A., Coll, M., & Christensen, V. (2015). Keystone species: toward
+    an operational concept for marine biodiversity conservation. Ecological
+    Monographs, 85(1), 29-47. https://doi.org/10.1890/14-0306.1
+
     Libralato, S., Christensen, V., & Pauly, D. (2006). A method for
     identifying keystone species in food web models. Ecological
     Modelling, 195(3-4), 153-171. https://doi.org/10.1016/j.ecolmodel.2005.11.029
@@ -170,7 +174,7 @@ def keystoneness_index(rpath: Rpath, mti: Optional[np.ndarray] = None) -> np.nda
     n_groups = mti.shape[0]
     types = np.asarray(rpath.type, dtype=float)[:n_groups]
     living = types < 2
-    impacted = types != 2  # every group but detritus
+    impacted = living  # the other living groups (Valls et al. 2015, eq. 1)
     biomass = np.where(living, np.asarray(rpath.Biomass, dtype=float)[:n_groups], 0)
     total = biomass.sum()
 
