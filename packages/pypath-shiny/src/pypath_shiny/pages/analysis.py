@@ -206,7 +206,10 @@ def analysis_ui():
                 ui.h4("Keystone Species Analysis", class_="mt-3"),
                 ui.p(
                     "Keystoneness identifies species with disproportionately large ecological effects "
-                    "relative to their biomass (Power et al. 1996, Libralato et al. 2006)."
+                    "relative to their biomass (Power et al. 1996). Index of Libralato et al. (2006), "
+                    "EwE's KS1: log10 of a group's overall effect (from the mixed trophic impacts) "
+                    "times one minus its share of the living biomass. Values are usually negative; "
+                    "the highest rank first. Living groups only."
                 ),
                 ui.output_ui("keystone_status"),
                 ui.layout_columns(
@@ -617,8 +620,8 @@ def analysis_server(
 
         try:
             groups = list(model.Group[: len(ks)])
-            # fleets carry no biomass and so no keystoneness
-            keep = np.asarray(model.type, dtype=float)[: len(ks)] < 3
+            # only living groups have a keystoneness (NaN for the rest)
+            keep = np.isfinite(np.asarray(ks, dtype=float))
 
             # Create DataFrame with group names
             df = pd.DataFrame(
@@ -642,8 +645,8 @@ def analysis_server(
         if model is None or ks is None:
             return build_keystoneness_figure([], np.array([]), np.array([]))
         n = len(ks)
-        # fleets have no biomass for the log axis
-        keep = np.asarray(model.type, dtype=float)[:n] < 3
+        # only living groups have a keystoneness (NaN for the rest)
+        keep = np.isfinite(np.asarray(ks, dtype=float))
         return build_keystoneness_figure(
             list(np.asarray(model.Group[:n])[keep]),
             np.asarray(model.Biomass[:n], dtype=float)[keep],

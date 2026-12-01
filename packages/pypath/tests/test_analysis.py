@@ -129,6 +129,28 @@ class TestKeystonenessIndex:
         # Rarer group (lower biomass proportion) scores higher for equal impact
         assert ks[1] > ks[0]
 
+    def test_libralato_2006_by_hand(self):
+        """KS_i = log10(eps_i * (1 - p_i)): eps_i the root of the summed
+        squared impacts of i on the other groups, detritus left out; p_i its
+        share of the living groups' biomass. Detritus gets none."""
+        rpath = _mock_rpath(2, 1, biomass=[6, 2, 100])
+        mti = np.array(
+            [
+                [0.9, -0.3, 0.7],  # self (0.9) and detritus (0.7) left out
+                [0.4, -0.5, 0.2],
+                [0.1, 0.1, 0.0],
+            ]
+        )
+        ks = keystoneness_index(rpath, mti=mti)
+        assert ks[0] == pytest.approx(np.log10(0.3 * (1 - 6 / 8)))
+        assert ks[1] == pytest.approx(np.log10(0.4 * (1 - 2 / 8)))
+        assert np.isnan(ks[2])
+
+    def test_a_group_with_no_effect_has_no_keystoneness(self):
+        rpath = _mock_rpath(2, 0, biomass=[1, 1])
+        ks = keystoneness_index(rpath, mti=np.array([[0.0, 0.0], [0.5, 0.0]]))
+        assert np.isnan(ks[0]) and np.isfinite(ks[1])
+
 
 class TestNetworkIndices:
     """Tests for calculate_network_indices function."""
@@ -458,7 +480,9 @@ class TestRealModel:
         assert mti.shape == (n, n)
         assert np.all(np.isfinite(mti))
         assert len(ks) == n
-        assert np.all(np.isfinite(ks))
+        living = np.asarray(model.type)[:n] < 2
+        assert np.all(np.isfinite(ks[living]))
+        assert np.all(np.isnan(ks[~living]))
 
     def test_balance_check_runs(self, model):
         result = check_ecopath_balance(model)

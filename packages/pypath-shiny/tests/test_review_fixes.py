@@ -146,7 +146,10 @@ class TestBalancedModelAnalysis:
         assert mti.shape == (n, n)
         assert len(ks) == n
         assert len(list(m.Group[:n])) == n
-        assert np.all(np.isfinite(ks))
+        # Libralato keystoneness: living groups only, NaN for detritus
+        living = np.asarray(m.type)[:n] < 2
+        assert np.all(np.isfinite(ks[living]))
+        assert np.all(np.isnan(ks[~living]))
 
 
 class TestRecreateParamsKeepsFullDiet:

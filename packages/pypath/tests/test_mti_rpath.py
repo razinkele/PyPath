@@ -53,10 +53,10 @@ def test_mti_matches_rpath_1_2_0(case):
     np.testing.assert_allclose(mti, ref.to_numpy(), rtol=1e-7, atol=1e-10)
 
 
-def test_keystoneness_has_a_value_per_group_and_none_for_fleets():
+def test_keystoneness_has_a_value_per_living_group_only():
     model = _model("reco")
     ks = keystoneness_index(model)
     assert ks.shape == (model.NUM_GROUPS,)
-    fleets = np.asarray(model.type) == 3
-    assert np.all(ks[fleets] == 0)
-    assert np.all(np.isfinite(ks))
+    living = np.asarray(model.type) < 2
+    assert np.all(np.isfinite(ks[living]))
+    assert np.all(np.isnan(ks[~living]))  # detritus and fleets
