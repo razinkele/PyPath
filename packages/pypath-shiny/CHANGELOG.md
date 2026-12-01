@@ -6,6 +6,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.27.0 (2026-12-01)
+
+### Features
+
+- A run's notes reach the app (RsimOutput.notes)
+  ([`335c5ef`](https://github.com/razinkele/PyPath/commit/335c5ef270cf73aa81f1b071dfe141eb453ec673))
+
+- **analysis**: Keystoneness as Libralato et al. (2006), EwE's KS1
+  ([`fbc380e`](https://github.com/razinkele/PyPath/commit/fbc380e5d7f12b23f9e63cfc0083490c7d81a233))
+
+
 ## v1.26.0 (2026-12-01)
 
 ### Bug Fixes
