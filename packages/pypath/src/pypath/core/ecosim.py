@@ -1945,6 +1945,47 @@ class RunSetup:
     handling: Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]]
 
 
+def _without_stanza_forced_biomass(scenario: RsimScenario) -> RsimScenario:
+    """The scenario without biomass forcing of its multi-stanza groups.
+
+    The stanza update rebuilds a stanza group's biomass from its age
+    structure each month, so forced biomass cannot hold there; applied
+    within the month's step it only shifts the other groups (up to 16 % in
+    two years on Central Baltic) and can make an Adams-Bashforth run
+    diverge. Such forcing is dropped, with a warning naming the groups
+    (Rpath 1.2.0 refuses it, EwE 6 applies it). The caller's scenario is
+    not changed: a shallow copy carries a copy of the forcing.
+    """
+    stanzas = scenario.stanzas
+    if stanzas is None or int(getattr(stanzas, "n_split", 0) or 0) <= 0:
+        return scenario
+    n_groups = int(scenario.params.NUM_GROUPS)
+    if check_stanza_arrays(stanzas, n_groups):
+        return scenario  # no age structure: the groups run as simple ones
+    forced_bio = np.asarray(scenario.forcing.ForcedBio, dtype=float)
+    groups = [
+        int(g)
+        for g in stanza_group_indices(stanzas)
+        if g < forced_bio.shape[1] and np.any(forced_bio[:, g] > 0)
+    ]
+    if not groups:
+        return scenario
+    names = [str(scenario.params.spname[g]).strip() for g in groups]
+    warnings.warn(
+        f"Biomass forcing of the multi-stanza groups {names} is dropped: their "
+        "biomass comes from the stanza age structure each month, so it cannot "
+        "be forced (EwE 6 applies such forcing, Rpath 1.2.0 refuses it)",
+        UserWarning,
+        stacklevel=3,
+    )
+    cleared = forced_bio.copy()
+    cleared[:, groups] = -1.0
+    out = copy.copy(scenario)
+    out.forcing = copy.copy(scenario.forcing)
+    out.forcing.ForcedBio = cleared
+    return out
+
+
 def _run_setup(
     scenario: RsimScenario, years: Optional[range] = None, *, mediation=None
 ) -> RunSetup:
@@ -2022,7 +2063,6 @@ def _run_setup(
                 stanza_state = None
                 stanza_idx = np.zeros(0, dtype=int)
     _stanza_set = set(int(i) for i in stanza_idx)
-
     # Build params dict for derivative and matrix computations
     params_dict = {
         "NUM_GROUPS": params.NUM_GROUPS,
@@ -3015,6 +3055,7 @@ def rsim_run(
                 "method='RK4' or 'AB'"
             )
 
+    scenario = _without_stanza_forced_biomass(scenario)
     setup = _run_setup(scenario, years, mediation=mediation)
     params = scenario.params
     fishing_obj = scenario.fishing
