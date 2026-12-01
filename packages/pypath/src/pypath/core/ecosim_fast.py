@@ -965,11 +965,28 @@ def _fast_eq(y, rates, y_eval, y_base, mask, sorwt):
 
 
 @_njit
-def _rk4_month(state, IV, FV, A1, A2, AI, first, last):
+def _log_mean(a, b):
+    """(b - a) / ln(b / a), the mean of an exponential path from a to b
+    (Rpath 1.2.0's catch smoother); a when the two are within 1e-9 of a."""
+    if abs(b - a) < a * 1.0e-9 or a <= 0.0 or b <= 0.0:
+        return a
+    # a x / log1p(x), x = (b - a) / a: stable where b is close to a; a
+    # large drop takes the log difference (log1p(x) would reach log1p(-1))
+    x = (b - a) / a
+    if x <= -0.5:
+        return (b - a) / (np.log(b) - np.log(a))
+    return a * x / np.log1p(x)
+
+
+@_njit
+def _rk4_month(state, IV, FV, A1, A2, AI, first, last, cbio):
     """One month of integrate_rk4: n_steps RK4 sub-steps of dt / n_steps.
 
     ``first`` and ``last`` (5, n) receive the rates of the first stage of the
-    first sub-step and of the last stage of the last sub-step.
+    first sub-step and of the last stage of the last sub-step. ``cbio`` (n)
+    adds, per sub-step, its length times the log mean of its start and end
+    biomass (before the clamp): F times it is the month's catch as Rpath
+    1.2.0 books it.
     """
     n = len(state)
     n_steps = IV[I_NSTEPS]
@@ -1002,6 +1019,7 @@ def _rk4_month(state, IV, FV, A1, A2, AI, first, last):
         if use_fast:
             _fast_eq(new_state, r, y3, y0, mask, sorwt)
         for i in range(n):
+            cbio[i] += hh * _log_mean(y0[i], new_state[i])
             v = new_state[i]
             if v < 0.0:
                 new_state[i] = 0.0
@@ -1395,10 +1413,20 @@ class FastRK4:
         return d, rates
 
     def step(
-        self, state, forcing, fish_mort, link_fish_rate, dt, n_steps=1, stage_rates=None
+        self,
+        state,
+        forcing,
+        fish_mort,
+        link_fish_rate,
+        dt,
+        n_steps=1,
+        stage_rates=None,
+        catch_bio=None,
     ):
-        """integrate_rk4 for one month; fills ``stage_rates`` as it does."""
+        """integrate_rk4 for one month; fills ``stage_rates`` and adds to
+        ``catch_bio`` (n) as it does."""
         iv, fv, a1, a2, ai = self.month(forcing, fish_mort, link_fish_rate, n_steps, dt)
+        cbio = np.zeros(self.n) if catch_bio is None else catch_bio
         new_state = _rk4_month(
             np.asarray(state, dtype=np.float64),
             iv,
@@ -1408,6 +1436,7 @@ class FastRK4:
             ai,
             self.first,
             self.last,
+            cbio,
         )
         if stage_rates is not None:
             for key, arr in (("first", self.first), ("last", self.last)):
@@ -1477,8 +1506,9 @@ CRASH_THRESHOLD = 1e-4
     R_FS_Q,
     R_MO_UNSCALED,
     R_AB,
+    R_CATCH_LOGMEAN,
     R_N,
-) = range(23)
+) = range(24)
 
 # run 1-D float arrays (RA)
 (
@@ -1841,7 +1871,9 @@ def _ab_month(state, month_start, month, IV, FV, A1, A2, AI, RA, rates):
     if month <= 1:
         scratch_a = np.zeros((5, n))
         scratch_b = np.zeros((5, n))
-        new = _rk4_month(state, IV, FV, A1, A2, AI, scratch_a, scratch_b)
+        new = _rk4_month(
+            state, IV, FV, A1, A2, AI, scratch_a, scratch_b, np.zeros(len(state))
+        )
         d = _sanitize(_deriv(new, IV, FV, A1, A2, AI, rates))
         if any_ni:
             for i in range(n):
@@ -1981,6 +2013,7 @@ def _run_months(
     ff_rate = np.zeros(n)
     ff_repl = np.zeros(n)
     tmpc = np.empty(n)
+    cbio = np.zeros(n)
     for month in range(m_first, m_last + 1):
         mi = month - 1
         year_idx = mi // 12
@@ -2105,7 +2138,8 @@ def _run_months(
                 IV[I_HDEN_FROZEN] = 0
             state = _ab_month(state, month_start, month, IV, FV, A1, A2, AI, RA, rates)
         else:
-            state = _rk4_month(state, IV, FV, A1, A2, AI, first, last)
+            cbio[:] = 0.0
+            state = _rk4_month(state, IV, FV, A1, A2, AI, first, last, cbio)
         for i in range(n):
             if fbio[i] > 0:
                 state[i] = fbio[i]
@@ -2246,10 +2280,22 @@ def _run_months(
             pred = prey_to[li]
             if prey < n and pred < n:
                 QL[year_idx, li] += QQm[prey, pred] / 12.0
-        for k in range(1, len(pfish_from)):
-            out_gc[month, k] = lfr[k] * state[pfish_from[k]] / 12.0
-        for i in range(1, nb + 1):
-            out_c[month, i] = fmort[i] * state[i] / 12.0
+        if RF[R_CATCH_LOGMEAN] != 0:
+            # Rpath 1.2.0: F times the log-mean biomass over each RK4
+            # sub-step (cbio), or over the month for AB, from the month's
+            # start to its end after the stanza update
+            if RF[R_AB] != 0:
+                for i in range(n):
+                    cbio[i] = _log_mean(month_start[i], state[i]) / 12.0
+            for k in range(1, len(pfish_from)):
+                out_gc[month, k] = lfr[k] * cbio[pfish_from[k]]
+            for i in range(1, nb + 1):
+                out_c[month, i] = fmort[i] * cbio[i]
+        else:
+            for k in range(1, len(pfish_from)):
+                out_gc[month, k] = lfr[k] * state[pfish_from[k]] / 12.0
+            for i in range(1, nb + 1):
+                out_c[month, i] = fmort[i] * state[i] / 12.0
     return state
 
 
@@ -2433,6 +2479,7 @@ class CompiledRun:
         rf[R_FS_Q] = 1
         rf[R_MO_UNSCALED] = int(bool(p.get("DETRITUS_MO_UNSCALED", False)))
         rf[R_AB] = int(ab)
+        rf[R_CATCH_LOGMEAN] = int(bool(getattr(params, "CATCH_LOG_MEAN", False)))
         self.rf = rf
 
         pt = np.asarray(fast.PP_type, dtype=float)[:n]

@@ -17,7 +17,7 @@ BASE_F_FISH = 0.5 / 50.0  # landings / B
 BASE_F_ZOO = 0.2 / 20.0
 
 
-def _scenario():
+def _scenario(rule=None):
     from pypath.core.ecopath import rpath
     from pypath.core.ecosim import rsim_scenario
     from pypath.core.params import create_rpath_params
@@ -40,7 +40,7 @@ def _scenario():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = rpath(params)
-        scenario = rsim_scenario(model, params, years=range(1, 3))
+        scenario = rsim_scenario(model, params, years=range(1, 3), fast_group_rule=rule)
     scenario.fishing.ForcedEffort[3:6, 1] = 2.0  # months 4-6
     frate = scenario.fishing.ForcedFRate
     frate[1, FISH] = 0.3  # year 2, replacing the gear on Fish
@@ -104,7 +104,8 @@ def _run(scenario):
 
 
 def test_catch_is_month_end_biomass_times_the_months_f():
-    out = _run(_scenario())
+    # EwE 6's booking (the Rpath rule books Rpath 1.2.0's log-mean biomass)
+    out = _run(_scenario("ewe"))
     expected = out.out_Biomass[1:] * out.out_FishMort[1:] / 12.0
     np.testing.assert_allclose(
         out.out_Catch[1:, [ZOO, FISH]], expected[:, [ZOO, FISH]], rtol=1e-12
@@ -117,7 +118,7 @@ def test_catch_is_month_end_biomass_times_the_months_f():
 
 def test_forced_catch_is_reported():
     """A forced catch adds catch / B (B at the month's start) to the gears."""
-    sc = _scenario()
+    sc = _scenario("ewe")
     sc.fishing.ForcedCatch[0, ZOO] = 0.5
     out = _run(sc)
     for m in (1, 6, 12):
@@ -131,7 +132,7 @@ def test_forced_catch_is_reported():
 
 
 def test_gear_catch_keeps_only_the_gears_share():
-    sc = _scenario()
+    sc = _scenario("ewe")
     out = _run(sc)
     p = sc.params
     links = {int(p.FishFrom[i]): i for i in range(1, len(p.FishFrom))}

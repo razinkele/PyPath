@@ -2514,6 +2514,10 @@ def ecospace_server(
         _spatial_results.set(result)
         _spatial_switching.set(outcome.switching)
         lines = [("text-muted", note) for note in outcome.notes]
+        # inputs the run did not use as given (core RsimOutput.notes)
+        for note in getattr(result, "notes", None) or []:
+            lines.append(("text-warning", note))
+            _notify_legacy(note, type="warning", duration=12)
         if outcome.substeps is not None:
             level = outcome.substeps.level
             css = {"passed": "text-success", "moderate": "text-muted"}.get(

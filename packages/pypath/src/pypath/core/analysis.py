@@ -132,55 +132,61 @@ def mixed_trophic_impacts(rpath: Rpath) -> np.ndarray:
 
 
 def keystoneness_index(rpath: Rpath, mti: Optional[np.ndarray] = None) -> np.ndarray:
-    """Calculate keystoneness index for each group.
+    """Keystoneness of each living group (Libralato et al. 2006; EwE's KS1).
 
-    Keystoneness = overall impact * log(1/biomass_proportion)
-
-    High keystoneness indicates groups that have disproportionate
-    impact relative to their biomass.
+    ``KS_i = log10(eps_i * (1 - p_i))``, where ``eps_i`` is the overall
+    effect of group i, the square root of the sum of its squared mixed
+    trophic impacts on the other living groups (its impact on itself, on
+    detritus and on fleets left out), and ``p_i`` is its share of the total
+    biomass of the living groups. A high value marks a group whose effect
+    is large for its biomass. The paper's logarithm base was not checked;
+    the base changes the scale only, not the ranking or the sign.
 
     Parameters
     ----------
     rpath : Rpath
         Balanced Ecopath model
     mti : np.ndarray, optional
-        Pre-computed MTI matrix. If None, will be calculated.
+        Pre-computed MTI matrix (from :func:`mixed_trophic_impacts`). If
+        None, it is calculated.
 
     Returns
     -------
     np.ndarray
-        Keystoneness index for each group, in model order (the order of
-        the MTI matrix); 0 for fleets, which have no biomass. A group's
-        overall impact sums its impacts on the other groups, fleets left
-        out.
+        One value per group, in model order (the order of the MTI matrix):
+        NaN for detritus and fleets, and for a living group with no
+        overall effect (its logarithm is undefined).
+
+    References
+    ----------
+    Valls, A., Coll, M., & Christensen, V. (2015). Keystone species: toward
+    an operational concept for marine biodiversity conservation. Ecological
+    Monographs, 85(1), 29-47. https://doi.org/10.1890/14-0306.1
+
+    Libralato, S., Christensen, V., & Pauly, D. (2006). A method for
+    identifying keystone species in food web models. Ecological
+    Modelling, 195(3-4), 153-171. https://doi.org/10.1016/j.ecolmodel.2005.11.029
     """
     if mti is None:
         mti = mixed_trophic_impacts(rpath)
 
+    mti = np.asarray(mti, dtype=float)
     n_groups = mti.shape[0]
-    keystoneness = np.zeros(n_groups)
-    # fleets have no biomass, so no keystoneness, and are not counted
-    # among the groups a group impacts
-    not_fleet = np.asarray(rpath.type, dtype=float)[:n_groups] < 3
-    biomass = np.where(not_fleet, np.asarray(rpath.Biomass, dtype=float)[:n_groups], 0)
+    types = np.asarray(rpath.type, dtype=float)[:n_groups]
+    living = types < 2
+    impacted = living  # the other living groups (Valls et al. 2015, eq. 1)
+    biomass = np.where(living, np.asarray(rpath.Biomass, dtype=float)[:n_groups], 0)
+    total = biomass.sum()
 
-    # Total biomass
-    total_bio = np.sum(biomass)
-
-    for i in range(n_groups):
-        # Overall impact: sum of absolute impacts on the other groups
-        row = np.abs(mti[i, :]) * not_fleet
-        impact = np.sum(row) - row[i]
-
-        # Biomass proportion
-        bio_prop = biomass[i] / total_bio if total_bio > 0 else 0
-
-        # Keystoneness
-        if bio_prop > 0:
-            keystoneness[i] = impact * np.log(1.0 / bio_prop)
-        else:
-            keystoneness[i] = 0
-
+    keystoneness = np.full(n_groups, np.nan)
+    for i in np.flatnonzero(living):
+        others = impacted.copy()
+        others[i] = False
+        eps = np.sqrt(np.sum(mti[i, others] ** 2))
+        p = biomass[i] / total if total > 0 else 0.0
+        value = eps * (1.0 - p)
+        if value > 0:
+            keystoneness[i] = np.log10(value)
     return keystoneness
 
 

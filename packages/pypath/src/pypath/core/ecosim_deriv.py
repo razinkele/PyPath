@@ -17,6 +17,7 @@ environment variable ``PYPATH_NUMBA_CONSUMPTION=0`` (or ``false``, ``no``,
 """
 
 import logging
+import math
 import os
 import warnings
 from dataclasses import dataclass
@@ -3804,6 +3805,30 @@ def _rk4_fast_equilibrium(rates, y_eval, y_base, mask, sorwt):
     return out
 
 
+def log_mean(a, b):
+    """(b - a) / ln(b / a) elementwise, the mean of an exponential path from
+    a to b (Rpath 1.2.0's catch smoother); a where the two are within 1e-9
+    of a (Rpath's BIG_EPSILON) or either is not positive."""
+    a, b = np.broadcast_arrays(np.asarray(a, dtype=float), np.asarray(b, dtype=float))
+    flat_a, flat_b = a.ravel(), b.ravel()
+    out = flat_a.copy()
+    go = np.flatnonzero(
+        (np.abs(flat_b - flat_a) >= flat_a * 1.0e-9) & (flat_a > 0) & (flat_b > 0)
+    )
+    # written a x / log1p(x), x = (b - a) / a: (b - a) / log(b / a) loses
+    # about 1e-10 when b is within 1e-6 of a (rounding b / a), and would
+    # magnify a last-bit difference of b; scalar math as the compiled loop
+    for i in go:
+        x = (flat_b[i] - flat_a[i]) / flat_a[i]
+        if x <= -0.5:  # a large drop: log1p(x) would reach log1p(-1)
+            out[i] = (flat_b[i] - flat_a[i]) / (
+                math.log(flat_b[i]) - math.log(flat_a[i])
+            )
+        else:
+            out[i] = flat_a[i] * x / math.log1p(x)
+    return out.reshape(a.shape)
+
+
 def integrate_rk4(
     state: np.ndarray,
     params: dict,
@@ -3812,9 +3837,15 @@ def integrate_rk4(
     dt: float,
     n_steps: int = 1,
     stage_rates: Optional[dict] = None,
+    catch_bio: Optional[np.ndarray] = None,
 ) -> np.ndarray:
     """
     Runge-Kutta 4th order integration step.
+
+    ``catch_bio``, when given (one value per state entry), receives per
+    sub-step its length times the log mean of its start and end biomass
+    (before the clamp): F times it is the step's catch as Rpath 1.2.0
+    books it (its ``cum_Catch``).
 
     Parameters
     ----------
@@ -3885,6 +3916,8 @@ def integrate_rk4(
         new_state = y0 + (hh / 6.0) * (k1 + 2 * k2 + 2 * k3 + k4)
         if use_fast:
             new_state[fast_mask] = _rk4_fast_equilibrium(r4, y3, y0, fast_mask, sorwt)
+        if catch_bio is not None:
+            catch_bio += hh * log_mean(y0, new_state)
         new_state = np.maximum(new_state, 0.0)
     dt = hh  # instrumentation below reports the last sub-step
     state = y0

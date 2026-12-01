@@ -71,9 +71,9 @@ def _split_update_inputs(monkeypatch, sc):
     months = []
     real_rk4, real_split = D.integrate_rk4, EC.split_update
 
-    def rk4_spy(state, p, forcing, fishing, dt, n_steps=1, stage_rates=None):
+    def rk4_spy(state, p, forcing, fishing, dt, n_steps=1, stage_rates=None, **kw):
         months.append({"start": np.array(state, float), "stage": stage_rates})
-        return real_rk4(state, p, forcing, fishing, dt, n_steps, stage_rates)
+        return real_rk4(state, p, forcing, fishing, dt, n_steps, stage_rates, **kw)
 
     def split_spy(stanzas, sstate, biomass, food, loss, **k):
         months[-1].update(b=np.array(biomass), food=np.array(food), loss=np.array(loss))

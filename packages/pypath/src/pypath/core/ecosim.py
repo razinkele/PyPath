@@ -10,7 +10,7 @@ from __future__ import annotations
 import copy
 import sys
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Callable, List, Optional, Tuple
 
 import numpy as np
@@ -41,7 +41,11 @@ from pypath.core.ecosim_continuous import (  # noqa: E402
     SIGNED_KEYS,
     ForcingInterpolant,
 )
-from pypath.core.ecosim_deriv import deriv_vector, fishing_mortality  # noqa: E402
+from pypath.core.ecosim_deriv import (  # noqa: E402
+    deriv_vector,
+    fishing_mortality,
+    log_mean,
+)
 from pypath.core.params import RpathParams, _require_ecosim_groups  # noqa: E402
 from pypath.core.stanzas import (  # noqa: E402
     RsimStanzas,
@@ -249,6 +253,9 @@ class RsimParams:
     # the start-of-month stanza biomass); the 'rpath' rule takes both from
     # the end-of-month state, as Rpath's RK4 does.
     STANZA_STAGE_RATES: bool = True
+    # Rpath 1.2.0's catch: F times the log mean of the biomass over each RK4
+    # sub-step (AB: over the month), not the month-end biomass (EwE6)
+    CATCH_LOG_MEAN: bool = False
     # EwE6 handling time (D5): each predator's search rate is divided by Hden,
     # updated once per Derivt from its intake (CmCo = QBmax / QB0); the
     # 'rpath' rule keeps Rpath's per-link handling term instead.
@@ -555,6 +562,9 @@ class RsimOutput:
     out_Hden: Optional[np.ndarray] = None
     solver_info: Optional[dict] = None
     out_Catch_month_end: Optional[np.ndarray] = None
+    # Notes about the run for its reader (an app shows them): inputs the run
+    # did not use as given, each also raised as a UserWarning
+    notes: List[str] = field(default_factory=list)
 
 
 def detritus_self_fates(rpath, nliving: int, ndead: int) -> dict:
@@ -1100,6 +1110,7 @@ def rsim_params(
         LINK_HANDLING_TERM=(fast_group_rule == "rpath"),
         DETRITUS_MO_UNSCALED=(fast_group_rule == "ewe"),
         STANZA_STAGE_RATES=(fast_group_rule == "ewe"),
+        CATCH_LOG_MEAN=(fast_group_rule == "rpath"),
         EWE_HANDLING_TIME=(fast_group_rule == "ewe"),
         EWE_MO_TOT=(fast_group_rule == "ewe"),
         # EwE6 takes one RK4 step a month (SetTimeSteps: StepsPerMonth = 1);
@@ -1945,7 +1956,9 @@ class RunSetup:
     handling: Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]]
 
 
-def _without_stanza_forced_biomass(scenario: RsimScenario) -> RsimScenario:
+def _without_stanza_forced_biomass(
+    scenario: RsimScenario,
+) -> Tuple[RsimScenario, List[str]]:
     """The scenario without biomass forcing of its multi-stanza groups.
 
     The stanza update rebuilds a stanza group's biomass from its age
@@ -1954,14 +1967,15 @@ def _without_stanza_forced_biomass(scenario: RsimScenario) -> RsimScenario:
     two years on Central Baltic) and can make an Adams-Bashforth run
     diverge. Such forcing is dropped, with a warning naming the groups
     (Rpath 1.2.0 refuses it, EwE 6 applies it). The caller's scenario is
-    not changed: a shallow copy carries a copy of the forcing.
+    not changed: a shallow copy carries a copy of the forcing. Returns the
+    scenario to run and the notes for the run's output.
     """
     stanzas = scenario.stanzas
     if stanzas is None or int(getattr(stanzas, "n_split", 0) or 0) <= 0:
-        return scenario
+        return scenario, []
     n_groups = int(scenario.params.NUM_GROUPS)
     if check_stanza_arrays(stanzas, n_groups):
-        return scenario  # no age structure: the groups run as simple ones
+        return scenario, []  # no age structure: the groups run as simple ones
     forced_bio = np.asarray(scenario.forcing.ForcedBio, dtype=float)
     stanza_idx = stanza_group_indices(stanzas)
     groups = [
@@ -1970,7 +1984,7 @@ def _without_stanza_forced_biomass(scenario: RsimScenario) -> RsimScenario:
         if g < forced_bio.shape[1] and np.any(forced_bio[:, g] > 0)
     ]
     if not groups:
-        return scenario
+        return scenario, []
     # _run_setup runs the stanza groups as simple ones when their age
     # structure does not reproduce the entered biomass; their forcing then
     # holds, so it stays (the same test, without its warning)
@@ -1980,21 +1994,20 @@ def _without_stanza_forced_biomass(scenario: RsimScenario) -> RsimScenario:
     for i in stanza_idx:
         scale = max(abs(state[i]), 1e-30)
         if abs(trial[i] - state[i]) / scale > STANZA_START_MISMATCH_RTOL:
-            return scenario
+            return scenario, []
     names = [str(scenario.params.spname[g]).strip() for g in groups]
-    warnings.warn(
+    note = (
         f"Biomass forcing of the multi-stanza groups {names} is dropped: their "
         "biomass comes from the stanza age structure each month, so it cannot "
-        "be forced (EwE 6 applies such forcing, Rpath 1.2.0 refuses it)",
-        UserWarning,
-        stacklevel=3,
+        "be forced (EwE 6 applies such forcing, Rpath 1.2.0 refuses it)"
     )
+    warnings.warn(note, UserWarning, stacklevel=3)
     cleared = forced_bio.copy()
     cleared[:, groups] = -1.0
     out = copy.copy(scenario)
     out.forcing = copy.copy(scenario.forcing)
     out.forcing.ForcedBio = cleared
-    return out
+    return out, [note]
 
 
 def _run_setup(
@@ -3066,7 +3079,7 @@ def rsim_run(
                 "method='RK4' or 'AB'"
             )
 
-    scenario = _without_stanza_forced_biomass(scenario)
+    scenario, _run_notes = _without_stanza_forced_biomass(scenario)
     setup = _run_setup(scenario, years, mediation=mediation)
     params = scenario.params
     fishing_obj = scenario.fishing
@@ -3101,6 +3114,7 @@ def rsim_run(
     dt = 1.0 / 12.0  # Monthly timestep
     # Rpath integrates each month in RK4_STEPS sub-steps
     rk4_steps = int(getattr(params, "RK4_STEPS", 4) or 1)
+    _catch_log_mean = bool(getattr(params, "CATCH_LOG_MEAN", False))
     crash_year = -1
     crashed_groups = set()  # Track which groups have crashed
     crash_threshold = 1e-4  # More reasonable threshold (0.0001 vs 0.000001)
@@ -3468,6 +3482,11 @@ def rsim_run(
             forcing_dict["ForcedF"] = _ff_rate
             forcing_dict["ForcedFReplace"] = _ff_replace
         month_start_state = state.copy()
+        # Rpath 1.2.0's catch (CATCH_LOG_MEAN): the RK4 step adds each
+        # sub-step's log-mean biomass times its length here
+        _catch_bio = np.zeros(len(state)) if _catch_log_mean else None
+        # passed only when used, so a stand-in integrator without it works
+        _catch_kw = {} if _catch_bio is None else {"catch_bio": _catch_bio}
         if _hden_start_pending:
             # EwE6 SetTimeSteps: one Derivt at the start biomass advances Hden
             deriv_vector(
@@ -3560,6 +3579,7 @@ def rsim_run(
                     dt,
                     n_steps=rk4_steps,
                     stage_rates=_stages,
+                    **_catch_kw,
                 )
             else:
                 state = integrate_rk4(
@@ -3570,6 +3590,7 @@ def rsim_run(
                     dt,
                     n_steps=rk4_steps,
                     stage_rates=_stages,
+                    **_catch_kw,
                 )
             if _fg_from_stage:
                 _fg_rates = _stages["first"]
@@ -4041,13 +4062,29 @@ def rsim_run(
         # for the month, forced F and forced catch included. The gear links
         # carry the gears' share (effort and fleet mediation); a forced F has
         # no fleet breakdown, as EwE books it under fleet 0.
-        for i in range(1, len(params.FishFrom)):
-            grp = params.FishFrom[i]
-            out_gear_catch[month, i] = _month_link_f[i] * state[grp] / 12.0
+        # Rpath 1.2.0 (CATCH_LOG_MEAN): F times the log-mean biomass over
+        # each RK4 sub-step, or for AB over the month from its start to its
+        # end after the stanza update (rk4_run's cum_Catch, Adams_run)
         _n_bio = params.NUM_LIVING + params.NUM_DEAD
-        out_catch[month, 1 : _n_bio + 1] = (
-            _month_f[1 : _n_bio + 1] * state[1 : _n_bio + 1] / 12.0
-        )
+        if _catch_log_mean and not _continuous:
+            _cb = (
+                log_mean(month_start_state, state) / 12.0
+                if method.upper() == "AB"
+                else _catch_bio
+            )
+            for i in range(1, len(params.FishFrom)):
+                grp = params.FishFrom[i]
+                out_gear_catch[month, i] = _month_link_f[i] * _cb[grp]
+            out_catch[month, 1 : _n_bio + 1] = (
+                _month_f[1 : _n_bio + 1] * _cb[1 : _n_bio + 1]
+            )
+        else:
+            for i in range(1, len(params.FishFrom)):
+                grp = params.FishFrom[i]
+                out_gear_catch[month, i] = _month_link_f[i] * state[grp] / 12.0
+            out_catch[month, 1 : _n_bio + 1] = (
+                _month_f[1 : _n_bio + 1] * state[1 : _n_bio + 1] / 12.0
+            )
         if _continuous:
             # Continuous path: the month's F times the month-mean biomass, the
             # integral of F x B over the month; EwE's month-end booking above
@@ -4252,6 +4289,7 @@ def rsim_run(
         # quadrature and output rates
         solver_info["rhs_evals"] = int(rhs.evals)
     return RsimOutput(
+        notes=list(_run_notes),
         out_Biomass=out_biomass,
         out_Catch=out_catch,
         out_Gear_Catch=out_gear_catch,
