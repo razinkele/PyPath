@@ -32864,7 +32864,12 @@ Avoid "fork" in a program that runs threads.</p>
 <span class="normal">1102</span>
 <span class="normal">1103</span>
 <span class="normal">1104</span>
-<span class="normal">1105</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rsim_run_spatial</span><span class="p">(</span>
+<span class="normal">1105</span>
+<span class="normal">1106</span>
+<span class="normal">1107</span>
+<span class="normal">1108</span>
+<span class="normal">1109</span>
+<span class="normal">1110</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rsim_run_spatial</span><span class="p">(</span>
     <span class="n">scenario</span><span class="p">:</span> <span class="n">RsimScenario</span><span class="p">,</span>
     <span class="n">method</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"RK4"</span><span class="p">,</span>
     <span class="n">years</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">range</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -32981,6 +32986,11 @@ Avoid "fork" in a program that runs threads.</p>
 <span class="sd">    &gt;&gt;&gt; total_biomass = result.out_Biomass  # [n_months, n_groups] (summed over patches)</span>
 <span class="sd">    """</span>
     <span class="n">context</span> <span class="o">=</span> <span class="n">mp_context_for</span><span class="p">(</span><span class="n">mp_context</span><span class="p">)</span>  <span class="c1"># refuses an unknown method</span>
+    <span class="c1"># biomass forcing of stanza groups cannot hold: dropped, with a warning</span>
+    <span class="c1"># (as rsim_run)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pypath.core.ecosim</span><span class="w"> </span><span class="kn">import</span> <span class="n">_without_stanza_forced_biomass</span>
+
+    <span class="n">scenario</span> <span class="o">=</span> <span class="n">_without_stanza_forced_biomass</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>
     <span class="n">run</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
         <span class="n">scenario</span><span class="o">=</span><span class="n">scenario</span><span class="p">,</span>
         <span class="n">method</span><span class="o">=</span><span class="n">method</span><span class="p">,</span>

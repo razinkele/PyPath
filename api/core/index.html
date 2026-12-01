@@ -3495,23 +3495,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="mixed_trophic_impacts">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#pypath.core.analysis.mixed_trophic_impacts--impact-of-group-1-on-group-2" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Impact of group 1 on group 2
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
         
           <li class="md-nav__item">
@@ -9953,23 +9936,6 @@
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="mixed_trophic_impacts">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#pypath.core.analysis.mixed_trophic_impacts--impact-of-group-1-on-group-2" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Impact of group 1 on group 2
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
         
@@ -19809,22 +19775,22 @@ biomass in any month between the run at <code>substeps</code> and the run at
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>pypath/core/ecosim.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2763</span>
-<span class="normal">2764</span>
-<span class="normal">2765</span>
-<span class="normal">2766</span>
-<span class="normal">2767</span>
-<span class="normal">2768</span>
-<span class="normal">2769</span>
-<span class="normal">2770</span>
-<span class="normal">2771</span>
-<span class="normal">2772</span>
-<span class="normal">2773</span>
-<span class="normal">2774</span>
-<span class="normal">2775</span>
-<span class="normal">2776</span>
-<span class="normal">2777</span>
-<span class="normal">2778</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2814</span>
+<span class="normal">2815</span>
+<span class="normal">2816</span>
+<span class="normal">2817</span>
+<span class="normal">2818</span>
+<span class="normal">2819</span>
+<span class="normal">2820</span>
+<span class="normal">2821</span>
+<span class="normal">2822</span>
+<span class="normal">2823</span>
+<span class="normal">2824</span>
+<span class="normal">2825</span>
+<span class="normal">2826</span>
+<span class="normal">2827</span>
+<span class="normal">2828</span>
+<span class="normal">2829</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">SubstepCheck</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""What ``substep_check`` found.</span>
 
@@ -22507,63 +22473,63 @@ unchanged, which under the EwE rule is 1.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/ecosim.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2704</span>
-<span class="normal">2705</span>
-<span class="normal">2706</span>
-<span class="normal">2707</span>
-<span class="normal">2708</span>
-<span class="normal">2709</span>
-<span class="normal">2710</span>
-<span class="normal">2711</span>
-<span class="normal">2712</span>
-<span class="normal">2713</span>
-<span class="normal">2714</span>
-<span class="normal">2715</span>
-<span class="normal">2716</span>
-<span class="normal">2717</span>
-<span class="normal">2718</span>
-<span class="normal">2719</span>
-<span class="normal">2720</span>
-<span class="normal">2721</span>
-<span class="normal">2722</span>
-<span class="normal">2723</span>
-<span class="normal">2724</span>
-<span class="normal">2725</span>
-<span class="normal">2726</span>
-<span class="normal">2727</span>
-<span class="normal">2728</span>
-<span class="normal">2729</span>
-<span class="normal">2730</span>
-<span class="normal">2731</span>
-<span class="normal">2732</span>
-<span class="normal">2733</span>
-<span class="normal">2734</span>
-<span class="normal">2735</span>
-<span class="normal">2736</span>
-<span class="normal">2737</span>
-<span class="normal">2738</span>
-<span class="normal">2739</span>
-<span class="normal">2740</span>
-<span class="normal">2741</span>
-<span class="normal">2742</span>
-<span class="normal">2743</span>
-<span class="normal">2744</span>
-<span class="normal">2745</span>
-<span class="normal">2746</span>
-<span class="normal">2747</span>
-<span class="normal">2748</span>
-<span class="normal">2749</span>
-<span class="normal">2750</span>
-<span class="normal">2751</span>
-<span class="normal">2752</span>
-<span class="normal">2753</span>
-<span class="normal">2754</span>
-<span class="normal">2755</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2755</span>
 <span class="normal">2756</span>
 <span class="normal">2757</span>
 <span class="normal">2758</span>
 <span class="normal">2759</span>
-<span class="normal">2760</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">integrate_groups</span><span class="p">(</span><span class="n">scenario</span><span class="p">:</span> <span class="s2">"RsimScenario"</span><span class="p">,</span> <span class="n">groups</span><span class="p">,</span> <span class="n">substeps</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"RsimScenario"</span><span class="p">:</span>
+<span class="normal">2760</span>
+<span class="normal">2761</span>
+<span class="normal">2762</span>
+<span class="normal">2763</span>
+<span class="normal">2764</span>
+<span class="normal">2765</span>
+<span class="normal">2766</span>
+<span class="normal">2767</span>
+<span class="normal">2768</span>
+<span class="normal">2769</span>
+<span class="normal">2770</span>
+<span class="normal">2771</span>
+<span class="normal">2772</span>
+<span class="normal">2773</span>
+<span class="normal">2774</span>
+<span class="normal">2775</span>
+<span class="normal">2776</span>
+<span class="normal">2777</span>
+<span class="normal">2778</span>
+<span class="normal">2779</span>
+<span class="normal">2780</span>
+<span class="normal">2781</span>
+<span class="normal">2782</span>
+<span class="normal">2783</span>
+<span class="normal">2784</span>
+<span class="normal">2785</span>
+<span class="normal">2786</span>
+<span class="normal">2787</span>
+<span class="normal">2788</span>
+<span class="normal">2789</span>
+<span class="normal">2790</span>
+<span class="normal">2791</span>
+<span class="normal">2792</span>
+<span class="normal">2793</span>
+<span class="normal">2794</span>
+<span class="normal">2795</span>
+<span class="normal">2796</span>
+<span class="normal">2797</span>
+<span class="normal">2798</span>
+<span class="normal">2799</span>
+<span class="normal">2800</span>
+<span class="normal">2801</span>
+<span class="normal">2802</span>
+<span class="normal">2803</span>
+<span class="normal">2804</span>
+<span class="normal">2805</span>
+<span class="normal">2806</span>
+<span class="normal">2807</span>
+<span class="normal">2808</span>
+<span class="normal">2809</span>
+<span class="normal">2810</span>
+<span class="normal">2811</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">integrate_groups</span><span class="p">(</span><span class="n">scenario</span><span class="p">:</span> <span class="s2">"RsimScenario"</span><span class="p">,</span> <span class="n">groups</span><span class="p">,</span> <span class="n">substeps</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"RsimScenario"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""A copy of a scenario in which the named fast groups are integrated.</span>
 
 <span class="sd">    Under the EwE rule a group whose turnover is fast (plankton, often</span>
@@ -22766,58 +22732,7 @@ scenario's own <code>ecospace</code>, if it has one; otherwise plain Ecosim.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/ecosim.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2781</span>
-<span class="normal">2782</span>
-<span class="normal">2783</span>
-<span class="normal">2784</span>
-<span class="normal">2785</span>
-<span class="normal">2786</span>
-<span class="normal">2787</span>
-<span class="normal">2788</span>
-<span class="normal">2789</span>
-<span class="normal">2790</span>
-<span class="normal">2791</span>
-<span class="normal">2792</span>
-<span class="normal">2793</span>
-<span class="normal">2794</span>
-<span class="normal">2795</span>
-<span class="normal">2796</span>
-<span class="normal">2797</span>
-<span class="normal">2798</span>
-<span class="normal">2799</span>
-<span class="normal">2800</span>
-<span class="normal">2801</span>
-<span class="normal">2802</span>
-<span class="normal">2803</span>
-<span class="normal">2804</span>
-<span class="normal">2805</span>
-<span class="normal">2806</span>
-<span class="normal">2807</span>
-<span class="normal">2808</span>
-<span class="normal">2809</span>
-<span class="normal">2810</span>
-<span class="normal">2811</span>
-<span class="normal">2812</span>
-<span class="normal">2813</span>
-<span class="normal">2814</span>
-<span class="normal">2815</span>
-<span class="normal">2816</span>
-<span class="normal">2817</span>
-<span class="normal">2818</span>
-<span class="normal">2819</span>
-<span class="normal">2820</span>
-<span class="normal">2821</span>
-<span class="normal">2822</span>
-<span class="normal">2823</span>
-<span class="normal">2824</span>
-<span class="normal">2825</span>
-<span class="normal">2826</span>
-<span class="normal">2827</span>
-<span class="normal">2828</span>
-<span class="normal">2829</span>
-<span class="normal">2830</span>
-<span class="normal">2831</span>
-<span class="normal">2832</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2832</span>
 <span class="normal">2833</span>
 <span class="normal">2834</span>
 <span class="normal">2835</span>
@@ -22850,7 +22765,58 @@ scenario's own <code>ecospace</code>, if it has one; otherwise plain Ecosim.</p>
 <span class="normal">2862</span>
 <span class="normal">2863</span>
 <span class="normal">2864</span>
-<span class="normal">2865</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">substep_check</span><span class="p">(</span>
+<span class="normal">2865</span>
+<span class="normal">2866</span>
+<span class="normal">2867</span>
+<span class="normal">2868</span>
+<span class="normal">2869</span>
+<span class="normal">2870</span>
+<span class="normal">2871</span>
+<span class="normal">2872</span>
+<span class="normal">2873</span>
+<span class="normal">2874</span>
+<span class="normal">2875</span>
+<span class="normal">2876</span>
+<span class="normal">2877</span>
+<span class="normal">2878</span>
+<span class="normal">2879</span>
+<span class="normal">2880</span>
+<span class="normal">2881</span>
+<span class="normal">2882</span>
+<span class="normal">2883</span>
+<span class="normal">2884</span>
+<span class="normal">2885</span>
+<span class="normal">2886</span>
+<span class="normal">2887</span>
+<span class="normal">2888</span>
+<span class="normal">2889</span>
+<span class="normal">2890</span>
+<span class="normal">2891</span>
+<span class="normal">2892</span>
+<span class="normal">2893</span>
+<span class="normal">2894</span>
+<span class="normal">2895</span>
+<span class="normal">2896</span>
+<span class="normal">2897</span>
+<span class="normal">2898</span>
+<span class="normal">2899</span>
+<span class="normal">2900</span>
+<span class="normal">2901</span>
+<span class="normal">2902</span>
+<span class="normal">2903</span>
+<span class="normal">2904</span>
+<span class="normal">2905</span>
+<span class="normal">2906</span>
+<span class="normal">2907</span>
+<span class="normal">2908</span>
+<span class="normal">2909</span>
+<span class="normal">2910</span>
+<span class="normal">2911</span>
+<span class="normal">2912</span>
+<span class="normal">2913</span>
+<span class="normal">2914</span>
+<span class="normal">2915</span>
+<span class="normal">2916</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">substep_check</span><span class="p">(</span>
     <span class="n">scenario</span><span class="p">:</span> <span class="s2">"RsimScenario"</span><span class="p">,</span>
     <span class="n">years</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">range</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
@@ -23191,58 +23157,7 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/ecosim.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2883</span>
-<span class="normal">2884</span>
-<span class="normal">2885</span>
-<span class="normal">2886</span>
-<span class="normal">2887</span>
-<span class="normal">2888</span>
-<span class="normal">2889</span>
-<span class="normal">2890</span>
-<span class="normal">2891</span>
-<span class="normal">2892</span>
-<span class="normal">2893</span>
-<span class="normal">2894</span>
-<span class="normal">2895</span>
-<span class="normal">2896</span>
-<span class="normal">2897</span>
-<span class="normal">2898</span>
-<span class="normal">2899</span>
-<span class="normal">2900</span>
-<span class="normal">2901</span>
-<span class="normal">2902</span>
-<span class="normal">2903</span>
-<span class="normal">2904</span>
-<span class="normal">2905</span>
-<span class="normal">2906</span>
-<span class="normal">2907</span>
-<span class="normal">2908</span>
-<span class="normal">2909</span>
-<span class="normal">2910</span>
-<span class="normal">2911</span>
-<span class="normal">2912</span>
-<span class="normal">2913</span>
-<span class="normal">2914</span>
-<span class="normal">2915</span>
-<span class="normal">2916</span>
-<span class="normal">2917</span>
-<span class="normal">2918</span>
-<span class="normal">2919</span>
-<span class="normal">2920</span>
-<span class="normal">2921</span>
-<span class="normal">2922</span>
-<span class="normal">2923</span>
-<span class="normal">2924</span>
-<span class="normal">2925</span>
-<span class="normal">2926</span>
-<span class="normal">2927</span>
-<span class="normal">2928</span>
-<span class="normal">2929</span>
-<span class="normal">2930</span>
-<span class="normal">2931</span>
-<span class="normal">2932</span>
-<span class="normal">2933</span>
-<span class="normal">2934</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">2934</span>
 <span class="normal">2935</span>
 <span class="normal">2936</span>
 <span class="normal">2937</span>
@@ -24541,7 +24456,59 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
 <span class="normal">4230</span>
 <span class="normal">4231</span>
 <span class="normal">4232</span>
-<span class="normal">4233</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rsim_run</span><span class="p">(</span>
+<span class="normal">4233</span>
+<span class="normal">4234</span>
+<span class="normal">4235</span>
+<span class="normal">4236</span>
+<span class="normal">4237</span>
+<span class="normal">4238</span>
+<span class="normal">4239</span>
+<span class="normal">4240</span>
+<span class="normal">4241</span>
+<span class="normal">4242</span>
+<span class="normal">4243</span>
+<span class="normal">4244</span>
+<span class="normal">4245</span>
+<span class="normal">4246</span>
+<span class="normal">4247</span>
+<span class="normal">4248</span>
+<span class="normal">4249</span>
+<span class="normal">4250</span>
+<span class="normal">4251</span>
+<span class="normal">4252</span>
+<span class="normal">4253</span>
+<span class="normal">4254</span>
+<span class="normal">4255</span>
+<span class="normal">4256</span>
+<span class="normal">4257</span>
+<span class="normal">4258</span>
+<span class="normal">4259</span>
+<span class="normal">4260</span>
+<span class="normal">4261</span>
+<span class="normal">4262</span>
+<span class="normal">4263</span>
+<span class="normal">4264</span>
+<span class="normal">4265</span>
+<span class="normal">4266</span>
+<span class="normal">4267</span>
+<span class="normal">4268</span>
+<span class="normal">4269</span>
+<span class="normal">4270</span>
+<span class="normal">4271</span>
+<span class="normal">4272</span>
+<span class="normal">4273</span>
+<span class="normal">4274</span>
+<span class="normal">4275</span>
+<span class="normal">4276</span>
+<span class="normal">4277</span>
+<span class="normal">4278</span>
+<span class="normal">4279</span>
+<span class="normal">4280</span>
+<span class="normal">4281</span>
+<span class="normal">4282</span>
+<span class="normal">4283</span>
+<span class="normal">4284</span>
+<span class="normal">4285</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rsim_run</span><span class="p">(</span>
     <span class="n">scenario</span><span class="p">:</span> <span class="n">RsimScenario</span><span class="p">,</span>
     <span class="n">method</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"RK4"</span><span class="p">,</span>
     <span class="n">years</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">range</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -24676,6 +24643,7 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
                 <span class="s2">"method='RK4' or 'AB'"</span>
             <span class="p">)</span>
 
+    <span class="n">scenario</span> <span class="o">=</span> <span class="n">_without_stanza_forced_biomass</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>
     <span class="n">setup</span> <span class="o">=</span> <span class="n">_run_setup</span><span class="p">(</span><span class="n">scenario</span><span class="p">,</span> <span class="n">years</span><span class="p">,</span> <span class="n">mediation</span><span class="o">=</span><span class="n">mediation</span><span class="p">)</span>
     <span class="n">params</span> <span class="o">=</span> <span class="n">scenario</span><span class="o">.</span><span class="n">params</span>
     <span class="n">fishing_obj</span> <span class="o">=</span> <span class="n">scenario</span><span class="o">.</span><span class="n">fishing</span>
@@ -61344,7 +61312,8 @@ Ecosim simulation results, including:
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>pypath/core/analysis.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">193</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">192</span>
+<span class="normal">193</span>
 <span class="normal">194</span>
 <span class="normal">195</span>
 <span class="normal">196</span>
@@ -61389,8 +61358,7 @@ Ecosim simulation results, including:
 <span class="normal">235</span>
 <span class="normal">236</span>
 <span class="normal">237</span>
-<span class="normal">238</span>
-<span class="normal">239</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+<span class="normal">238</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">NetworkIndices</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Container for food web network indices.</span>
 
@@ -61555,7 +61523,8 @@ catch_cv : np.ndarray
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>pypath/core/analysis.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">382</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">381</span>
+<span class="normal">382</span>
 <span class="normal">383</span>
 <span class="normal">384</span>
 <span class="normal">385</span>
@@ -61607,8 +61576,7 @@ catch_cv : np.ndarray
 <span class="normal">431</span>
 <span class="normal">432</span>
 <span class="normal">433</span>
-<span class="normal">434</span>
-<span class="normal">435</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+<span class="normal">434</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">EcosimSummary</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Summary statistics for Ecosim simulation results.</span>
 
@@ -61700,14 +61668,13 @@ catch_cv : np.ndarray
 
     <div class="doc doc-contents ">
 
-        <p>Calculate Mixed Trophic Impacts matrix.</p>
-<p>MTI measures the direct and indirect effects of a small change in
-biomass of each group on all other groups. Positive values indicate
-that increasing the impacting group benefits the impacted group.</p>
-<p>MTI = (I - Q)^-1 * diag(DC) * (I - DC)^-1</p>
-<p>where:
-- Q[i,j] = proportion of j's production consumed by i
-- DC[i,j] = diet composition (fraction of i's diet from j)</p>
+        <p>Mixed trophic impacts, as EwE and Rpath 1.2.0 compute them.</p>
+<p>The direct impact of group i on group j is <code>DC[i, j] - FC[j, i]</code>:
+the share of j's diet that is i (a fleet's "diet" is its landings)
+less the share of j's outflow that i takes (consumption, and landings
+plus discards for a fleet). Detritus is not a predator. The total
+impact is <code>pinv(I - direct) - I</code>, with the detritus groups' own
+impact set to 0 (Ulanowicz and Puccia 1990; Rpath's <code>MTI()</code>).</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -61761,11 +61728,8 @@ that increasing the impacting group benefits the impacted group.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>MTI matrix [impacting, impacted] over the living and detritus
-groups, in model order, where:
-- Rows are impacting groups
-- Columns are impacted groups
-- Values show relative impact</p>
+                <p>MTI matrix [impacting, impacted] over every group, fleets
+included, in model order.</p>
               </div>
             </td>
           </tr>
@@ -61778,9 +61742,8 @@ groups, in model order, where:
   <blockquote>
 <blockquote>
 <blockquote>
-<p>mti = mixed_trophic_impacts(rpath)</p>
-<h5 id="pypath.core.analysis.mixed_trophic_impacts--impact-of-group-1-on-group-2">Impact of group 1 on group 2<a class="headerlink" href="#pypath.core.analysis.mixed_trophic_impacts--impact-of-group-1-on-group-2" title="Permanent link">&para;</a></h5>
-<p>impact = mti[1, 2]</p>
+<p>mti = mixed_trophic_impacts(rpath)
+impact = mti[1, 2]  # of the second group on the third</p>
 </blockquote>
 </blockquote>
 </blockquote>
@@ -61854,25 +61817,15 @@ groups, in model order, where:
 <span class="normal">128</span>
 <span class="normal">129</span>
 <span class="normal">130</span>
-<span class="normal">131</span>
-<span class="normal">132</span>
-<span class="normal">133</span>
-<span class="normal">134</span>
-<span class="normal">135</span>
-<span class="normal">136</span>
-<span class="normal">137</span>
-<span class="normal">138</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mixed_trophic_impacts</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Calculate Mixed Trophic Impacts matrix.</span>
+<span class="normal">131</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">mixed_trophic_impacts</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Mixed trophic impacts, as EwE and Rpath 1.2.0 compute them.</span>
 
-<span class="sd">    MTI measures the direct and indirect effects of a small change in</span>
-<span class="sd">    biomass of each group on all other groups. Positive values indicate</span>
-<span class="sd">    that increasing the impacting group benefits the impacted group.</span>
-
-<span class="sd">    MTI = (I - Q)^-1 * diag(DC) * (I - DC)^-1</span>
-
-<span class="sd">    where:</span>
-<span class="sd">    - Q[i,j] = proportion of j's production consumed by i</span>
-<span class="sd">    - DC[i,j] = diet composition (fraction of i's diet from j)</span>
+<span class="sd">    The direct impact of group i on group j is ``DC[i, j] - FC[j, i]``:</span>
+<span class="sd">    the share of j's diet that is i (a fleet's "diet" is its landings)</span>
+<span class="sd">    less the share of j's outflow that i takes (consumption, and landings</span>
+<span class="sd">    plus discards for a fleet). Detritus is not a predator. The total</span>
+<span class="sd">    impact is ``pinv(I - direct) - I``, with the detritus groups' own</span>
+<span class="sd">    impact set to 0 (Ulanowicz and Puccia 1990; Rpath's ``MTI()``).</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -61882,58 +61835,54 @@ groups, in model order, where:
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
 <span class="sd">    np.ndarray</span>
-<span class="sd">        MTI matrix [impacting, impacted] over the living and detritus</span>
-<span class="sd">        groups, in model order, where:</span>
-<span class="sd">        - Rows are impacting groups</span>
-<span class="sd">        - Columns are impacted groups</span>
-<span class="sd">        - Values show relative impact</span>
+<span class="sd">        MTI matrix [impacting, impacted] over every group, fleets</span>
+<span class="sd">        included, in model order.</span>
 
 <span class="sd">    Example</span>
 <span class="sd">    -------</span>
 <span class="sd">    &gt;&gt;&gt; mti = mixed_trophic_impacts(rpath)</span>
-<span class="sd">    &gt;&gt;&gt; # Impact of group 1 on group 2</span>
-<span class="sd">    &gt;&gt;&gt; impact = mti[1, 2]</span>
+<span class="sd">    &gt;&gt;&gt; impact = mti[1, 2]  # of the second group on the third</span>
 <span class="sd">    """</span>
+    <span class="n">types</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">rpath</span><span class="o">.</span><span class="n">type</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
+    <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">types</span><span class="p">)</span>
     <span class="n">living</span><span class="p">,</span> <span class="n">bio</span> <span class="o">=</span> <span class="n">_living_and_bio_groups</span><span class="p">(</span><span class="n">rpath</span><span class="p">)</span>
-    <span class="n">n_groups</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">bio</span><span class="p">)</span>
-    <span class="n">position</span> <span class="o">=</span> <span class="p">{</span><span class="n">group</span><span class="p">:</span> <span class="n">k</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">group</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">bio</span><span class="p">)}</span>
+    <span class="n">dead</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">types</span> <span class="o">==</span> <span class="mi">2</span><span class="p">)</span>
+    <span class="n">fleets</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">types</span> <span class="o">==</span> <span class="mi">3</span><span class="p">)</span>
+    <span class="n">biomass</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">rpath</span><span class="o">.</span><span class="n">Biomass</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
+    <span class="n">qb</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">rpath</span><span class="o">.</span><span class="n">QB</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
+    <span class="n">landings</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">rpath</span><span class="o">.</span><span class="n">Landings</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)[:</span><span class="n">n</span><span class="p">]</span>
+    <span class="n">discards</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">rpath</span><span class="o">.</span><span class="n">Discards</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)[:</span><span class="n">n</span><span class="p">]</span>
 
-    <span class="c1"># Diet composition as a square (prey x predator) matrix over the living</span>
-    <span class="c1"># and detritus groups: rpath.DC's rows are groups and its columns living</span>
-    <span class="c1"># groups, both in model order.</span>
-    <span class="n">DC</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">n_groups</span><span class="p">,</span> <span class="n">n_groups</span><span class="p">))</span>
-    <span class="k">for</span> <span class="n">col</span><span class="p">,</span> <span class="n">pred</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">living</span><span class="p">[:</span> <span class="n">rpath</span><span class="o">.</span><span class="n">DC</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]]):</span>
-        <span class="n">DC</span><span class="p">[:,</span> <span class="n">position</span><span class="p">[</span><span class="n">pred</span><span class="p">]]</span> <span class="o">=</span> <span class="n">rpath</span><span class="o">.</span><span class="n">DC</span><span class="p">[</span><span class="n">bio</span><span class="p">,</span> <span class="n">col</span><span class="p">]</span>
-    <span class="n">biomass</span><span class="p">,</span> <span class="n">qb</span><span class="p">,</span> <span class="n">pb</span> <span class="o">=</span> <span class="n">rpath</span><span class="o">.</span><span class="n">Biomass</span><span class="p">[</span><span class="n">bio</span><span class="p">],</span> <span class="n">rpath</span><span class="o">.</span><span class="n">QB</span><span class="p">[</span><span class="n">bio</span><span class="p">],</span> <span class="n">rpath</span><span class="o">.</span><span class="n">PB</span><span class="p">[</span><span class="n">bio</span><span class="p">]</span>
+    <span class="c1"># Diet composition [prey, predator] over every group: the living</span>
+    <span class="c1"># predators' diets without the import row, the fleets' landings;</span>
+    <span class="c1"># each column then sums to 1</span>
+    <span class="n">dcc</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">n</span><span class="p">,</span> <span class="n">n</span><span class="p">))</span>
+    <span class="n">diet</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">nan_to_num</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">rpath</span><span class="o">.</span><span class="n">DC</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">))</span>
+    <span class="k">for</span> <span class="n">col</span><span class="p">,</span> <span class="n">pred</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">living</span><span class="p">[:</span> <span class="n">diet</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]]):</span>
+        <span class="n">dcc</span><span class="p">[</span><span class="n">bio</span><span class="p">,</span> <span class="n">pred</span><span class="p">]</span> <span class="o">=</span> <span class="n">diet</span><span class="p">[</span><span class="n">bio</span><span class="p">,</span> <span class="n">col</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">fleet</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">fleets</span><span class="p">[:</span> <span class="n">landings</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]]):</span>
+        <span class="n">dcc</span><span class="p">[:,</span> <span class="n">fleet</span><span class="p">]</span> <span class="o">=</span> <span class="n">landings</span><span class="p">[:,</span> <span class="n">k</span><span class="p">]</span>
+    <span class="k">with</span> <span class="n">np</span><span class="o">.</span><span class="n">errstate</span><span class="p">(</span><span class="n">divide</span><span class="o">=</span><span class="s2">"ignore"</span><span class="p">,</span> <span class="n">invalid</span><span class="o">=</span><span class="s2">"ignore"</span><span class="p">):</span>
+        <span class="n">dcc</span> <span class="o">=</span> <span class="n">dcc</span> <span class="o">/</span> <span class="n">dcc</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">dcc</span><span class="p">[</span><span class="o">~</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">dcc</span><span class="p">)]</span> <span class="o">=</span> <span class="mf">0.0</span>
 
-    <span class="c1"># Calculate Q matrix: Q[i,j] = proportion of j consumed by i</span>
-    <span class="n">Q</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">n_groups</span><span class="p">,</span> <span class="n">n_groups</span><span class="p">))</span>
+    <span class="c1"># Flows [prey, predator]: consumption by the living groups, landings</span>
+    <span class="c1"># plus discards by the fleets; none to detritus</span>
+    <span class="n">flows</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">n</span><span class="p">,</span> <span class="n">n</span><span class="p">))</span>
+    <span class="k">for</span> <span class="n">pred</span> <span class="ow">in</span> <span class="n">living</span><span class="p">:</span>
+        <span class="n">flows</span><span class="p">[</span><span class="n">bio</span><span class="p">,</span> <span class="n">pred</span><span class="p">]</span> <span class="o">=</span> <span class="n">biomass</span><span class="p">[</span><span class="n">pred</span><span class="p">]</span> <span class="o">*</span> <span class="n">qb</span><span class="p">[</span><span class="n">pred</span><span class="p">]</span> <span class="o">*</span> <span class="n">dcc</span><span class="p">[</span><span class="n">bio</span><span class="p">,</span> <span class="n">pred</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">fleet</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">fleets</span><span class="p">[:</span> <span class="n">landings</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]]):</span>
+        <span class="n">flows</span><span class="p">[:,</span> <span class="n">fleet</span><span class="p">]</span> <span class="o">=</span> <span class="n">landings</span><span class="p">[:,</span> <span class="n">k</span><span class="p">]</span> <span class="o">+</span> <span class="n">discards</span><span class="p">[:,</span> <span class="n">k</span><span class="p">]</span>
+    <span class="n">flows</span><span class="p">[:,</span> <span class="n">dead</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0</span>
+    <span class="k">with</span> <span class="n">np</span><span class="o">.</span><span class="n">errstate</span><span class="p">(</span><span class="n">divide</span><span class="o">=</span><span class="s2">"ignore"</span><span class="p">,</span> <span class="n">invalid</span><span class="o">=</span><span class="s2">"ignore"</span><span class="p">):</span>
+        <span class="n">fc</span> <span class="o">=</span> <span class="n">flows</span> <span class="o">/</span> <span class="n">flows</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">keepdims</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">fc</span><span class="p">[</span><span class="o">~</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">fc</span><span class="p">)]</span> <span class="o">=</span> <span class="mf">0.0</span>
 
-    <span class="k">for</span> <span class="n">pred</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n_groups</span><span class="p">):</span>
-        <span class="k">for</span> <span class="n">prey</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n_groups</span><span class="p">):</span>
-            <span class="k">if</span> <span class="n">biomass</span><span class="p">[</span><span class="n">pred</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">qb</span><span class="p">[</span><span class="n">pred</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-                <span class="c1"># Consumption of prey by pred</span>
-                <span class="n">consump</span> <span class="o">=</span> <span class="n">DC</span><span class="p">[</span><span class="n">prey</span><span class="p">,</span> <span class="n">pred</span><span class="p">]</span> <span class="o">*</span> <span class="n">qb</span><span class="p">[</span><span class="n">pred</span><span class="p">]</span> <span class="o">*</span> <span class="n">biomass</span><span class="p">[</span><span class="n">pred</span><span class="p">]</span>
-                <span class="c1"># Production of prey</span>
-                <span class="n">prod</span> <span class="o">=</span> <span class="n">pb</span><span class="p">[</span><span class="n">prey</span><span class="p">]</span> <span class="o">*</span> <span class="n">biomass</span><span class="p">[</span><span class="n">prey</span><span class="p">]</span>
-                <span class="k">if</span> <span class="n">prod</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-                    <span class="n">Q</span><span class="p">[</span><span class="n">pred</span><span class="p">,</span> <span class="n">prey</span><span class="p">]</span> <span class="o">=</span> <span class="n">consump</span> <span class="o">/</span> <span class="n">prod</span>
-
-    <span class="c1"># Calculate MTI using Leontief inverse</span>
-    <span class="n">eye</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">n_groups</span><span class="p">)</span>
-
-    <span class="k">try</span><span class="p">:</span>
-        <span class="c1"># Use net food web matrix approach (avoid allocating unused inverses)</span>
-        <span class="n">net</span> <span class="o">=</span> <span class="n">DC</span> <span class="o">-</span> <span class="n">Q</span><span class="o">.</span><span class="n">T</span>  <span class="c1"># Diet minus proportion consumed</span>
-
-        <span class="c1"># MTI as Leontief inverse of net matrix</span>
-        <span class="n">mti</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">inv</span><span class="p">(</span><span class="n">eye</span> <span class="o">-</span> <span class="n">net</span><span class="p">)</span> <span class="o">-</span> <span class="n">eye</span>
-
-    <span class="k">except</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">LinAlgError</span><span class="p">:</span>
-        <span class="c1"># Matrix is singular, use pseudoinverse</span>
-        <span class="n">net</span> <span class="o">=</span> <span class="n">DC</span> <span class="o">-</span> <span class="n">Q</span><span class="o">.</span><span class="n">T</span>
-        <span class="n">mti</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">pinv</span><span class="p">(</span><span class="n">eye</span> <span class="o">-</span> <span class="n">net</span><span class="p">)</span> <span class="o">-</span> <span class="n">eye</span>
-
+    <span class="n">direct</span> <span class="o">=</span> <span class="n">dcc</span> <span class="o">-</span> <span class="n">fc</span><span class="o">.</span><span class="n">T</span>
+    <span class="n">eye</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+    <span class="c1"># MASS::ginv's tolerance, as Rpath</span>
+    <span class="n">mti</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">pinv</span><span class="p">(</span><span class="n">eye</span> <span class="o">-</span> <span class="n">direct</span><span class="p">,</span> <span class="n">rcond</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">finfo</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span><span class="o">.</span><span class="n">eps</span><span class="p">))</span> <span class="o">-</span> <span class="n">eye</span>
+    <span class="n">mti</span><span class="p">[</span><span class="n">dead</span><span class="p">,</span> <span class="n">dead</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0</span>
     <span class="k">return</span> <span class="n">mti</span>
 </code></pre></div></td></tr></table></div>
             </details>
@@ -62027,8 +61976,10 @@ impact relative to their biomass.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Keystoneness index for each living and detritus group, in model
-order (the order of the MTI matrix).</p>
+                <p>Keystoneness index for each group, in model order (the order of
+the MTI matrix); 0 for fleets, which have no biomass. A group's
+overall impact sums its impacts on the other groups, fleets left
+out.</p>
               </div>
             </td>
           </tr>
@@ -62038,7 +61989,14 @@ order (the order of the MTI matrix).</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/analysis.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">141</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">134</span>
+<span class="normal">135</span>
+<span class="normal">136</span>
+<span class="normal">137</span>
+<span class="normal">138</span>
+<span class="normal">139</span>
+<span class="normal">140</span>
+<span class="normal">141</span>
 <span class="normal">142</span>
 <span class="normal">143</span>
 <span class="normal">144</span>
@@ -62081,8 +62039,7 @@ order (the order of the MTI matrix).</p>
 <span class="normal">181</span>
 <span class="normal">182</span>
 <span class="normal">183</span>
-<span class="normal">184</span>
-<span class="normal">185</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">keystoneness_index</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">,</span> <span class="n">mti</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="normal">184</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">keystoneness_index</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">,</span> <span class="n">mti</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Calculate keystoneness index for each group.</span>
 
 <span class="sd">    Keystoneness = overall impact * log(1/biomass_proportion)</span>
@@ -62100,22 +62057,28 @@ order (the order of the MTI matrix).</p>
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
 <span class="sd">    np.ndarray</span>
-<span class="sd">        Keystoneness index for each living and detritus group, in model</span>
-<span class="sd">        order (the order of the MTI matrix).</span>
+<span class="sd">        Keystoneness index for each group, in model order (the order of</span>
+<span class="sd">        the MTI matrix); 0 for fleets, which have no biomass. A group's</span>
+<span class="sd">        overall impact sums its impacts on the other groups, fleets left</span>
+<span class="sd">        out.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">mti</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">mti</span> <span class="o">=</span> <span class="n">mixed_trophic_impacts</span><span class="p">(</span><span class="n">rpath</span><span class="p">)</span>
 
     <span class="n">n_groups</span> <span class="o">=</span> <span class="n">mti</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
     <span class="n">keystoneness</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">n_groups</span><span class="p">)</span>
-    <span class="n">biomass</span> <span class="o">=</span> <span class="n">rpath</span><span class="o">.</span><span class="n">Biomass</span><span class="p">[</span><span class="n">_living_and_bio_groups</span><span class="p">(</span><span class="n">rpath</span><span class="p">)[</span><span class="mi">1</span><span class="p">]][:</span><span class="n">n_groups</span><span class="p">]</span>
+    <span class="c1"># fleets have no biomass, so no keystoneness, and are not counted</span>
+    <span class="c1"># among the groups a group impacts</span>
+    <span class="n">not_fleet</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">rpath</span><span class="o">.</span><span class="n">type</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)[:</span><span class="n">n_groups</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">3</span>
+    <span class="n">biomass</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">not_fleet</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">rpath</span><span class="o">.</span><span class="n">Biomass</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)[:</span><span class="n">n_groups</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span>
 
     <span class="c1"># Total biomass</span>
     <span class="n">total_bio</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">biomass</span><span class="p">)</span>
 
     <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n_groups</span><span class="p">):</span>
-        <span class="c1"># Overall impact: sum of absolute impacts excluding self</span>
-        <span class="n">impact</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">mti</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="p">:]))</span> <span class="o">-</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">mti</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">i</span><span class="p">])</span>
+        <span class="c1"># Overall impact: sum of absolute impacts on the other groups</span>
+        <span class="n">row</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">mti</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="p">:])</span> <span class="o">*</span> <span class="n">not_fleet</span>
+        <span class="n">impact</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">row</span><span class="p">)</span> <span class="o">-</span> <span class="n">row</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
 
         <span class="c1"># Biomass proportion</span>
         <span class="n">bio_prop</span> <span class="o">=</span> <span class="n">biomass</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">/</span> <span class="n">total_bio</span> <span class="k">if</span> <span class="n">total_bio</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="mi">0</span>
@@ -62215,7 +62178,8 @@ order (the order of the MTI matrix).</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/analysis.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">242</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">241</span>
+<span class="normal">242</span>
 <span class="normal">243</span>
 <span class="normal">244</span>
 <span class="normal">245</span>
@@ -62346,8 +62310,7 @@ order (the order of the MTI matrix).</p>
 <span class="normal">370</span>
 <span class="normal">371</span>
 <span class="normal">372</span>
-<span class="normal">373</span>
-<span class="normal">374</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">calculate_network_indices</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NetworkIndices</span><span class="p">:</span>
+<span class="normal">373</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">calculate_network_indices</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NetworkIndices</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Calculate food web network indices.</span>
 
 <span class="sd">    Parameters</span>
@@ -62589,7 +62552,8 @@ order (the order of the MTI matrix).</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/analysis.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">438</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">437</span>
+<span class="normal">438</span>
 <span class="normal">439</span>
 <span class="normal">440</span>
 <span class="normal">441</span>
@@ -62665,8 +62629,7 @@ order (the order of the MTI matrix).</p>
 <span class="normal">511</span>
 <span class="normal">512</span>
 <span class="normal">513</span>
-<span class="normal">514</span>
-<span class="normal">515</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">summarize_ecosim_output</span><span class="p">(</span>
+<span class="normal">514</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">summarize_ecosim_output</span><span class="p">(</span>
     <span class="n">output</span><span class="p">:</span> <span class="n">RsimOutput</span><span class="p">,</span> <span class="n">scenario</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">RsimScenario</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">EcosimSummary</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Calculate summary statistics for Ecosim output.</span>
@@ -62854,7 +62817,8 @@ order (the order of the MTI matrix).</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/analysis.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">518</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">517</span>
+<span class="normal">518</span>
 <span class="normal">519</span>
 <span class="normal">520</span>
 <span class="normal">521</span>
@@ -62891,8 +62855,7 @@ order (the order of the MTI matrix).</p>
 <span class="normal">552</span>
 <span class="normal">553</span>
 <span class="normal">554</span>
-<span class="normal">555</span>
-<span class="normal">556</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compare_scenarios</span><span class="p">(</span>
+<span class="normal">555</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compare_scenarios</span><span class="p">(</span>
     <span class="n">outputs</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">RsimOutput</span><span class="p">],</span> <span class="n">names</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">groups</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Compare multiple Ecosim scenarios.</span>
@@ -63060,7 +63023,8 @@ the remainder as unresolved/other food instead of a hard issue.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/analysis.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">564</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">563</span>
+<span class="normal">564</span>
 <span class="normal">565</span>
 <span class="normal">566</span>
 <span class="normal">567</span>
@@ -63167,8 +63131,7 @@ the remainder as unresolved/other food instead of a hard issue.</p>
 <span class="normal">668</span>
 <span class="normal">669</span>
 <span class="normal">670</span>
-<span class="normal">671</span>
-<span class="normal">672</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">check_ecopath_balance</span><span class="p">(</span>
+<span class="normal">671</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">check_ecopath_balance</span><span class="p">(</span>
     <span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">,</span> <span class="n">tolerance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.01</span><span class="p">,</span> <span class="n">allow_partial_diet</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Check Ecopath model balance.</span>
@@ -63382,7 +63345,8 @@ reaches equilibrium.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/analysis.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">675</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">674</span>
+<span class="normal">675</span>
 <span class="normal">676</span>
 <span class="normal">677</span>
 <span class="normal">678</span>
@@ -63448,8 +63412,7 @@ reaches equilibrium.</p>
 <span class="normal">738</span>
 <span class="normal">739</span>
 <span class="normal">740</span>
-<span class="normal">741</span>
-<span class="normal">742</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">check_ecosim_stability</span><span class="p">(</span>
+<span class="normal">741</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">check_ecosim_stability</span><span class="p">(</span>
     <span class="n">scenario</span><span class="p">:</span> <span class="n">RsimScenario</span><span class="p">,</span> <span class="n">burn_years</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">10</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Check Ecosim scenario stability.</span>
@@ -63603,7 +63566,8 @@ reaches equilibrium.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/analysis.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">750</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">749</span>
+<span class="normal">750</span>
 <span class="normal">751</span>
 <span class="normal">752</span>
 <span class="normal">753</span>
@@ -63660,8 +63624,7 @@ reaches equilibrium.</p>
 <span class="normal">804</span>
 <span class="normal">805</span>
 <span class="normal">806</span>
-<span class="normal">807</span>
-<span class="normal">808</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">export_ecopath_to_dataframe</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">]:</span>
+<span class="normal">807</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">export_ecopath_to_dataframe</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Export Ecopath model to DataFrames.</span>
 
 <span class="sd">    Parameters</span>
@@ -63827,7 +63790,8 @@ reaches equilibrium.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/analysis.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">811</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">810</span>
+<span class="normal">811</span>
 <span class="normal">812</span>
 <span class="normal">813</span>
 <span class="normal">814</span>
@@ -63879,8 +63843,7 @@ reaches equilibrium.</p>
 <span class="normal">860</span>
 <span class="normal">861</span>
 <span class="normal">862</span>
-<span class="normal">863</span>
-<span class="normal">864</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">export_ecosim_to_dataframe</span><span class="p">(</span>
+<span class="normal">863</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">export_ecosim_to_dataframe</span><span class="p">(</span>
     <span class="n">output</span><span class="p">:</span> <span class="n">RsimOutput</span><span class="p">,</span> <span class="n">scenario</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">RsimScenario</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Export Ecosim results to DataFrames.</span>
