@@ -22,8 +22,18 @@ pytestmark = pytest.mark.filterwarnings(
 )
 
 
-def _box_file(tmp_path, boxes=(1, 2, 3), hours=24 * 59, sections=True, name="b.txt"):
+def _box_file(
+    tmp_path,
+    boxes=(1, 2, 3),
+    hours=24 * 59,
+    sections=True,
+    name="b.txt",
+    numbered=True,
+):
     """An hourly boxes_2d.txt for January and February 2001.
+
+    ``numbered=False`` writes the older section table, whose rows have no
+    section number (``from to total positive negative``).
 
     temp = 10 x box in January and 20 x box in February; salt = box; volume
     = 1e6 x box. Records are stamped at the end of their hour, as SHYFEM's.
@@ -46,13 +56,18 @@ def _box_file(tmp_path, boxes=(1, 2, 3), hours=24 * 59, sections=True, name="b.t
         for b in reversed(boxes):
             lines.append(f"   {b}  {factor * b:.5f}  {float(b):.5f}  {b * 1e6:.6E}")
         if sections:
-            lines += [
-                "#   sections",
-                "          2",
-                "# section  from    to         total      positive      negative",
-                f"        1     {boxes[0]}    {boxes[1]}  0.500000E+02  0.700000E+02  0.200000E+02",
-                f"        2    -1     {boxes[0]} -0.100000E+02  0.000000E+00  0.100000E+02",
+            rows = [
+                f"     {boxes[0]}    {boxes[1]}  0.500000E+02  0.700000E+02  0.200000E+02",
+                f"    -1     {boxes[0]} -0.100000E+02  0.000000E+00  0.100000E+02",
             ]
+            if numbered:
+                header = (
+                    "# section  from    to         total      positive      negative"
+                )
+                rows = [f"        {k}{row}" for k, row in enumerate(rows, start=1)]
+            else:
+                header = "# from    to         total      positive      negative"
+            lines += ["#   sections", "          2", header, *rows]
     path = tmp_path / name
     path.write_text("\n".join(lines) + "\n")
     return path
@@ -97,6 +112,129 @@ def test_read_box_series_values_times_and_sections(tmp_path):
     np.testing.assert_allclose(series.section_flow[0, 0], [50.0, 70.0, 20.0])
     with pytest.raises(KeyError, match="oxygen"):
         series.variable("oxygen")
+
+
+def test_the_older_section_table_without_section_numbers_is_read(tmp_path):
+    older = read_box_series(_box_file(tmp_path, hours=48, numbered=False))
+    newer = read_box_series(_box_file(tmp_path, hours=48, name="n.txt"))
+    assert older.section_from.tolist() == [1, -1]
+    assert older.section_to.tolist() == [2, 1]
+    np.testing.assert_array_equal(older.section_flow, newer.section_flow)
+    np.testing.assert_array_equal(older.values, newer.values)
+
+
+def _older_box_file(tmp_path, hours=48, drop_obc_at=None, name="old.txt"):
+    """The older boxes_2d.txt layout (e.g. 2009-2015 runs): "# new time
+    record", a box header with the count only, sections without numbers and
+    the open boundaries in an "OBC" table, its first row a "0 0" placeholder.
+    ``drop_obc_at`` leaves that hour's OBC table out."""
+    start = np.datetime64("2001-01-01T00:00:00")
+    lines = []
+    for h in range(1, hours + 1):
+        stamp = start + np.timedelta64(h, "h")
+        lines += [
+            "# new time record",
+            f"   {252460800 + 3600 * h:.6f}      {str(stamp).replace('T', '::')}",
+            "#      boxes",
+            "          2",
+            "# box      temp      salt",
+            f"    1   {1.0 + h:.5f}   0.50000",
+            f"    2   {2.0 + h:.5f}   5.00000",
+            "#   sections",
+            "          1",
+            "# from    to         total      positive      negative",
+            "     1     2  0.850746E+02  0.928363E+02  0.776167E+01",
+        ]
+        if h != drop_obc_at:
+            lines += [
+                "#        OBC",
+                "           2",
+                "# from    to         total      positive      negative",
+                "     0     0  0.000000E+00  0.000000E+00  0.000000E+00",
+                "    -2     2  0.395225E+03  0.395225E+03  0.000000E+00",
+            ]
+    path = tmp_path / name
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+def test_the_whole_older_layout_is_read(tmp_path):
+    series = read_box_series(_older_box_file(tmp_path))
+    assert series.boxes.tolist() == [1, 2]
+    assert series.variables == ["temp", "salt"]
+    assert series.values.shape == (48, 2, 2)
+    np.testing.assert_allclose(series.variable("temp")[0], [2.0, 3.0])
+    # the OBC row is kept as a section from a negative box; "0 0" is dropped
+    assert series.section_from.tolist() == [1, -2]
+    assert series.section_to.tolist() == [2, 2]
+    np.testing.assert_allclose(series.section_flow[0, 0], [85.0746, 92.8363, 7.76167])
+    np.testing.assert_allclose(series.section_flow[0, 1], [395.225, 395.225, 0.0])
+
+
+def test_an_older_record_without_its_obc_table_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="OBC table"):
+        read_box_series(_older_box_file(tmp_path, drop_obc_at=10))
+
+
+def test_an_indented_section_header_still_finds_the_numbered_columns(tmp_path):
+    path = _box_file(tmp_path, hours=4)
+    text = path.read_text().replace("# section  from", "   # section  from")
+    path.write_text(text)
+    series = read_box_series(path)
+    assert series.section_from.tolist() == [1, -1]
+    np.testing.assert_allclose(series.section_flow[0, 0], [50.0, 70.0, 20.0])
+
+
+@pytest.mark.parametrize("cut", ["count", "rows"])
+def test_an_older_file_cut_inside_its_last_obc_table_keeps_the_rest(tmp_path, cut):
+    path = _older_box_file(tmp_path, hours=5)
+    lines = path.read_text().splitlines()
+    last_obc = max(i for i, line in enumerate(lines) if line.strip() == "#        OBC")
+    # end after the OBC count line, or after the first of its two rows
+    end = last_obc + (2 if cut == "count" else 4)
+    path.write_text("\n".join(lines[:end]) + "\n")
+    series = read_box_series(path)
+    assert len(series.times) == 4
+    assert series.section_from.tolist() == [1, -2]
+    assert series.section_flow.shape == (4, 2, 3)
+
+
+def test_obc_ends_of_a_discarded_last_record_are_not_kept(tmp_path):
+    # one complete record, then a last record that has sections and an OBC
+    # table but no box table: it is left out, and so are its boundaries
+    path = _older_box_file(tmp_path, hours=1)
+    path.write_text(
+        path.read_text()
+        + "\n".join(
+            [
+                "# new time record",
+                "   252468000.000000      2001-01-01::02:00:00",
+                "#   sections",
+                "          1",
+                "# from    to         total      positive      negative",
+                "     1     2  0.100000E+01  0.100000E+01  0.000000E+00",
+                "#        OBC",
+                "           1",
+                "# from    to         total      positive      negative",
+                "    -7     1  0.100000E+01  0.100000E+01  0.000000E+00",
+            ]
+        )
+        + "\n"
+    )
+    series = read_box_series(path)
+    assert len(series.times) == 1
+    assert series.section_from.tolist() == [1, -2]
+    assert series.section_flow.shape == (1, 2, 3)
+
+
+def test_an_older_file_round_trips_through_the_monthly_box_file(tmp_path):
+    from pypath.io.shyfem import _read_box_netcdf, write_box_netcdf
+
+    monthly = read_box_series(_older_box_file(tmp_path, hours=24 * 40), monthly=True)
+    back = _read_box_netcdf(write_box_netcdf(monthly, tmp_path / "m.nc"))
+    assert back.section_from.tolist() == [1, -2]
+    np.testing.assert_allclose(back.values, monthly.values, rtol=1e-6)
+    np.testing.assert_allclose(back.section_flow, monthly.section_flow, rtol=1e-6)
 
 
 def test_read_box_series_without_sections_and_with_a_record_limit(tmp_path):
