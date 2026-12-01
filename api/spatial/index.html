@@ -32712,13 +32712,7 @@ Avoid "fork" in a program that runs threads.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/spatial/integration.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 953</span>
-<span class="normal"> 954</span>
-<span class="normal"> 955</span>
-<span class="normal"> 956</span>
-<span class="normal"> 957</span>
-<span class="normal"> 958</span>
-<span class="normal"> 959</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 959</span>
 <span class="normal"> 960</span>
 <span class="normal"> 961</span>
 <span class="normal"> 962</span>
@@ -32869,7 +32863,13 @@ Avoid "fork" in a program that runs threads.</p>
 <span class="normal">1107</span>
 <span class="normal">1108</span>
 <span class="normal">1109</span>
-<span class="normal">1110</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rsim_run_spatial</span><span class="p">(</span>
+<span class="normal">1110</span>
+<span class="normal">1111</span>
+<span class="normal">1112</span>
+<span class="normal">1113</span>
+<span class="normal">1114</span>
+<span class="normal">1115</span>
+<span class="normal">1116</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rsim_run_spatial</span><span class="p">(</span>
     <span class="n">scenario</span><span class="p">:</span> <span class="n">RsimScenario</span><span class="p">,</span>
     <span class="n">method</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"RK4"</span><span class="p">,</span>
     <span class="n">years</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">range</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -32990,7 +32990,7 @@ Avoid "fork" in a program that runs threads.</p>
     <span class="c1"># (as rsim_run)</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">pypath.core.ecosim</span><span class="w"> </span><span class="kn">import</span> <span class="n">_without_stanza_forced_biomass</span>
 
-    <span class="n">scenario</span> <span class="o">=</span> <span class="n">_without_stanza_forced_biomass</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>
+    <span class="n">scenario</span><span class="p">,</span> <span class="n">run_notes</span> <span class="o">=</span> <span class="n">_without_stanza_forced_biomass</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>
     <span class="n">run</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
         <span class="n">scenario</span><span class="o">=</span><span class="n">scenario</span><span class="p">,</span>
         <span class="n">method</span><span class="o">=</span><span class="n">method</span><span class="p">,</span>
@@ -33006,17 +33006,17 @@ Avoid "fork" in a program that runs threads.</p>
     <span class="p">)</span>
     <span class="k">if</span> <span class="n">ecospace</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">resolve_n_jobs</span><span class="p">(</span><span class="n">n_jobs</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>  <span class="c1"># checked, though nothing runs in workers</span>
-        <span class="k">return</span> <span class="n">_run_spatial</span><span class="p">(</span><span class="o">**</span><span class="n">run</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_with_notes</span><span class="p">(</span><span class="n">_run_spatial</span><span class="p">(</span><span class="o">**</span><span class="n">run</span><span class="p">),</span> <span class="n">run_notes</span><span class="p">)</span>
     <span class="n">n_workers</span> <span class="o">=</span> <span class="n">_n_patch_workers</span><span class="p">(</span><span class="n">scenario</span><span class="p">,</span> <span class="n">ecospace</span><span class="p">,</span> <span class="n">n_jobs</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">n_workers</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">_run_spatial</span><span class="p">(</span><span class="o">**</span><span class="n">run</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_with_notes</span><span class="p">(</span><span class="n">_run_spatial</span><span class="p">(</span><span class="o">**</span><span class="n">run</span><span class="p">),</span> <span class="n">run_notes</span><span class="p">)</span>
 
     <span class="n">pool</span> <span class="o">=</span> <span class="n">ProcessPoolExecutor</span><span class="p">(</span><span class="n">max_workers</span><span class="o">=</span><span class="n">n_workers</span><span class="p">,</span> <span class="n">mp_context</span><span class="o">=</span><span class="n">context</span><span class="p">)</span>
     <span class="n">finished</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">output</span> <span class="o">=</span> <span class="n">_run_spatial</span><span class="p">(</span><span class="o">**</span><span class="n">run</span><span class="p">,</span> <span class="n">patch_pool</span><span class="o">=</span><span class="p">(</span><span class="n">pool</span><span class="p">,</span> <span class="n">n_workers</span><span class="p">))</span>
         <span class="n">finished</span> <span class="o">=</span> <span class="kc">True</span>
-        <span class="k">return</span> <span class="n">output</span>
+        <span class="k">return</span> <span class="n">_with_notes</span><span class="p">(</span><span class="n">output</span><span class="p">,</span> <span class="n">run_notes</span><span class="p">)</span>
     <span class="k">except</span> <span class="n">BrokenProcessPool</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">BrokenProcessPool</span><span class="p">(</span>
             <span class="s2">"An Ecospace worker process died. It may have run out of memory, "</span>
