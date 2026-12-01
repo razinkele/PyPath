@@ -201,11 +201,6 @@ def test_montecarlo_points_to_its_ecopath_only_runs():
 # Ecopath's analyses take groups in any order, like Ecopath itself
 
 
-def _bio_names(balanced):
-    types = np.asarray(balanced.type, dtype=float)
-    return [str(g) for g, t in zip(balanced.Group, types) if t < 3]
-
-
 @pytest.mark.parametrize("order", [DETRITUS_FIRST, FLEET_FIRST, FLEET_MID])
 def test_mixed_trophic_impacts_and_keystoneness_follow_the_groups(order):
     from pypath.core.analysis import keystoneness_index, mixed_trophic_impacts
@@ -213,7 +208,8 @@ def test_mixed_trophic_impacts_and_keystoneness_follow_the_groups(order):
     results = []
     for groups in (CANONICAL, order):
         balanced = _balance(_build(groups))
-        names = _bio_names(balanced)
+        # every group, fleets included, in the model's own order
+        names = [str(g) for g in balanced.Group]
         mti = pd.DataFrame(mixed_trophic_impacts(balanced), index=names, columns=names)
         key = pd.Series(keystoneness_index(balanced), index=names)
         results.append((mti, key))

@@ -53,6 +53,9 @@ def _mock_rpath(
     rpath.TL = np.ones(n) if tl is None else np.asarray(tl, dtype=float)
     rpath.EE = np.full(n, 0.5) if ee is None else np.asarray(ee, dtype=float)
     rpath.Unassim = np.full(n, 0.2)
+    # no fleets: catch arrays with a column per gear, here none
+    rpath.Landings = np.zeros((n, 0))
+    rpath.Discards = np.zeros((n, 0))
     return rpath
 
 
@@ -60,7 +63,7 @@ class TestMixedTrophicImpacts:
     """Tests for mixed_trophic_impacts function."""
 
     def test_mti_returns_square_matrix(self):
-        """MTI should return square matrix of living + detritus groups."""
+        """MTI is square over every group (here no fleets)."""
         rpath = _mock_rpath(
             3,
             1,
@@ -95,7 +98,7 @@ class TestKeystonenessIndex:
     """Tests for keystoneness_index function."""
 
     def test_returns_array_aligned_with_groups(self):
-        """Should return one value per living + detritus group (0-indexed)."""
+        """One value per group, in model order (here no fleets)."""
         rpath = _mock_rpath(
             3,
             1,
