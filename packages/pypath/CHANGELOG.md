@@ -6,6 +6,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.28.0 (2026-12-01)
+
+### Bug Fixes
+
+- **analysis**: Mixed trophic impacts as EwE and Rpath 1.2.0
+  ([`432f0c0`](https://github.com/razinkele/PyPath/commit/432f0c055efe500f420c1657b2a316fe46e578a3))
+
+- **ecosim**: Biomass forcing of a multi-stanza group is dropped, with a warning
+  ([`acb2fd9`](https://github.com/razinkele/PyPath/commit/acb2fd9b3640912815794b91633a19fe0baaba00))
+
+- **ecosim**: Keep the forcing of a stanza group that runs as a simple group; MTI docstring
+  ([`ee3bc2f`](https://github.com/razinkele/PyPath/commit/ee3bc2feadae1f3f40f3b031118dc59ce7665e0f))
+
+- **spatial**: Ecospace drops biomass forcing of a multi-stanza group too
+  ([`4bb4206`](https://github.com/razinkele/PyPath/commit/4bb4206eafc8c7d0c54cf1bd3a9172b5bb0c16c3))
+
+
 ## v1.27.2 (2026-12-01)
 
 ### Bug Fixes
