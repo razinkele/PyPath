@@ -6,6 +6,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.27.2 (2026-12-01)
+
+### Bug Fixes
+
+- **io**: Older box files with an indented header, a cut-short OBC table, a discarded last record
+  ([`470d634`](https://github.com/razinkele/PyPath/commit/470d634eefb0ee05a07ade777fff673cab427ca1))
+
+- **io**: Read the older SHYFEM box layout
+  ([`f62fb30`](https://github.com/razinkele/PyPath/commit/f62fb30b5b553509fdf0777b7f6f1945a7e82d2b))
+
+
 ## v1.27.1 (2026-11-30)
 
 ### Bug Fixes
