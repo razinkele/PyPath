@@ -82,6 +82,15 @@ class TestWithSespy:
         assert df.loc[["Trawlers", "Midwater"], "is_source"].all()
         assert df["is_source"].sum() == 2
 
+    def test_combined_detritus_and_fleet_is_sum_of_singles(self, model):
+        both = sespy_link.press_intervention(model, {"Detritus": 0.1, "Trawlers": 0.2})
+        one = sespy_link.press_intervention(model, {"Detritus": 0.1})
+        two = sespy_link.press_intervention(model, {"Trawlers": 0.2})
+        for col in ("direct", "indirect", "total", "impact_index"):
+            np.testing.assert_allclose(
+                both[col], one[col] + two[col], atol=1e-12, err_msg=col
+            )
+
     def test_zero_change_all_signs_zero(self, model):
         df = sespy_link.press_intervention(model, {"Trawlers": 0.0})
         assert (df["sign"] == "0").all()
@@ -115,7 +124,6 @@ class TestWithSespy:
                 ]
             )  # fmt: skip
             p.model = p.model[p.model["Type"] != 3].reset_index(drop=True)
-            p.diet = p.diet
 
         small = _refit(reco, drop)
         assert not (np.asarray(small.type) == 3).any()

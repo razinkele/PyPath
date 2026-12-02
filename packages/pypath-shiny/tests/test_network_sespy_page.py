@@ -115,22 +115,60 @@ NAMES = ["Seals", "Fish", "Trawlers"]
 
 
 def test_typed_percents_survive_a_change_of_sources():
-    typed = {0: 25.0, 2: 5.0}
+    typed = {"Seals": 25.0, "Trawlers": 5.0}
     read = typed.get
     # Trawlers is added to Seals: Seals keeps 25, a new box starts at 10
     shown = network_sespy.box_values(NAMES, {"Seals", "Fish"}, read)
-    assert shown == [(0, "Seals", 25.0), (1, "Fish", 10.0)]
+    assert shown == [("Seals", 25.0), ("Fish", 10.0)]
     shown = network_sespy.box_values(NAMES, {"Seals", "Trawlers"}, read)
-    assert shown == [(0, "Seals", 25.0), (2, "Trawlers", 5.0)]
+    assert shown == [("Seals", 25.0), ("Trawlers", 5.0)]
 
 
 def test_an_empty_box_is_skipped_not_taken_as_ten():
-    read = {0: 25.0, 1: None}.get
+    read = {"Seals": 25.0, "Fish": None}.get
     percents, empty = network_sespy.collect_percents(NAMES, {"Seals", "Fish"}, read)
     assert percents == {"Seals": 25.0}
     assert empty == ["Fish"]
     percents, empty = network_sespy.collect_percents(NAMES, {"Fish"}, read)
     assert percents == {} and empty == ["Fish"]
+
+
+def test_percent_boxes_are_keyed_by_name_across_models():
+    typed = {network_sespy._pct_id("Fish"): 40.0}
+
+    def read_box(name):
+        return typed.get(network_sespy._pct_id(name))
+
+    first = ["Seals", "Fish", "Trawlers"]
+    second = ["Trawlers", "Cod", "Fish", "Seals"]
+    shown = dict(network_sespy.box_values(first, {"Fish", "Seals"}, read_box))
+    assert shown == {"Fish": 40.0, "Seals": 10.0}
+    shown = dict(network_sespy.box_values(second, {"Fish", "Cod"}, read_box))
+    assert shown == {"Fish": 40.0, "Cod": 10.0}
+    percents, _ = network_sespy.collect_percents(second, {"Fish"}, read_box)
+    assert percents == {"Fish": 40.0}
+
+
+def test_percent_ids_are_valid_and_unique():
+    names = ["Cod (adult)", "Cod  adult", "cod-adult", "Cod_adult", "Ål"]
+    ids = [network_sespy._pct_id(n) for n in names]
+    assert len(set(ids)) == len(names)
+    assert all(i.isidentifier() for i in ids)
+    assert network_sespy._pct_id("Cod (adult)") == ids[0]
+
+
+def test_linalg_error_is_a_message_not_a_traceback(monkeypatch):
+    import numpy as np
+
+    def boom(*args, **kwargs):
+        raise np.linalg.LinAlgError("Singular matrix")
+
+    monkeypatch.setattr(network_sespy, "press_intervention", boom)
+    monkeypatch.setattr(network_sespy, "loop_strengths", boom)
+    table, error = network_sespy.safe_press(object(), {"Seals": 10.0})
+    assert table is None and "Singular" in error
+    view = network_sespy.safe_loops(object(), 3)
+    assert "Singular" in view["error"]
 
 
 def test_a_bad_source_is_a_message_not_a_traceback():

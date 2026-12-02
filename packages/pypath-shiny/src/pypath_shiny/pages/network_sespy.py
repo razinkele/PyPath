@@ -5,8 +5,11 @@ model and says how to install SESPy when it is missing. Numbers are impact
 indices and signs, never a prediction of % change.
 """
 
+import hashlib
 import logging
+import re
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 from pypath.analysis.sespy_link import (
@@ -87,7 +90,7 @@ def safe_press(model, percents: dict):
     """``(table, None)``, or ``(None, message)`` when SESPy rejects the input."""
     try:
         return press_table(model, percents), None
-    except ValueError as exc:
+    except (ValueError, np.linalg.LinAlgError) as exc:
         logger.debug("press intervention refused: %s", exc)
         return None, str(exc)
 
@@ -143,6 +146,15 @@ def loops_view(model, max_length: int) -> dict:
     }
 
 
+def safe_loops(model, max_length: int) -> dict:
+    """``loops_view``, or ``{"error": message}`` when SESPy rejects the model."""
+    try:
+        return loops_view(model, max_length)
+    except (ValueError, np.linalg.LinAlgError) as exc:
+        logger.debug("loop strengths refused: %s", exc)
+        return {"error": str(exc)}
+
+
 def network_sespy_ui():
     """Network analysis (SESPy) page UI."""
     return ui.div(
@@ -183,21 +195,24 @@ def network_sespy_ui():
     )
 
 
-def _pct_id(index: int) -> str:
-    return f"sespy_pct_{index}"
+def _pct_id(name: str) -> str:
+    """A stable input id for a group's % box, unique per full name."""
+    slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+    digest = hashlib.md5(name.encode("utf-8")).hexdigest()[:6]  # noqa: S324
+    return f"sespy_pct_{slug}_{digest}"
 
 
 def collect_percents(names, picked, read):
     """Chosen sources' percents, and the chosen sources left without one.
 
-    *read(i)* gives the number in model group *i*'s box, or None when the box
+    *read(name)* gives the number in that group's box, or None when the box
     is missing or empty. Both results are in model order.
     """
     percents, empty = {}, []
-    for i, name in enumerate(names):
+    for name in names:
         if name not in picked:
             continue
-        value = read(i)
+        value = read(name)
         if value is None:
             empty.append(name)
         else:
@@ -206,15 +221,15 @@ def collect_percents(names, picked, read):
 
 
 def box_values(names, picked, read):
-    """``(index, name, value)`` for each box to show: what is typed is kept.
+    """``(name, value)`` for each box to show: what is typed is kept.
 
     A source added since the last build starts at the default.
     """
     out = []
-    for i, name in enumerate(names):
+    for name in names:
         if name in picked:
-            value = read(i)
-            out.append((i, name, DEFAULT_PERCENT if value is None else value))
+            value = read(name)
+            out.append((name, DEFAULT_PERCENT if value is None else value))
     return out
 
 
@@ -251,9 +266,9 @@ def network_sespy_server(
             multiple=True,
         )
 
-    def read_percent(i):
+    def read_percent(name):
         try:
-            return getattr(input, _pct_id(i))()
+            return getattr(input, _pct_id(name))()
         except SilentException:  # the box is not on the page yet
             return None
 
@@ -274,8 +289,8 @@ def network_sespy_server(
         with reactive.isolate():
             shown = box_values([str(g) for g in model.Group], picked, read_percent)
         boxes = [
-            ui.input_numeric(_pct_id(i), f"{name}: press (%)", value=value, step=1)
-            for i, name, value in shown
+            ui.input_numeric(_pct_id(name), f"{name}: press (%)", value=value, step=1)
+            for name, value in shown
         ]
         return ui.layout_columns(*boxes, col_widths=[3] * len(boxes)) if boxes else None
 
@@ -328,11 +343,7 @@ def network_sespy_server(
         model = usable_model()
         if model is None:
             return None
-        try:
-            return loops_view(model, int(input.sespy_loop_length()))
-        except ValueError as exc:
-            logger.debug("loop strengths refused: %s", exc)
-            return {"error": str(exc)}
+        return safe_loops(model, int(input.sespy_loop_length()))
 
     @render.ui
     def sespy_loops_summary():
