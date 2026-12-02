@@ -21,6 +21,11 @@ PRESS_COLUMNS = [
 ]
 
 
+def _needs_sespy():
+    if not network_sespy.sespy_available():
+        pytest.skip("SESPy >= 1.23.0 not installed")
+
+
 def _balanced_example():
     from pypath.core.ecopath import rpath
 
@@ -85,7 +90,7 @@ def test_help_texts_are_as_written():
 
 
 def test_press_table_and_chart():
-    pytest.importorskip("sespy")
+    _needs_sespy()
     model = _balanced_example()
     table = network_sespy.press_table(model, {"Trawlers": 10.0})
     assert list(table.columns) == ["Group"] + PRESS_COLUMNS
@@ -100,7 +105,7 @@ def test_press_table_and_chart():
 
 
 def test_press_percent_is_a_fraction_for_sespy():
-    pytest.importorskip("sespy")
+    _needs_sespy()
     from pypath.analysis.sespy_link import press_intervention
 
     model = _balanced_example()
@@ -116,7 +121,10 @@ NAMES = ["Seals", "Fish", "Trawlers"]
 
 def test_typed_percents_survive_a_change_of_sources():
     typed = {"Seals": 25.0, "Trawlers": 5.0}
-    read = typed.get
+
+    def read(name):
+        return typed.get(name, network_sespy.NOT_RENDERED)
+
     # Trawlers is added to Seals: Seals keeps 25, a new box starts at 10
     shown = network_sespy.box_values(NAMES, {"Seals", "Fish"}, read)
     assert shown == [("Seals", 25.0), ("Fish", 10.0)]
@@ -133,11 +141,23 @@ def test_an_empty_box_is_skipped_not_taken_as_ten():
     assert percents == {} and empty == ["Fish"]
 
 
+def test_an_emptied_box_stays_empty_when_sources_change():
+    read = {"Seals": None}.get
+    shown = network_sespy.box_values(
+        NAMES, {"Seals", "Fish"}, lambda n: read(n, network_sespy.NOT_RENDERED)
+    )
+    assert shown == [("Seals", None), ("Fish", 10.0)]
+    percents, empty = network_sespy.collect_percents(
+        NAMES, {"Seals", "Fish"}, lambda n: read(n, network_sespy.NOT_RENDERED)
+    )
+    assert percents == {} and empty == ["Seals", "Fish"]
+
+
 def test_percent_boxes_are_keyed_by_name_across_models():
     typed = {network_sespy._pct_id("Fish"): 40.0}
 
     def read_box(name):
-        return typed.get(network_sespy._pct_id(name))
+        return typed.get(network_sespy._pct_id(name), network_sespy.NOT_RENDERED)
 
     first = ["Seals", "Fish", "Trawlers"]
     second = ["Trawlers", "Cod", "Fish", "Seals"]
@@ -172,7 +192,7 @@ def test_linalg_error_is_a_message_not_a_traceback(monkeypatch):
 
 
 def test_a_bad_source_is_a_message_not_a_traceback():
-    pytest.importorskip("sespy")
+    _needs_sespy()
     model = _balanced_example()
     table, error = network_sespy.safe_press(model, {"NoSuchGroup": 10.0})
     assert table is None
@@ -180,7 +200,7 @@ def test_a_bad_source_is_a_message_not_a_traceback():
 
 
 def test_loops_panel_top_50():
-    pytest.importorskip("sespy")
+    _needs_sespy()
     view = network_sespy.loops_view(_lithuanian_coast(), 4)
     assert len(view["top"]) == 50
     assert view["n_loops"] > 50
@@ -189,7 +209,7 @@ def test_loops_panel_top_50():
 
 
 def test_loops_note_when_longer_loops_may_matter():
-    pytest.importorskip("sespy")
+    _needs_sespy()
     view = network_sespy.loops_view(_balanced_example(), 3)
     diag = view["diagnostics"]
     if diag["longer_loops_bounded"]:

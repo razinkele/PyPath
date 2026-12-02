@@ -54,6 +54,7 @@ MULTI_SOURCE_HELP = (
 DEFAULT_PERCENT = 10.0
 TOP_LOOPS = 50
 LOOP_LENGTHS = ("2", "3", "4")
+NOT_RENDERED = object()  # read() result for a box that is not on the page yet
 
 
 def status_notice(model):
@@ -205,15 +206,15 @@ def _pct_id(name: str) -> str:
 def collect_percents(names, picked, read):
     """Chosen sources' percents, and the chosen sources left without one.
 
-    *read(name)* gives the number in that group's box, or None when the box
-    is missing or empty. Both results are in model order.
+    *read(name)* gives the number in that group's box, or None (empty) or
+    ``NOT_RENDERED`` (no such box yet) when there is none. Both results are in model order.
     """
     percents, empty = {}, []
     for name in names:
         if name not in picked:
             continue
         value = read(name)
-        if value is None:
+        if value is None or value is NOT_RENDERED:
             empty.append(name)
         else:
             percents[name] = float(value)
@@ -223,13 +224,14 @@ def collect_percents(names, picked, read):
 def box_values(names, picked, read):
     """``(name, value)`` for each box to show: what is typed is kept.
 
-    A source added since the last build starts at the default.
+    A source added since the last build starts at the default; a box the
+    user emptied stays empty (None), so it stays excluded.
     """
     out = []
     for name in names:
         if name in picked:
             value = read(name)
-            out.append((name, DEFAULT_PERCENT if value is None else value))
+            out.append((name, DEFAULT_PERCENT if value is NOT_RENDERED else value))
     return out
 
 
@@ -270,7 +272,7 @@ def network_sespy_server(
         try:
             return getattr(input, _pct_id(name))()
         except SilentException:  # the box is not on the page yet
-            return None
+            return NOT_RENDERED
 
     def chosen_sources():
         """``(percent by source, sources with an empty box)``."""

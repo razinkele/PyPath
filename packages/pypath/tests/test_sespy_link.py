@@ -37,7 +37,8 @@ def _refit(reco, mutate):
 class TestWithSespy:
     @pytest.fixture(autouse=True)
     def _sespy(self):
-        pytest.importorskip("sespy")
+        if not sespy_link.sespy_available():
+            pytest.skip("SESPy >= 1.23.0 not installed")
 
     def test_to_isa_reco(self, model):
         isa = sespy_link.to_isa(model)
@@ -103,7 +104,10 @@ class TestWithSespy:
         out = sespy_link.loop_strengths(model, max_length=3)
         assert out["n_loops"] == len(ref["rows"]) == len(out["loops"])
         for got, want in zip(out["loops"].itertuples(), ref["rows"]):
-            assert got.members == " → ".join(want["members"])
+            fwd = [str(m) for m in want["cycle_forward"]]
+            assert got.members == " → ".join(fwd + fwd[:1])
+            rev = want["cycle_reverse"]
+            assert got.reverse == (" → ".join(rev + rev[:1]) if rev else "")
             assert got.length == want["length"]
             assert got.gain_forward == want["gain_forward"]
             if want["gain_reverse"] is None:
@@ -114,6 +118,31 @@ class TestWithSespy:
         assert list(out["self_loops"].columns) == ["group", "gain"]
         assert len(out["self_loops"]) == len(ref["self_loops"])
         assert out["diagnostics"] == ref["diagnostics"]
+
+    def test_two_four_rings_over_the_same_members_stay_distinct(self):
+        from sespy.data_structure import Connection, Element, IsaData
+
+        ids = ["A", "B", "C", "D"]
+        edges = [("A", "B"), ("B", "C"), ("C", "D"), ("D", "A"),
+                 ("A", "C"), ("C", "B"), ("B", "D"), ("D", "A")]  # fmt: skip
+        edges = list(dict.fromkeys(edges))
+        isa = IsaData(
+            elements=[Element(i, i, "Drivers") for i in ids],
+            connections=[Connection(a, b, polarity="+", weight=1.0) for a, b in edges],
+        )
+        from sespy.network import loop_strengths
+
+        rows = loop_strengths(isa, max_length=4)["rows"]
+        four = [r for r in rows if r["length"] == 4]
+        assert len(four) >= 2
+        assert len({tuple(sorted(r["members"])) for r in four}) < len(four)
+        built = [sespy_link._loop_row(r)["members"] for r in four]
+        assert len(set(built)) == len(built)
+        for r, text in zip(four, built):
+            steps = text.split(" → ")
+            assert steps[0] == steps[-1] and len(steps) == 5
+            for a, b in zip(steps, steps[1:]):
+                assert (a, b) in edges
 
     def test_to_isa_without_fleets(self, reco):
         def drop(p):
@@ -141,6 +170,40 @@ class TestWithSespy:
         dup = _refit(reco, rename)
         with pytest.raises(ValueError, match="group names must be unique"):
             sespy_link.to_isa(dup)
+
+
+def test_loop_row_paths_are_the_real_rings():
+    base = {"length": 4, "gain_forward": 1.0, "gain_reverse": None, "net": 1.0}
+    one = {**base, "members": list("ABCD"), "cycle_forward": list("ABCD"),
+           "cycle_reverse": None}  # fmt: skip
+    two = {**base, "members": list("ABCD"), "cycle_forward": list("ACBD"),
+           "cycle_reverse": list("ADBC")}  # fmt: skip
+    a, b = sespy_link._loop_row(one), sespy_link._loop_row(two)
+    assert a["members"] == "A → B → C → D → A" and a["reverse"] == ""
+    assert b["members"] == "A → C → B → D → A"
+    assert b["reverse"] == "A → D → B → C → A"
+    assert a["members"] != b["members"]
+
+
+def test_press_on_a_network_without_connections_is_zero(monkeypatch, model):
+    monkeypatch.setattr(sespy_link, "_require_sespy", lambda: None)
+    monkeypatch.setattr(
+        sespy_link,
+        "direct_impact_matrix",
+        lambda m: np.zeros((len(m.Group),) * 2),
+    )
+    names = [str(g) for g in model.Group]
+    df = sespy_link.press_intervention(model, {"Trawlers": 0.1})
+    assert list(df.index) == names
+    assert list(df.columns) == [
+        "direct", "indirect", "total", "impact_index",
+        "sign", "is_source", "is_fleet", "is_detritus",
+    ]  # fmt: skip
+    assert (df["sign"] == "0").all() and (df["impact_index"] == 0).all()
+    assert df["is_source"].tolist() == [n == "Trawlers" for n in names]
+    assert df.loc["Trawlers", "is_fleet"]
+    with pytest.raises(ValueError, match="unknown source"):
+        sespy_link.press_intervention(model, {"Nope": 0.1})
 
 
 def test_no_sespy_install_hint(monkeypatch, model):

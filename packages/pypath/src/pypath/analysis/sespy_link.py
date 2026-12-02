@@ -117,6 +117,25 @@ def press_intervention(rpath: Rpath, sources: Dict[str, float]) -> pd.DataFrame:
     from sespy.dynamics import press_intervention as _press
 
     names, types = _names_and_types(rpath)
+    unknown = [name for name in sources if name not in names]
+    if unknown:
+        raise ValueError(f"unknown source: {', '.join(map(str, unknown))}")
+    if not np.any(direct_impact_matrix(rpath)):
+        # SESPy refuses a network without connections; nothing can move
+        zero = np.zeros(len(names))
+        return pd.DataFrame(
+            {
+                "direct": zero,
+                "indirect": zero,
+                "total": zero,
+                "impact_index": zero,
+                "sign": "0",
+                "is_source": [n in sources for n in names],
+                "is_fleet": types == 3,
+                "is_detritus": types == 2,
+            },
+            index=names,
+        )
     isa = to_isa(rpath)
     result = _press(isa, dict(sources))
     rows = result["rows"]
@@ -169,11 +188,32 @@ def _num(value) -> float:
     return float("nan") if value is None else float(value)
 
 
+def _path(cycle) -> str:
+    """A ring as the path it follows, closed on its first member."""
+    cycle = [str(m) for m in cycle]
+    return " → ".join(cycle + cycle[:1])
+
+
+def _loop_row(r: dict) -> dict:
+    """One ``loops`` row from a SESPy loop row (forward and reverse paths)."""
+    reverse = r.get("cycle_reverse")
+    return {
+        "members": _path(r["cycle_forward"]),
+        "reverse": _path(reverse) if reverse else "",
+        "length": int(r["length"]),
+        "gain_forward": float(r["gain_forward"]),
+        "gain_reverse": _num(r["gain_reverse"]),
+        "net": float(r["net"]),
+    }
+
+
 def loop_strengths(rpath: Rpath, max_length: int = 3) -> dict:
     """Feedback loops of the direct impact network (SESPy's loop strengths).
 
-    Returns a dict with ``loops`` (DataFrame: ``members``, ``length``,
-    ``gain_forward``, ``gain_reverse``, ``net``), ``self_loops``
+    Returns a dict with ``loops`` (DataFrame: ``members`` (the forward
+    path, closed on its first member), ``reverse`` (the reverse path, "" when
+    the ring has none), ``length``, ``gain_forward``, ``gain_reverse``,
+    ``net``), ``self_loops``
     (DataFrame: ``group``, ``gain``), SESPy's ``diagnostics`` and
     ``n_loops``.
     """
@@ -182,17 +222,8 @@ def loop_strengths(rpath: Rpath, max_length: int = 3) -> dict:
 
     result = _loops(to_isa(rpath), max_length=max_length)
     loops = pd.DataFrame(
-        [
-            {
-                "members": " → ".join(str(m) for m in r["members"]),
-                "length": int(r["length"]),
-                "gain_forward": float(r["gain_forward"]),
-                "gain_reverse": _num(r["gain_reverse"]),
-                "net": float(r["net"]),
-            }
-            for r in result["rows"]
-        ],
-        columns=["members", "length", "gain_forward", "gain_reverse", "net"],
+        [_loop_row(r) for r in result["rows"]],
+        columns=["members", "reverse", "length", "gain_forward", "gain_reverse", "net"],
     )
     self_loops = pd.DataFrame(
         [
