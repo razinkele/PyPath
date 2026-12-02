@@ -1,6 +1,6 @@
 # SESPy network metrics for PyPath: design
 
-Date: 2026-12-02. Status: draft for the user's approval.
+Date: 2026-12-02. Status: SUPERSEDED (2026-12-02). The analyses move into SESPy (numeric weights, loop strengths, press intervention; see SESPy docs/superpowers/specs/2026-12-02-numeric-weights-loops-press-design.md); a new PyPath link-and-page design follows once SESPy 1.22.0 exists.
 
 ## Intent
 
