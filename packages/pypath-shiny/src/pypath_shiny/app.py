@@ -65,6 +65,7 @@ from pypath_shiny.pages import (  # noqa: E402
     home,
     ibm,
     multistanza,
+    network_sespy,
     optimization_demo,
     prebalance,
     results,
@@ -329,6 +330,11 @@ app_ui = ui.page_fluid(
             _icon_label("bi-bar-chart-line", "Analysis"),
             analysis.analysis_ui(),
             value="Analysis",
+        ),
+        ui.nav_panel(
+            _icon_label("bi-diagram-3", "Network (SESPy)"),
+            network_sespy.network_sespy_ui(),
+            value="Network (SESPy)",
         ),
         ui.nav_panel(
             _icon_label("bi-file-earmark-text", "Results"),
@@ -604,6 +610,12 @@ def server(input: Inputs, output: Outputs, session: Session):
             "Analysis",
             lambda: analysis.analysis_server(
                 input, output, session, model_data, sim_results
+            ),
+        ),
+        (
+            "Network (SESPy)",
+            lambda: network_sespy.network_sespy_server(
+                input, output, session, model_data
             ),
         ),
         (
