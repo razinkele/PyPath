@@ -19,6 +19,7 @@ for _m in [
     "ecospace",
     "results",
     "analysis",
+    "network_sespy",
     "multistanza",
     "forcing_demo",
     "diet_rewiring_demo",
