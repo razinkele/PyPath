@@ -65,6 +65,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e 'packages/pypath[dev]'
 
+      - name: Install SESPy (optional link tests)
+        run: pip install "sespy @ git+https://github.com/razinkele/SESPy@v1.23.0"
+
       - name: Ruff Lint
         run: ruff check packages/
 
