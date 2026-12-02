@@ -16,6 +16,7 @@ from pypath.analysis.sespy_link import (
     sespy_available,
 )
 from shiny import Inputs, Outputs, Session, reactive, render, ui
+from shiny.types import SilentException
 
 try:
     from shinywidgets import output_widget, render_widget
@@ -186,6 +187,37 @@ def _pct_id(index: int) -> str:
     return f"sespy_pct_{index}"
 
 
+def collect_percents(names, picked, read):
+    """Chosen sources' percents, and the chosen sources left without one.
+
+    *read(i)* gives the number in model group *i*'s box, or None when the box
+    is missing or empty. Both results are in model order.
+    """
+    percents, empty = {}, []
+    for i, name in enumerate(names):
+        if name not in picked:
+            continue
+        value = read(i)
+        if value is None:
+            empty.append(name)
+        else:
+            percents[name] = float(value)
+    return percents, empty
+
+
+def box_values(names, picked, read):
+    """``(index, name, value)`` for each box to show: what is typed is kept.
+
+    A source added since the last build starts at the default.
+    """
+    out = []
+    for i, name in enumerate(names):
+        if name in picked:
+            value = read(i)
+            out.append((i, name, DEFAULT_PERCENT if value is None else value))
+    return out
+
+
 def network_sespy_server(
     input: Inputs,
     output: Outputs,
@@ -219,22 +251,19 @@ def network_sespy_server(
             multiple=True,
         )
 
+    def read_percent(i):
+        try:
+            return getattr(input, _pct_id(i))()
+        except SilentException:  # the box is not on the page yet
+            return None
+
     def chosen_sources():
-        """Chosen source name -> percent, in model order."""
+        """``(percent by source, sources with an empty box)``."""
         model = usable_model()
         if model is None:
-            return {}
+            return {}, []
         picked = set(input.sespy_sources() or ())
-        out = {}
-        for i, g in enumerate(model.Group):
-            name = str(g)
-            if name in picked:
-                try:
-                    pct = getattr(input, _pct_id(i))()
-                except Exception:  # input not rendered yet
-                    pct = None
-                out[name] = DEFAULT_PERCENT if pct is None else float(pct)
-        return out
+        return collect_percents([str(g) for g in model.Group], picked, read_percent)
 
     @render.ui
     def sespy_percent_inputs():
@@ -243,13 +272,11 @@ def network_sespy_server(
             return ui.div()
         picked = set(input.sespy_sources() or ())
         with reactive.isolate():
-            boxes = [
-                ui.input_numeric(
-                    _pct_id(i), f"{g}: press (%)", value=DEFAULT_PERCENT, step=1
-                )
-                for i, g in enumerate(model.Group)
-                if str(g) in picked
-            ]
+            shown = box_values([str(g) for g in model.Group], picked, read_percent)
+        boxes = [
+            ui.input_numeric(_pct_id(i), f"{name}: press (%)", value=value, step=1)
+            for i, name, value in shown
+        ]
         return ui.layout_columns(*boxes, col_widths=[3] * len(boxes)) if boxes else None
 
     @reactive.calc
@@ -257,18 +284,24 @@ def network_sespy_server(
         model = usable_model()
         if model is None:
             return None, None
-        sources = chosen_sources()
-        if not sources:
+        sources, empty = chosen_sources()
+        if not sources and not empty:
             return None, "Choose at least one group or fleet to press."
+        if not sources:
+            return None, None  # the notes say which boxes are empty
         return safe_press(model, sources)
 
     @render.ui
     def sespy_press_notes():
         _, error = press_result()
-        parts = []
+        sources, empty = chosen_sources()
+        parts = [
+            ui.div(f"Enter a % for {name}", class_="alert alert-warning")
+            for name in empty
+        ]
         if error:
             parts.append(ui.div(error, class_="alert alert-warning"))
-        if len(chosen_sources()) > 1:
+        if len(sources) > 1:
             parts.append(ui.p(MULTI_SOURCE_HELP, class_="text-muted"))
         return ui.div(*parts)
 

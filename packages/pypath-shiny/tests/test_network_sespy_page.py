@@ -101,12 +101,36 @@ def test_press_table_and_chart():
 
 def test_press_percent_is_a_fraction_for_sespy():
     pytest.importorskip("sespy")
+    from pypath.analysis.sespy_link import press_intervention
+
     model = _balanced_example()
-    a = network_sespy.press_table(model, {"Trawlers": 10.0})
-    b = network_sespy.press_table(model, {"Trawlers": 20.0})
-    ia = a.set_index("Group")["impact_index"]
-    ib = b.set_index("Group")["impact_index"]
-    assert ib["Seals"] == pytest.approx(2 * ia["Seals"])
+    got = network_sespy.press_table(model, {"Trawlers": 10.0}).set_index("Group")
+    want = press_intervention(model, {"Trawlers": 0.1})
+    for col in ("direct", "indirect", "total", "impact_index"):
+        for name in want.index:
+            assert got.loc[name, col] == pytest.approx(want.loc[name, col])
+
+
+NAMES = ["Seals", "Fish", "Trawlers"]
+
+
+def test_typed_percents_survive_a_change_of_sources():
+    typed = {0: 25.0, 2: 5.0}
+    read = typed.get
+    # Trawlers is added to Seals: Seals keeps 25, a new box starts at 10
+    shown = network_sespy.box_values(NAMES, {"Seals", "Fish"}, read)
+    assert shown == [(0, "Seals", 25.0), (1, "Fish", 10.0)]
+    shown = network_sespy.box_values(NAMES, {"Seals", "Trawlers"}, read)
+    assert shown == [(0, "Seals", 25.0), (2, "Trawlers", 5.0)]
+
+
+def test_an_empty_box_is_skipped_not_taken_as_ten():
+    read = {0: 25.0, 1: None}.get
+    percents, empty = network_sespy.collect_percents(NAMES, {"Seals", "Fish"}, read)
+    assert percents == {"Seals": 25.0}
+    assert empty == ["Fish"]
+    percents, empty = network_sespy.collect_percents(NAMES, {"Fish"}, read)
+    assert percents == {} and empty == ["Fish"]
 
 
 def test_a_bad_source_is_a_message_not_a_traceback():
