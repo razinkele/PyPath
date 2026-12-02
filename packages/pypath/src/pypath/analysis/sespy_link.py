@@ -113,9 +113,6 @@ def press_intervention(rpath: Rpath, sources: Dict[str, float]) -> pd.DataFrame:
         sum of ``change * total``, an index and not a % prediction. Each
         detritus group's own entry is 0 (the MTI rule).
     """
-    _require_sespy()
-    from sespy.dynamics import press_intervention as _press
-
     names, types = _names_and_types(rpath)
     unknown = [name for name in sources if name not in names]
     if unknown:
@@ -136,6 +133,9 @@ def press_intervention(rpath: Rpath, sources: Dict[str, float]) -> pd.DataFrame:
             },
             index=names,
         )
+    _require_sespy()
+    from sespy.dynamics import press_intervention as _press
+
     isa = to_isa(rpath)
     result = _press(isa, dict(sources))
     rows = result["rows"]
