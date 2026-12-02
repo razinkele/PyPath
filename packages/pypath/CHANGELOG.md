@@ -6,6 +6,30 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.30.0 (2026-12-02)
+
+### Bug Fixes
+
+- Final review — SESPy CI step on one cell, LinAlgError notice, % boxes keyed by name
+  ([`e49ff82`](https://github.com/razinkele/PyPath/commit/e49ff82d3056251e104921598f8c3121d9f697d6))
+
+- Review comments — loop paths, kept empty boxes, empty network, SESPy version gate in tests
+  ([`8c4f501`](https://github.com/razinkele/PyPath/commit/8c4f501b41b1e7186e21d115b72d52362872cdd6))
+
+- **analysis**: Empty-network press needs no SESPy (CI cells without it)
+  ([`11de1c8`](https://github.com/razinkele/PyPath/commit/11de1c84da6bca17712beb45c00dbd1a318ca69e))
+
+### Features
+
+- **analysis**: Sespy_link — press intervention and loop strengths via SESPy 1.23.0
+  ([`8e5764f`](https://github.com/razinkele/PyPath/commit/8e5764fc7105787eea2f7f0d00931f34b8d4f84e))
+
+### Refactoring
+
+- **analysis**: Direct_impact_matrix, reused by mixed_trophic_impacts
+  ([`b134f76`](https://github.com/razinkele/PyPath/commit/b134f766f7ef24d213ab684970edf5618aaf47ad))
+
+
 ## v1.29.0 (2026-12-01)
 
 ### Bug Fixes
