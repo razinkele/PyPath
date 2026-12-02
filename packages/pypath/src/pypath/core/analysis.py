@@ -62,15 +62,13 @@ def _living_and_bio_groups(rpath: Rpath) -> tuple[np.ndarray, np.ndarray]:
     return np.flatnonzero(types < 2), np.flatnonzero(types < 3)
 
 
-def mixed_trophic_impacts(rpath: Rpath) -> np.ndarray:
-    """Mixed trophic impacts, as EwE and Rpath 1.2.0 compute them.
+def direct_impact_matrix(rpath: Rpath) -> np.ndarray:
+    """Direct impacts between groups, as EwE and Rpath 1.2.0 define them.
 
     The direct impact of group i on group j is ``DC[i, j] - FC[j, i]``:
     the share of j's diet that is i (a fleet's "diet" is its landings)
     less the share of j's outflow that i takes (consumption, and landings
-    plus discards for a fleet). Detritus is not a predator. The total
-    impact is ``pinv(I - direct) - I``, with the detritus groups' own
-    impact set to 0 (Ulanowicz and Puccia 1990; Rpath's ``MTI()``).
+    plus discards for a fleet). Detritus is not a predator.
 
     Parameters
     ----------
@@ -80,13 +78,8 @@ def mixed_trophic_impacts(rpath: Rpath) -> np.ndarray:
     Returns
     -------
     np.ndarray
-        MTI matrix [impacting, impacted] over every group, fleets
-        included, in model order.
-
-    Example
-    -------
-    >>> mti = mixed_trophic_impacts(rpath)
-    >>> impact = mti[1, 2]  # of the second group on the third
+        Direct impact matrix [impacting, impacted] over every group,
+        fleets included, in model order.
     """
     types = np.asarray(rpath.type, dtype=float)
     n = len(types)
@@ -123,7 +116,39 @@ def mixed_trophic_impacts(rpath: Rpath) -> np.ndarray:
         fc = flows / flows.sum(axis=1, keepdims=True)
     fc[~np.isfinite(fc)] = 0.0
 
-    direct = dcc - fc.T
+    return dcc - fc.T
+
+
+def mixed_trophic_impacts(rpath: Rpath) -> np.ndarray:
+    """Mixed trophic impacts, as EwE and Rpath 1.2.0 compute them.
+
+    The direct impact of group i on group j is ``DC[i, j] - FC[j, i]``:
+    the share of j's diet that is i (a fleet's "diet" is its landings)
+    less the share of j's outflow that i takes (consumption, and landings
+    plus discards for a fleet). Detritus is not a predator. The total
+    impact is ``pinv(I - direct) - I``, with the detritus groups' own
+    impact set to 0 (Ulanowicz and Puccia 1990; Rpath's ``MTI()``).
+
+    Parameters
+    ----------
+    rpath : Rpath
+        Balanced Ecopath model
+
+    Returns
+    -------
+    np.ndarray
+        MTI matrix [impacting, impacted] over every group, fleets
+        included, in model order.
+
+    Example
+    -------
+    >>> mti = mixed_trophic_impacts(rpath)
+    >>> impact = mti[1, 2]  # of the second group on the third
+    """
+    types = np.asarray(rpath.type, dtype=float)
+    n = len(types)
+    dead = np.flatnonzero(types == 2)
+    direct = direct_impact_matrix(rpath)
     eye = np.eye(n)
     # MASS::ginv's tolerance, as Rpath
     mti = np.linalg.pinv(eye - direct, rcond=np.sqrt(np.finfo(float).eps)) - eye
