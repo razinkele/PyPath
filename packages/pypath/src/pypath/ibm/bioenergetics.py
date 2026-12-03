@@ -343,7 +343,7 @@ def growth_step_batch(
     return new_weights, new_energy_reserves
 
 
-@dataclass
+@dataclass(frozen=True)
 class TemperatureResponse:
     """Thornton-Lessem curve for a rate, scaled to 1 at ``t_ref``.
 
@@ -372,7 +372,8 @@ class TemperatureResponse:
         thornton_lessem(
             self.t_ref, self.CQ, self.CTO, self.CTM, self.CTL, self.CK1, self.CK4
         )
-        self._ref = self._tl(self.t_ref)
+        # frozen: the cached normalisation cannot go stale
+        object.__setattr__(self, "_ref", self._tl(self.t_ref))
 
     def _tl(self, temp: float) -> float:
         g1 = math.log(0.98 * (1.0 - self.CK1) / (self.CK1 * 0.02)) / (

@@ -66,3 +66,14 @@ def test_none_keeps_the_temperature_free_appetite():
     assert _appetite(free(), 10.0) == pytest.approx(
         _appetite(SmeltParams.baltic_defaults(), 10.0)
     )
+
+
+def test_curve_cannot_change_after_construction():
+    """The normalisation is cached, so the parameters are frozen."""
+    import dataclasses
+
+    r = TemperatureResponse(**SMELT, t_ref=10.0)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        r.t_ref = 8.0
+    moved = dataclasses.replace(r, t_ref=8.0)
+    assert moved.factor(8.0) == pytest.approx(1.0)
