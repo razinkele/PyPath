@@ -10857,7 +10857,7 @@ threshold and the current month is in the configured migration months.</p>
 
 
 <a href="#pypath.ibm.behavior.adaptive_forage" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">adaptive_forage</span><span class="p">(</span><span class="n">prey_available</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span> <span class="n">max_consumption</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">individual_length</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">params</span><span class="p">:</span> <span class="n">ForagingParams</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">adaptive_forage</span><span class="p">(</span><span class="n">prey_available</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span> <span class="n">max_consumption</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">individual_length</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">params</span><span class="p">:</span> <span class="n">ForagingParams</span><span class="p">,</span> <span class="n">cap_by_availability</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -10951,6 +10951,24 @@ reserved for future size-dependent foraging selectivity.</p>
             </td>
             <td>
                 <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>cap_by_availability</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>True (default): the individual eats at most <code>prey_available</code> of a
+group. False: <code>prey_available</code> only weights the allocation, and the
+caller caps the population's total (<code>SmeltIBM</code> does).</p>
+              </div>
+            </td>
+            <td>
+                  <code>True</code>
             </td>
           </tr>
       </tbody>
@@ -11072,11 +11090,22 @@ reserved for future size-dependent foraging selectivity.</p>
 <span class="normal">350</span>
 <span class="normal">351</span>
 <span class="normal">352</span>
-<span class="normal">353</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">adaptive_forage</span><span class="p">(</span>
+<span class="normal">353</span>
+<span class="normal">354</span>
+<span class="normal">355</span>
+<span class="normal">356</span>
+<span class="normal">357</span>
+<span class="normal">358</span>
+<span class="normal">359</span>
+<span class="normal">360</span>
+<span class="normal">361</span>
+<span class="normal">362</span>
+<span class="normal">363</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">adaptive_forage</span><span class="p">(</span>
     <span class="n">prey_available</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span>
     <span class="n">max_consumption</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="n">individual_length</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="n">params</span><span class="p">:</span> <span class="n">ForagingParams</span><span class="p">,</span>
+    <span class="n">cap_by_availability</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Allocate consumption across prey groups by profitability.</span>
 
@@ -11100,6 +11129,10 @@ reserved for future size-dependent foraging selectivity.</p>
 <span class="sd">        reserved for future size-dependent foraging selectivity.</span>
 <span class="sd">    params : ForagingParams</span>
 <span class="sd">        Foraging parameters.</span>
+<span class="sd">    cap_by_availability : bool, optional</span>
+<span class="sd">        True (default): the individual eats at most ``prey_available`` of a</span>
+<span class="sd">        group. False: ``prey_available`` only weights the allocation, and the</span>
+<span class="sd">        caller caps the population's total (``SmeltIBM`` does).</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
@@ -11141,6 +11174,11 @@ reserved for future size-dependent foraging selectivity.</p>
         <span class="n">active_prof</span> <span class="o">=</span> <span class="p">{</span><span class="n">g</span><span class="p">:</span> <span class="n">profitabilities</span><span class="p">[</span><span class="n">g</span><span class="p">]</span> <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">active_groups</span><span class="p">}</span>
         <span class="n">total_active</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">active_prof</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
         <span class="k">if</span> <span class="n">total_active</span> <span class="o">&lt;=</span> <span class="mf">0.0</span><span class="p">:</span>
+            <span class="k">break</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">cap_by_availability</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">active_groups</span><span class="p">:</span>
+                <span class="n">consumption</span><span class="p">[</span><span class="n">g</span><span class="p">]</span> <span class="o">+=</span> <span class="n">remaining_consumption</span> <span class="o">*</span> <span class="n">active_prof</span><span class="p">[</span><span class="n">g</span><span class="p">]</span> <span class="o">/</span> <span class="n">total_active</span>
             <span class="k">break</span>
 
         <span class="c1"># Proportional allocation</span>
@@ -12921,7 +12959,7 @@ Bertalanffy growth parameters for Baltic smelt.</p>
             <span class="n">t_ref</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span>  <span class="c1"># reference temperature (C)</span>
             <span class="n">sda_fraction</span><span class="o">=</span><span class="mf">0.172</span><span class="p">,</span>  <span class="c1"># specific dynamic action</span>
             <span class="n">unassimilated_fraction</span><span class="o">=</span><span class="mf">0.27</span><span class="p">,</span>  <span class="c1"># unassimilated fraction</span>
-            <span class="n">a_length</span><span class="o">=</span><span class="mf">0.55</span><span class="p">,</span>  <span class="c1"># allometric length coefficient</span>
+            <span class="n">a_length</span><span class="o">=</span><span class="mf">5.5</span><span class="p">,</span>  <span class="c1"># length (cm) = 5.5 x weight (g)^0.333: W ~ 0.006 L^3</span>
             <span class="n">b_length</span><span class="o">=</span><span class="mf">0.333</span><span class="p">,</span>  <span class="c1"># allometric length exponent (cube root)</span>
             <span class="n">energy_density</span><span class="o">=</span><span class="mf">5.0</span><span class="p">,</span>  <span class="c1"># kJ/g tissue</span>
             <span class="n">reproduction_fraction</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span>
@@ -13171,7 +13209,7 @@ specific values.</p>
         <span class="n">t_ref</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span>  <span class="c1"># reference temperature (C)</span>
         <span class="n">sda_fraction</span><span class="o">=</span><span class="mf">0.172</span><span class="p">,</span>  <span class="c1"># specific dynamic action</span>
         <span class="n">unassimilated_fraction</span><span class="o">=</span><span class="mf">0.27</span><span class="p">,</span>  <span class="c1"># unassimilated fraction</span>
-        <span class="n">a_length</span><span class="o">=</span><span class="mf">0.55</span><span class="p">,</span>  <span class="c1"># allometric length coefficient</span>
+        <span class="n">a_length</span><span class="o">=</span><span class="mf">5.5</span><span class="p">,</span>  <span class="c1"># length (cm) = 5.5 x weight (g)^0.333: W ~ 0.006 L^3</span>
         <span class="n">b_length</span><span class="o">=</span><span class="mf">0.333</span><span class="p">,</span>  <span class="c1"># allometric length exponent (cube root)</span>
         <span class="n">energy_density</span><span class="o">=</span><span class="mf">5.0</span><span class="p">,</span>  <span class="c1"># kJ/g tissue</span>
         <span class="n">reproduction_fraction</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span>
@@ -14417,7 +14455,20 @@ representing Osmerus eperlanus.</p>
 <span class="normal">1133</span>
 <span class="normal">1134</span>
 <span class="normal">1135</span>
-<span class="normal">1136</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SmeltIBM</span><span class="p">(</span><span class="n">IBMGroup</span><span class="p">):</span>
+<span class="normal">1136</span>
+<span class="normal">1137</span>
+<span class="normal">1138</span>
+<span class="normal">1139</span>
+<span class="normal">1140</span>
+<span class="normal">1141</span>
+<span class="normal">1142</span>
+<span class="normal">1143</span>
+<span class="normal">1144</span>
+<span class="normal">1145</span>
+<span class="normal">1146</span>
+<span class="normal">1147</span>
+<span class="normal">1148</span>
+<span class="normal">1149</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SmeltIBM</span><span class="p">(</span><span class="n">IBMGroup</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Concrete IBM group implementation for Baltic smelt.</span>
 
 <span class="sd">    Orchestrates bioenergetics, predation, foraging, and reproduction</span>
@@ -14926,6 +14977,7 @@ representing Osmerus eperlanus.</p>
         <span class="c1"># ================================================================</span>
         <span class="n">n_ind</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">feeding</span><span class="p">)</span>
         <span class="n">ind_consumptions</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="n">n_ind</span><span class="p">)</span>
+        <span class="n">c_matrix</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">n_ind</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_groups</span><span class="p">))</span>
 
         <span class="n">dt_days</span> <span class="o">=</span> <span class="n">dt</span> <span class="o">*</span> <span class="mf">365.0</span>
 
@@ -15016,6 +15068,7 @@ representing Osmerus eperlanus.</p>
                         <span class="n">max_consumption</span><span class="o">=</span><span class="n">max_cons</span><span class="p">,</span>
                         <span class="n">individual_length</span><span class="o">=</span><span class="n">ind</span><span class="o">.</span><span class="n">length</span><span class="p">,</span>
                         <span class="n">params</span><span class="o">=</span><span class="n">sp</span><span class="o">.</span><span class="n">foraging</span><span class="p">,</span>
+                        <span class="n">cap_by_availability</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
                     <span class="p">)</span>
                     <span class="k">for</span> <span class="n">prey_idx</span><span class="p">,</span> <span class="n">amount</span> <span class="ow">in</span> <span class="n">allocation</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
                         <span class="k">if</span> <span class="n">prey_idx</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_groups</span><span class="p">:</span>
@@ -15024,12 +15077,23 @@ representing Osmerus eperlanus.</p>
                 <span class="c1"># --- Blend ---</span>
                 <span class="n">c_total_vec</span> <span class="o">=</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">-</span> <span class="n">alpha</span><span class="p">)</span> <span class="o">*</span> <span class="n">c_larval_vec</span> <span class="o">+</span> <span class="n">alpha</span> <span class="o">*</span> <span class="n">c_adaptive_vec</span>
 
-                <span class="n">ind_consumptions</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">c_total_vec</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
-                <span class="k">for</span> <span class="n">prey_idx</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">n_groups</span><span class="p">):</span>
-                    <span class="k">if</span> <span class="n">c_total_vec</span><span class="p">[</span><span class="n">prey_idx</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-                        <span class="n">total_consumption</span><span class="p">[</span><span class="n">prey_idx</span><span class="p">]</span> <span class="o">+=</span> <span class="p">(</span>
-                            <span class="n">c_total_vec</span><span class="p">[</span><span class="n">prey_idx</span><span class="p">]</span> <span class="o">*</span> <span class="n">ind</span><span class="o">.</span><span class="n">n_represented</span> <span class="o">/</span> <span class="mf">1e6</span>
-                        <span class="p">)</span>
+                <span class="n">c_matrix</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">c_total_vec</span>
+
+            <span class="c1"># The population eats at most what is available in the step:</span>
+            <span class="c1"># prey_available is a rate (t per year, per unit area; under</span>
+            <span class="c1"># rsim_run the flow Ecosim's functional response would deliver),</span>
+            <span class="c1"># so each prey's total intake is capped at prey_available x dt</span>
+            <span class="c1"># and every individual's intake of it scaled alike.</span>
+            <span class="n">n_rep</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">ind</span><span class="o">.</span><span class="n">n_represented</span> <span class="k">for</span> <span class="n">ind</span> <span class="ow">in</span> <span class="n">feeding</span><span class="p">])</span>
+            <span class="n">totals</span> <span class="o">=</span> <span class="p">(</span><span class="n">c_matrix</span> <span class="o">*</span> <span class="n">n_rep</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">])</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span> <span class="o">/</span> <span class="mf">1e6</span>
+            <span class="n">limit</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">n_groups</span><span class="p">)</span>
+            <span class="n">m</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">prey_available</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_groups</span><span class="p">)</span>
+            <span class="n">limit</span><span class="p">[:</span><span class="n">m</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">prey_available</span><span class="p">[:</span><span class="n">m</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">),</span> <span class="mf">0.0</span><span class="p">)</span>
+            <span class="n">limit</span> <span class="o">*=</span> <span class="n">dt</span>
+            <span class="n">scale</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">totals</span> <span class="o">&gt;</span> <span class="n">limit</span><span class="p">,</span> <span class="n">limit</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">totals</span><span class="p">,</span> <span class="mf">1e-300</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">)</span>
+            <span class="n">c_matrix</span> <span class="o">*=</span> <span class="n">scale</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:]</span>
+            <span class="n">ind_consumptions</span> <span class="o">=</span> <span class="n">c_matrix</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+            <span class="n">total_consumption</span> <span class="o">+=</span> <span class="p">(</span><span class="n">c_matrix</span> <span class="o">*</span> <span class="n">n_rep</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">])</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span> <span class="o">/</span> <span class="mf">1e6</span>
 
             <span class="c1"># Batch growth step (vectorized bioenergetics)</span>
             <span class="n">energy_reserves</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">ind</span><span class="o">.</span><span class="n">energy_reserve</span> <span class="k">for</span> <span class="n">ind</span> <span class="ow">in</span> <span class="n">feeding</span><span class="p">])</span>
@@ -16518,7 +16582,20 @@ per prey group.</p>
 <span class="normal">1133</span>
 <span class="normal">1134</span>
 <span class="normal">1135</span>
-<span class="normal">1136</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_step</span><span class="p">(</span>
+<span class="normal">1136</span>
+<span class="normal">1137</span>
+<span class="normal">1138</span>
+<span class="normal">1139</span>
+<span class="normal">1140</span>
+<span class="normal">1141</span>
+<span class="normal">1142</span>
+<span class="normal">1143</span>
+<span class="normal">1144</span>
+<span class="normal">1145</span>
+<span class="normal">1146</span>
+<span class="normal">1147</span>
+<span class="normal">1148</span>
+<span class="normal">1149</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_step</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">prey_available</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
     <span class="n">predation_pressure</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
@@ -16739,6 +16816,7 @@ per prey group.</p>
     <span class="c1"># ================================================================</span>
     <span class="n">n_ind</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">feeding</span><span class="p">)</span>
     <span class="n">ind_consumptions</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="n">n_ind</span><span class="p">)</span>
+    <span class="n">c_matrix</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">n_ind</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_groups</span><span class="p">))</span>
 
     <span class="n">dt_days</span> <span class="o">=</span> <span class="n">dt</span> <span class="o">*</span> <span class="mf">365.0</span>
 
@@ -16829,6 +16907,7 @@ per prey group.</p>
                     <span class="n">max_consumption</span><span class="o">=</span><span class="n">max_cons</span><span class="p">,</span>
                     <span class="n">individual_length</span><span class="o">=</span><span class="n">ind</span><span class="o">.</span><span class="n">length</span><span class="p">,</span>
                     <span class="n">params</span><span class="o">=</span><span class="n">sp</span><span class="o">.</span><span class="n">foraging</span><span class="p">,</span>
+                    <span class="n">cap_by_availability</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
                 <span class="p">)</span>
                 <span class="k">for</span> <span class="n">prey_idx</span><span class="p">,</span> <span class="n">amount</span> <span class="ow">in</span> <span class="n">allocation</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
                     <span class="k">if</span> <span class="n">prey_idx</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_groups</span><span class="p">:</span>
@@ -16837,12 +16916,23 @@ per prey group.</p>
             <span class="c1"># --- Blend ---</span>
             <span class="n">c_total_vec</span> <span class="o">=</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">-</span> <span class="n">alpha</span><span class="p">)</span> <span class="o">*</span> <span class="n">c_larval_vec</span> <span class="o">+</span> <span class="n">alpha</span> <span class="o">*</span> <span class="n">c_adaptive_vec</span>
 
-            <span class="n">ind_consumptions</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">c_total_vec</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
-            <span class="k">for</span> <span class="n">prey_idx</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">n_groups</span><span class="p">):</span>
-                <span class="k">if</span> <span class="n">c_total_vec</span><span class="p">[</span><span class="n">prey_idx</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-                    <span class="n">total_consumption</span><span class="p">[</span><span class="n">prey_idx</span><span class="p">]</span> <span class="o">+=</span> <span class="p">(</span>
-                        <span class="n">c_total_vec</span><span class="p">[</span><span class="n">prey_idx</span><span class="p">]</span> <span class="o">*</span> <span class="n">ind</span><span class="o">.</span><span class="n">n_represented</span> <span class="o">/</span> <span class="mf">1e6</span>
-                    <span class="p">)</span>
+            <span class="n">c_matrix</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">c_total_vec</span>
+
+        <span class="c1"># The population eats at most what is available in the step:</span>
+        <span class="c1"># prey_available is a rate (t per year, per unit area; under</span>
+        <span class="c1"># rsim_run the flow Ecosim's functional response would deliver),</span>
+        <span class="c1"># so each prey's total intake is capped at prey_available x dt</span>
+        <span class="c1"># and every individual's intake of it scaled alike.</span>
+        <span class="n">n_rep</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">ind</span><span class="o">.</span><span class="n">n_represented</span> <span class="k">for</span> <span class="n">ind</span> <span class="ow">in</span> <span class="n">feeding</span><span class="p">])</span>
+        <span class="n">totals</span> <span class="o">=</span> <span class="p">(</span><span class="n">c_matrix</span> <span class="o">*</span> <span class="n">n_rep</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">])</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span> <span class="o">/</span> <span class="mf">1e6</span>
+        <span class="n">limit</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">n_groups</span><span class="p">)</span>
+        <span class="n">m</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">prey_available</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_groups</span><span class="p">)</span>
+        <span class="n">limit</span><span class="p">[:</span><span class="n">m</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">prey_available</span><span class="p">[:</span><span class="n">m</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">),</span> <span class="mf">0.0</span><span class="p">)</span>
+        <span class="n">limit</span> <span class="o">*=</span> <span class="n">dt</span>
+        <span class="n">scale</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">totals</span> <span class="o">&gt;</span> <span class="n">limit</span><span class="p">,</span> <span class="n">limit</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">totals</span><span class="p">,</span> <span class="mf">1e-300</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">)</span>
+        <span class="n">c_matrix</span> <span class="o">*=</span> <span class="n">scale</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:]</span>
+        <span class="n">ind_consumptions</span> <span class="o">=</span> <span class="n">c_matrix</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">total_consumption</span> <span class="o">+=</span> <span class="p">(</span><span class="n">c_matrix</span> <span class="o">*</span> <span class="n">n_rep</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">])</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span> <span class="o">/</span> <span class="mf">1e6</span>
 
         <span class="c1"># Batch growth step (vectorized bioenergetics)</span>
         <span class="n">energy_reserves</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">ind</span><span class="o">.</span><span class="n">energy_reserve</span> <span class="k">for</span> <span class="n">ind</span> <span class="ow">in</span> <span class="n">feeding</span><span class="p">])</span>
