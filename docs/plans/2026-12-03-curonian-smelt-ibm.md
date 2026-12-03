@@ -10,7 +10,7 @@ stanza set; the only stanza smelt is Baltic_OSMOSE_Stanzas). Location: branch
 
 ## What the probes found (stub IBM in the 6-group IBM test fixture, 24 months)
 
-Scripts: `2026-12-03-curonian-smelt-ibm-probe.py` and `2026-12-03-curonian-smelt-ibm-probe2.py`.
+The probe scripts were kept out of the repository.
 
 1. **The IBM is stepped on every derivative call**, each by dt = 1/12:
    AB ≈ 2 per month (`ecosim.py` lines 3667 and 3679, plus 4 set-up calls at 3637/3644),
