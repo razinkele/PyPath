@@ -62,6 +62,7 @@ from pypath.ibm.development import (
 from pypath.ibm.predation import PredationParams
 from pypath.ibm.reproduction import ReproductionParams
 from pypath.ibm.smelt import SmeltIBM, SmeltParams
+from pypath.ibm.visitor import VisitorSmeltIBM
 
 __all__ = [
     "SuperIndividual",
@@ -81,6 +82,7 @@ __all__ = [
     "ZoneParams",
     "SmeltParams",
     "SmeltIBM",
+    "VisitorSmeltIBM",
 ]
 
 __version__ = "0.4.1"
