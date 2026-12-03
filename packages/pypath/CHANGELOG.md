@@ -6,6 +6,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.33.0 (2026-12-03)
+
+### Bug Fixes
+
+- **ibm**: TemperatureResponse is frozen, so its cached normalisation stays right
+  ([`3511064`](https://github.com/razinkele/PyPath/commit/351106439dbe889ee71fe1364b4c09a196b95bb7))
+
+### Features
+
+- **ibm**: Adult smelt appetite follows temperature (rainbow smelt, Lantry & Stewart 1993)
+  ([`409f0f6`](https://github.com/razinkele/PyPath/commit/409f0f6f5d6f85ffaaa9523feec439852618f8b3))
+
+
 ## v1.32.0 (2026-12-03)
 
 
