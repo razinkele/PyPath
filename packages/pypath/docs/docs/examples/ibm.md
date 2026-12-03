@@ -61,17 +61,22 @@ continuous methods refuse IBMs):
    once with `dt = 1/12`. `env_forcing` carries the month's Ecosim forcing,
    the calendar month (`"month"`, 1-12) and the month's value of every series
    in `scenario.params.ibm_forcing` (`{"temperature": monthly array}`, say).
-2. Through the month's integration the IBM group is held, Ecosim's own
-   consumption by it is removed, and its prey lose the IBM's
-   `consumption_by_prey` at a constant rate (once).
+2. Through the month's integration the IBM group is held, and its column of
+   the consumption matrix holds the IBM's `consumption_by_prey / dt` in
+   place of Ecosim's, so prey and detritus derivatives, other-mortality
+   compensation, stanza survival and the unassimilated food to detritus all
+   see the IBM's consumption once. An IBM group eaten by another IBM stays
+   held (its biomass is its own IBM's). Under AB the monthly charge, like any
+   forcing that changes from month to month, enters the next month's
+   two-step history with weight -0.5; RK4 takes each month's charge alone.
 3. At the month's end the group's biomass is set to the IBM's.
 
 Predators keep eating the IBM group through the consumption matrix; the IBM
 receives that as `predation_pressure`. Its feeding time is not updated (its
-Ecosim consumption is removed). Known gaps: the IBM does not take the
+Ecosim consumption is replaced by the IBM's). Known gaps: the IBM does not take the
 group's fishing (its catch is still reported as F x B), detritus still
 receives the group's Ecopath other mortality (M0 x B) and none of the IBM's
-dead or unassimilated food. Ecospace (`rsim_run_spatial`) still uses the
+dead. Ecospace (`rsim_run_spatial`) still uses the
 per-derivative override (`apply_ibm_to_derivative`).
 
 ## SmeltIBM 5-Phase Timestep

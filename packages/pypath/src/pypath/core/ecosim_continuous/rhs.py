@@ -420,6 +420,8 @@ class ContinuousRHS:
             and forcing_at is None
             and _hooks_intact()
             and not _switching_with_link_forcing(self._pd, forcing_dict)
+            # the compiled derivative adds the unscaled Immigration
+            and forcing_dict.get("ForcedImmig") is None
         ):
             from pypath.core.ecosim_deriv import fishing_mortality
 

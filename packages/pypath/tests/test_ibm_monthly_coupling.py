@@ -146,3 +146,56 @@ def test_feeding_time_leaves_the_ibm_group_alone(monkeypatch):
     _run(sc, "RK4")
     assert seen, "the feeding-time update did not run"
     assert not any(seen)  # no group was updated with the removed (zero) food
+
+
+def _held_derivs(stubs, results):
+    """Derivative at the start state with the given IBM groups held."""
+    from pypath.core.ecosim import _month_forcing, _run_setup
+
+    sc, model = _scenario()
+    sc.params.ibm_groups = stubs
+    setup = _run_setup(sc, None)
+    pd_ = setup.params_dict
+    pd_["_dt"] = 1.0 / 12.0
+    pd_["_ibm_monthly"] = results
+    forcing = _month_forcing(sc, setup, 1, setup.ftime)
+    state = np.asarray(sc.start_state.Biomass, dtype=float).copy()
+    return deriv_vector(state, pd_, forcing, setup.fishing_dict)
+
+
+def test_detritus_prey_is_charged():
+    """The charge goes through the IBM's QQ column, so the detritus
+    derivative (built after the living ones) keeps it."""
+    from tests.ibm_toy_support import _model
+
+    model, _ = _model()
+    det = model.NUM_LIVING + 1
+    dt = 1.0 / 12.0
+    cons = np.zeros(model.NUM_GROUPS)
+    cons[det - 1] = 0.05
+    stub = StubIBM(model.NUM_GROUPS, cons=cons)
+    res = stub.compute_step(np.zeros(model.NUM_GROUPS), 0.0, {}, dt)
+    d0 = _held_derivs({SMELT: stub}, {SMELT: None})
+    d1 = _held_derivs({SMELT: stub}, {SMELT: res})
+    # eaten, less the IBM's unassimilated share (Unassim 0.2) returned to it
+    assert d1[det] - d0[det] == pytest.approx(-(1 - 0.2) * 0.05 / dt, rel=1e-6)
+
+
+def test_ibm_prey_of_an_ibm_stays_held():
+    """Two IBM groups, one eating the other: both stay held whatever order
+    they are processed in."""
+    from tests.ibm_toy_support import _model
+
+    model, _ = _model()
+    dt = 1.0 / 12.0
+    cons = np.zeros(model.NUM_GROUPS)
+    cons[ZOO - 1] = 0.05
+    smelt = StubIBM(model.NUM_GROUPS, cons=cons)
+    zoo = StubIBM(model.NUM_GROUPS)
+    zoo.group_index = ZOO
+    r_s = smelt.compute_step(np.zeros(model.NUM_GROUPS), 0.0, {}, dt)
+    r_z = zoo.compute_step(np.zeros(model.NUM_GROUPS), 0.0, {}, dt)
+    for order in ({SMELT: smelt, ZOO: zoo}, {ZOO: zoo, SMELT: smelt}):
+        res = {i: (r_s if i == SMELT else r_z) for i in order}
+        d = _held_derivs(order, res)
+        assert d[SMELT] == 0.0 and d[ZOO] == 0.0
