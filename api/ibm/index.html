@@ -12719,6 +12719,23 @@ Bertalanffy growth parameters for Baltic smelt.</p>
                   <code>10.0</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>spawn_in_system</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>False skips spawning (Phase 2): spawners leave to spawn elsewhere, as
+a visiting stock does (<code>pypath.ibm.visitor.VisitorSmeltIBM</code>).</p>
+              </div>
+            </td>
+            <td>
+                  <code>True</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -12887,7 +12904,13 @@ Bertalanffy growth parameters for Baltic smelt.</p>
 <span class="normal">230</span>
 <span class="normal">231</span>
 <span class="normal">232</span>
-<span class="normal">233</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+<span class="normal">233</span>
+<span class="normal">234</span>
+<span class="normal">235</span>
+<span class="normal">236</span>
+<span class="normal">237</span>
+<span class="normal">238</span>
+<span class="normal">239</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">SmeltParams</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Composite parameters for the SmeltIBM.</span>
 
@@ -12916,6 +12939,9 @@ Bertalanffy growth parameters for Baltic smelt.</p>
 <span class="sd">        Standard deviation of Linf across individuals.</span>
 <span class="sd">    max_age : float</span>
 <span class="sd">        Maximum age (years) before natural senescence removal.</span>
+<span class="sd">    spawn_in_system : bool</span>
+<span class="sd">        False skips spawning (Phase 2): spawners leave to spawn elsewhere, as</span>
+<span class="sd">        a visiting stock does (``pypath.ibm.visitor.VisitorSmeltIBM``).</span>
 <span class="sd">    """</span>
 
     <span class="n">bioenerg</span><span class="p">:</span> <span class="n">BioenergParams</span>
@@ -12934,6 +12960,9 @@ Bertalanffy growth parameters for Baltic smelt.</p>
     <span class="n">larval</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">LarvalParams</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">oxygen</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">OxygenParams</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">zones</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">ZoneParams</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="c1"># False: no spawning in the system (spawners leave to spawn elsewhere,</span>
+    <span class="c1"># as a visiting stock does); Phase 2 is skipped</span>
+    <span class="n">spawn_in_system</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
 
     <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">baltic_defaults</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"SmeltParams"</span><span class="p">:</span>
@@ -13113,13 +13142,7 @@ specific values.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/smelt.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">125</span>
-<span class="normal">126</span>
-<span class="normal">127</span>
-<span class="normal">128</span>
-<span class="normal">129</span>
-<span class="normal">130</span>
-<span class="normal">131</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">131</span>
 <span class="normal">132</span>
 <span class="normal">133</span>
 <span class="normal">134</span>
@@ -13185,7 +13208,13 @@ specific values.</p>
 <span class="normal">194</span>
 <span class="normal">195</span>
 <span class="normal">196</span>
-<span class="normal">197</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="normal">197</span>
+<span class="normal">198</span>
+<span class="normal">199</span>
+<span class="normal">200</span>
+<span class="normal">201</span>
+<span class="normal">202</span>
+<span class="normal">203</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">baltic_defaults</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"SmeltParams"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return default parameters for Baltic smelt (Osmerus eperlanus).</span>
 
@@ -13317,13 +13346,7 @@ for mechanistic egg-to-larva modeling.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/smelt.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">199</span>
-<span class="normal">200</span>
-<span class="normal">201</span>
-<span class="normal">202</span>
-<span class="normal">203</span>
-<span class="normal">204</span>
-<span class="normal">205</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">205</span>
 <span class="normal">206</span>
 <span class="normal">207</span>
 <span class="normal">208</span>
@@ -13335,7 +13358,13 @@ for mechanistic egg-to-larva modeling.</p>
 <span class="normal">214</span>
 <span class="normal">215</span>
 <span class="normal">216</span>
-<span class="normal">217</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="normal">217</span>
+<span class="normal">218</span>
+<span class="normal">219</span>
+<span class="normal">220</span>
+<span class="normal">221</span>
+<span class="normal">222</span>
+<span class="normal">223</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">baltic_defaults_els</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"SmeltParams"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return Baltic smelt defaults with early life stages enabled.</span>
 
@@ -13412,13 +13441,7 @@ for mechanistic egg-to-larva modeling.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/smelt.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">219</span>
-<span class="normal">220</span>
-<span class="normal">221</span>
-<span class="normal">222</span>
-<span class="normal">223</span>
-<span class="normal">224</span>
-<span class="normal">225</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">225</span>
 <span class="normal">226</span>
 <span class="normal">227</span>
 <span class="normal">228</span>
@@ -13426,7 +13449,13 @@ for mechanistic egg-to-larva modeling.</p>
 <span class="normal">230</span>
 <span class="normal">231</span>
 <span class="normal">232</span>
-<span class="normal">233</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="normal">233</span>
+<span class="normal">234</span>
+<span class="normal">235</span>
+<span class="normal">236</span>
+<span class="normal">237</span>
+<span class="normal">238</span>
+<span class="normal">239</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">baltic_defaults_zonal</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"SmeltParams"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return Baltic smelt defaults with ELS and zonal model enabled.</span>
 
@@ -13555,13 +13584,7 @@ representing Osmerus eperlanus.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>pypath/ibm/smelt.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 236</span>
-<span class="normal"> 237</span>
-<span class="normal"> 238</span>
-<span class="normal"> 239</span>
-<span class="normal"> 240</span>
-<span class="normal"> 241</span>
-<span class="normal"> 242</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 242</span>
 <span class="normal"> 243</span>
 <span class="normal"> 244</span>
 <span class="normal"> 245</span>
@@ -14468,7 +14491,15 @@ representing Osmerus eperlanus.</p>
 <span class="normal">1146</span>
 <span class="normal">1147</span>
 <span class="normal">1148</span>
-<span class="normal">1149</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SmeltIBM</span><span class="p">(</span><span class="n">IBMGroup</span><span class="p">):</span>
+<span class="normal">1149</span>
+<span class="normal">1150</span>
+<span class="normal">1151</span>
+<span class="normal">1152</span>
+<span class="normal">1153</span>
+<span class="normal">1154</span>
+<span class="normal">1155</span>
+<span class="normal">1156</span>
+<span class="normal">1157</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SmeltIBM</span><span class="p">(</span><span class="n">IBMGroup</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Concrete IBM group implementation for Baltic smelt.</span>
 
 <span class="sd">    Orchestrates bioenergetics, predation, foraging, and reproduction</span>
@@ -15185,7 +15216,9 @@ representing Osmerus eperlanus.</p>
         <span class="c1"># Approximate spawn day from month</span>
         <span class="n">spawn_day</span> <span class="o">=</span> <span class="n">month</span> <span class="o">*</span> <span class="mf">30.0</span>
 
-        <span class="k">if</span> <span class="n">sp</span><span class="o">.</span><span class="n">egg</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">sp</span><span class="o">.</span><span class="n">spawn_in_system</span><span class="p">:</span>
+            <span class="k">pass</span>
+        <span class="k">elif</span> <span class="n">sp</span><span class="o">.</span><span class="n">egg</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="c1"># ELS mode: collect eggs by zone and create egg cohorts</span>
             <span class="n">eggs_by_zone</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span>
             <span class="k">for</span> <span class="n">ind</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">individuals</span><span class="p">:</span>
@@ -15485,13 +15518,7 @@ all parameters come from <code>self.params</code>).</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/smelt.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">268</span>
-<span class="normal">269</span>
-<span class="normal">270</span>
-<span class="normal">271</span>
-<span class="normal">272</span>
-<span class="normal">273</span>
-<span class="normal">274</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">274</span>
 <span class="normal">275</span>
 <span class="normal">276</span>
 <span class="normal">277</span>
@@ -15579,7 +15606,13 @@ all parameters come from <code>self.params</code>).</p>
 <span class="normal">359</span>
 <span class="normal">360</span>
 <span class="normal">361</span>
-<span class="normal">362</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">initialize_from_ecosim</span><span class="p">(</span>
+<span class="normal">362</span>
+<span class="normal">363</span>
+<span class="normal">364</span>
+<span class="normal">365</span>
+<span class="normal">366</span>
+<span class="normal">367</span>
+<span class="normal">368</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">initialize_from_ecosim</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">biomass</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="n">params</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
@@ -15721,15 +15754,15 @@ all parameters come from <code>self.params</code>).</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/smelt.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">364</span>
-<span class="normal">365</span>
-<span class="normal">366</span>
-<span class="normal">367</span>
-<span class="normal">368</span>
-<span class="normal">369</span>
-<span class="normal">370</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">370</span>
 <span class="normal">371</span>
-<span class="normal">372</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_aggregate_biomass</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="normal">372</span>
+<span class="normal">373</span>
+<span class="normal">374</span>
+<span class="normal">375</span>
+<span class="normal">376</span>
+<span class="normal">377</span>
+<span class="normal">378</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_aggregate_biomass</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return total biomass (tonnes) across all super-individuals.</span>
 
 <span class="sd">    Returns</span>
@@ -15786,16 +15819,16 @@ from each prey group.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/smelt.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">374</span>
-<span class="normal">375</span>
-<span class="normal">376</span>
-<span class="normal">377</span>
-<span class="normal">378</span>
-<span class="normal">379</span>
-<span class="normal">380</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">380</span>
 <span class="normal">381</span>
 <span class="normal">382</span>
-<span class="normal">383</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_consumption_by_prey</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="normal">383</span>
+<span class="normal">384</span>
+<span class="normal">385</span>
+<span class="normal">386</span>
+<span class="normal">387</span>
+<span class="normal">388</span>
+<span class="normal">389</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_consumption_by_prey</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the consumption vector from the last time step.</span>
 
 <span class="sd">    Returns</span>
@@ -15970,13 +16003,7 @@ per prey group.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/smelt.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 524</span>
-<span class="normal"> 525</span>
-<span class="normal"> 526</span>
-<span class="normal"> 527</span>
-<span class="normal"> 528</span>
-<span class="normal"> 529</span>
-<span class="normal"> 530</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 530</span>
 <span class="normal"> 531</span>
 <span class="normal"> 532</span>
 <span class="normal"> 533</span>
@@ -16595,7 +16622,15 @@ per prey group.</p>
 <span class="normal">1146</span>
 <span class="normal">1147</span>
 <span class="normal">1148</span>
-<span class="normal">1149</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_step</span><span class="p">(</span>
+<span class="normal">1149</span>
+<span class="normal">1150</span>
+<span class="normal">1151</span>
+<span class="normal">1152</span>
+<span class="normal">1153</span>
+<span class="normal">1154</span>
+<span class="normal">1155</span>
+<span class="normal">1156</span>
+<span class="normal">1157</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_step</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">prey_available</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
     <span class="n">predation_pressure</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
@@ -17024,7 +17059,9 @@ per prey group.</p>
     <span class="c1"># Approximate spawn day from month</span>
     <span class="n">spawn_day</span> <span class="o">=</span> <span class="n">month</span> <span class="o">*</span> <span class="mf">30.0</span>
 
-    <span class="k">if</span> <span class="n">sp</span><span class="o">.</span><span class="n">egg</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">sp</span><span class="o">.</span><span class="n">spawn_in_system</span><span class="p">:</span>
+        <span class="k">pass</span>
+    <span class="k">elif</span> <span class="n">sp</span><span class="o">.</span><span class="n">egg</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="c1"># ELS mode: collect eggs by zone and create egg cohorts</span>
         <span class="n">eggs_by_zone</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">ind</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">individuals</span><span class="p">:</span>
