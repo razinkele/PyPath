@@ -6,6 +6,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.32.0 (2026-12-03)
+
+
 ## v1.31.0 (2026-12-03)
 
 ### Bug Fixes
