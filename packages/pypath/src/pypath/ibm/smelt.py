@@ -146,7 +146,7 @@ class SmeltParams:
             t_ref=10.0,  # reference temperature (C)
             sda_fraction=0.172,  # specific dynamic action
             unassimilated_fraction=0.27,  # unassimilated fraction
-            a_length=0.55,  # allometric length coefficient
+            a_length=5.5,  # length (cm) = 5.5 x weight (g)^0.333: W ~ 0.006 L^3
             b_length=0.333,  # allometric length exponent (cube root)
             energy_density=5.0,  # kJ/g tissue
             reproduction_fraction=0.3,
@@ -742,6 +742,7 @@ class SmeltIBM(IBMGroup):
         # ================================================================
         n_ind = len(feeding)
         ind_consumptions = np.empty(n_ind)
+        c_matrix = np.zeros((n_ind, self.n_groups))
 
         dt_days = dt * 365.0
 
@@ -832,6 +833,7 @@ class SmeltIBM(IBMGroup):
                         max_consumption=max_cons,
                         individual_length=ind.length,
                         params=sp.foraging,
+                        cap_by_availability=False,
                     )
                     for prey_idx, amount in allocation.items():
                         if prey_idx < self.n_groups:
@@ -840,12 +842,23 @@ class SmeltIBM(IBMGroup):
                 # --- Blend ---
                 c_total_vec = (1.0 - alpha) * c_larval_vec + alpha * c_adaptive_vec
 
-                ind_consumptions[i] = c_total_vec.sum()
-                for prey_idx in range(self.n_groups):
-                    if c_total_vec[prey_idx] > 0:
-                        total_consumption[prey_idx] += (
-                            c_total_vec[prey_idx] * ind.n_represented / 1e6
-                        )
+                c_matrix[i] = c_total_vec
+
+            # The population eats at most what is available in the step:
+            # prey_available is a rate (t per year, per unit area; under
+            # rsim_run the flow Ecosim's functional response would deliver),
+            # so each prey's total intake is capped at prey_available x dt
+            # and every individual's intake of it scaled alike.
+            n_rep = np.array([ind.n_represented for ind in feeding])
+            totals = (c_matrix * n_rep[:, None]).sum(axis=0) / 1e6
+            limit = np.zeros(self.n_groups)
+            m = min(len(prey_available), self.n_groups)
+            limit[:m] = np.maximum(np.asarray(prey_available[:m], dtype=float), 0.0)
+            limit *= dt
+            scale = np.where(totals > limit, limit / np.maximum(totals, 1e-300), 1.0)
+            c_matrix *= scale[None, :]
+            ind_consumptions = c_matrix.sum(axis=1)
+            total_consumption += (c_matrix * n_rep[:, None]).sum(axis=0) / 1e6
 
             # Batch growth step (vectorized bioenergetics)
             energy_reserves = np.array([ind.energy_reserve for ind in feeding])

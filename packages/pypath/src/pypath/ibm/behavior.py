@@ -265,6 +265,7 @@ def adaptive_forage(
     max_consumption: float,
     individual_length: float,
     params: ForagingParams,
+    cap_by_availability: bool = True,
 ) -> Dict[int, float]:
     """Allocate consumption across prey groups by profitability.
 
@@ -288,6 +289,10 @@ def adaptive_forage(
         reserved for future size-dependent foraging selectivity.
     params : ForagingParams
         Foraging parameters.
+    cap_by_availability : bool, optional
+        True (default): the individual eats at most ``prey_available`` of a
+        group. False: ``prey_available`` only weights the allocation, and the
+        caller caps the population's total (``SmeltIBM`` does).
 
     Returns
     -------
@@ -329,6 +334,11 @@ def adaptive_forage(
         active_prof = {g: profitabilities[g] for g in active_groups}
         total_active = sum(active_prof.values())
         if total_active <= 0.0:
+            break
+
+        if not cap_by_availability:
+            for g in active_groups:
+                consumption[g] += remaining_consumption * active_prof[g] / total_active
             break
 
         # Proportional allocation
