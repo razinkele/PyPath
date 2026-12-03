@@ -6,6 +6,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.28.0 (2026-12-02)
+
+### Bug Fixes
+
+- Final review — SESPy CI step on one cell, LinAlgError notice, % boxes keyed by name
+  ([`e49ff82`](https://github.com/razinkele/PyPath/commit/e49ff82d3056251e104921598f8c3121d9f697d6))
+
+- Review comments — loop paths, kept empty boxes, empty network, SESPy version gate in tests
+  ([`8c4f501`](https://github.com/razinkele/PyPath/commit/8c4f501b41b1e7186e21d115b72d52362872cdd6))
+
+- **shiny**: SESPy page keeps chosen %s and skips empty boxes
+  ([`3d25338`](https://github.com/razinkele/PyPath/commit/3d25338b75a8fdbe61e22a7b007493c07d5a42b9))
+
+### Features
+
+- **shiny**: Network analysis (SESPy) page — press intervention and loop strengths
+  ([`45ab8ae`](https://github.com/razinkele/PyPath/commit/45ab8aee7c2fe6f9c1a7e676e0b899076b1a101c))
+
+
 ## v1.27.0 (2026-12-01)
 
 ### Features

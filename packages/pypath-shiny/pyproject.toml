@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pypath-shiny"
-version = "1.27.0"
+version = "1.28.0"
 description = "Shiny web frontend for PyPath EwE food web modeling"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -23,7 +23,7 @@ classifiers = [
 ]
 
 dependencies = [
-    "pypath-ewe[interactive,spatial]>=1.29.0",
+    "pypath-ewe[interactive,spatial]>=1.31.0",
     "shiny>=1.9.0",
     "shinywidgets>=0.8.2",
     "plotly>=5.17.0",
