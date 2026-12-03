@@ -1610,6 +1610,7 @@ def _run_spatial(
             "ForcedActresp",
             "ForcedSearchLink",
             "ForcedVulLink",
+            "ForcedImmig",
         ):
             _arr = getattr(forcing, _key, None)
             if _arr is not None and mi < len(_arr):

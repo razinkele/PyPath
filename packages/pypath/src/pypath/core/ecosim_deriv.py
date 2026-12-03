@@ -3070,9 +3070,33 @@ def deriv_vector(
 
     # IBM integration: check if any groups are replaced by IBMs
     ibm_groups = params.get("ibm_groups", {})
+    # Monthly coupling (rsim_run): the IBM is stepped once a month outside the
+    # derivative (pypath.ibm.integration.step_ibm_groups_month); here its
+    # group is held. Its consumption column holds the IBM's own consumption
+    # as a constant rate over the month (consumption_by_prey / dt) in place
+    # of Ecosim's, so every loss term (prey and detritus derivatives, other
+    # mortality, stanza survival) sees it once. The month-start QQ is kept for
+    # the IBM's step. IBM prey of an IBM are held too: their charge is
+    # discarded, their biomass being the IBM's own at the month's end.
+    _ibm_monthly = params.get("_ibm_monthly") if ibm_groups else None
+    if _ibm_monthly is not None:
+        if rates is not None:
+            rates["QQ"] = QQ.copy()
+        _ibm_dt = params.get("_dt", 1 / 12)
+        for i in ibm_groups:
+            if 1 <= i <= NUM_LIVING:
+                QQ[:, i] = 0.0
+                _res = _ibm_monthly.get(i)
+                if _res is not None:
+                    _cons = np.asarray(_res.consumption_by_prey, dtype=float)
+                    _n = min(len(_cons), NUM_GROUPS)
+                    QQ[1 : _n + 1, i] = _cons[:_n] / _ibm_dt
+        ibm_groups_legacy = {}
+    else:
+        ibm_groups_legacy = ibm_groups
 
     # Handle IBM groups first (non-numba-compatible path)
-    for i in ibm_groups:
+    for i in ibm_groups_legacy:
         if 1 <= i <= NUM_LIVING:
             from pypath.ibm.integration import apply_ibm_to_derivative
 
@@ -3272,10 +3296,24 @@ def deriv_vector(
     immig_gain = np.zeros(NUM_GROUPS + 1)
     if _emig is not None:
         emig_loss[_living] = np.asarray(_emig, dtype=float)[_living] * BB[_living]
-        deriv[_living] -= emig_loss[_living]
     if _immigration is not None:
         immig_gain[_living] = np.asarray(_immigration, dtype=float)[_living]
-        deriv[_living] += immig_gain[_living]
+        # EwE-F rate forcing code 9: the month's immigration multiplier
+        _f_immig = forcing.get("ForcedImmig")
+        if _f_immig is not None:
+            immig_gain[_living] *= np.asarray(_f_immig, dtype=float)[_living]
+    if _ibm_monthly is not None:
+        # the IBM's individuals carry its migration (step_ibm_groups_month)
+        for i in ibm_groups:
+            if 1 <= i <= NUM_LIVING:
+                emig_loss[i] = 0.0
+                immig_gain[i] = 0.0
+    deriv[_living] -= emig_loss[_living]
+    deriv[_living] += immig_gain[_living]
+    if _ibm_monthly is not None:
+        for i in _ibm_monthly:
+            if 1 <= i <= NUM_LIVING:
+                deriv[i] = 0.0  # its biomass is written at the month's end
 
     if rates is not None:
         food_gain = np.zeros(NUM_GROUPS + 1)

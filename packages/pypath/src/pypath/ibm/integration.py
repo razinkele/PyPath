@@ -189,3 +189,71 @@ def apply_ibm_to_derivative(
         consumed = result.consumption_by_prey[prey_idx]
         if consumed != 0.0 and (prey_idx + 1) < len(deriv):
             deriv[prey_idx + 1] -= consumed / dt
+
+
+def step_ibm_groups_month(
+    ibm_groups: Dict[int, "IBMGroup"],
+    QQ: np.ndarray,
+    BB: np.ndarray,
+    env_forcing: dict,
+    dt: float,
+    immigration: Optional[np.ndarray] = None,
+    emigration_rate: Optional[np.ndarray] = None,
+) -> Dict[int, "IBMStepResult"]:
+    """Advance every IBM group by one Ecosim month (the monthly coupling).
+
+    ``rsim_run`` calls this once a month, at the month's start, with the
+    consumption matrix ``QQ`` of the month-start state. Each group first
+    takes its migration (``IBMGroup.apply_migration``), then steps its
+    individuals once by ``dt`` with ``predation_pressure`` as a rate: the
+    predation flow on the group over its month-start biomass (per year). During the month's integration the group is
+    held and its prey lose ``consumption_by_prey`` at a constant rate; at the
+    month's end its biomass is set to ``result.biomass``.
+
+    Parameters
+    ----------
+    ibm_groups : dict
+        ``{group index (1-based): IBMGroup}``.
+    QQ : np.ndarray
+        Month-start consumption matrix ``(n_groups+1, n_groups+1)``, before
+        the IBM groups' own columns are removed.
+    BB : np.ndarray
+        Month-start state ``(n_groups+1,)``.
+    env_forcing : dict
+        Passed to ``compute_step``: the month's Ecosim forcing plus
+        ``"month"`` (calendar month 1-12) and the scenario's ``ibm_forcing``
+        values for the month (``"temperature"``, for example).
+    dt : float
+        Month length (years).
+    immigration, emigration_rate : np.ndarray, optional
+        The groups' immigration flow (with the month's immigration forcing
+        applied) and emigration rate, ``(n_groups+1,)``.
+
+    Returns
+    -------
+    dict
+        ``{group index: IBMStepResult}``.
+    """
+    results: Dict[int, "IBMStepResult"] = {}
+    for i, ibm in ibm_groups.items():
+        imm = float(immigration[i]) if immigration is not None else 0.0
+        emig = float(emigration_rate[i]) if emigration_rate is not None else 0.0
+        if imm > 0.0 or emig > 0.0:
+            ibm.apply_migration(imm, emig, dt)
+        n_groups = ibm.n_groups
+        prey_array = np.zeros(n_groups)
+        for prey_idx, rate in extract_prey_availability(QQ, i, n_groups).items():
+            if 0 <= prey_idx - 1 < n_groups:
+                prey_array[prey_idx - 1] = rate
+        # compute_step takes a mortality rate (per year): the month-start
+        # predation flow on the group over its biomass
+        flow = extract_predation_pressure(QQ, i, n_groups)
+        b = float(BB[i])
+        predation = flow / b if b > 0.0 else 0.0
+        results[i] = ibm.compute_step(
+            prey_available=prey_array,
+            predation_pressure=predation,
+            env_forcing=env_forcing,
+            dt=dt,
+        )
+    return results

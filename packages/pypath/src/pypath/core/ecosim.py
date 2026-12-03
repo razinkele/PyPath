@@ -374,6 +374,9 @@ class RsimForcing:
     # None unless an EwE scenario assigns shapes to single links.
     ForcedSearchLink: Optional[np.ndarray] = None
     ForcedVulLink: Optional[np.ndarray] = None
+    # EwE-F rate forcing code 9, (months, groups): the month's multiplier of
+    # a living group's Ecopath immigration flow; None = 1
+    ForcedImmig: Optional[np.ndarray] = None
     # EwE6 nutrient forcing shape (EcosimScenario.NutForcingShapeID), one
     # multiplier of the total nutrient per month; None = 1
     NutForcing: Optional[np.ndarray] = None
@@ -1639,6 +1642,9 @@ def rsim_scenario(
         - 'nut_forcing': monthly factors on EwE's total nutrient, from the
           first simulated month; months past its end take 1
         - 'cm_co': dict mapping 0-based group index -> QBmax/QB0 (handling)
+        - 'rate_forcing': list of ``(code, prey, predator, monthly values)``
+          with Ecosim (1-based) indices, applied by
+          :func:`pypath.core.forcing.apply_rate_forcing`
     fast_group_rule : {"ewe", "rpath"}, optional
         Passed to :func:`rsim_params`. Default: by the model's origin
         (``compat``): ``'ewe'`` for EwE imports, ``'rpath'`` otherwise. The
@@ -1798,7 +1804,7 @@ def rsim_scenario(
             )
             stanzas = None
 
-    return RsimScenario(
+    scenario = RsimScenario(
         params=params,
         start_state=state,
         forcing=forcing,
@@ -1807,6 +1813,11 @@ def rsim_scenario(
         eco_name=rpath.eco_name,
         start_year=years[0],
     )
+    if scenario_overrides and scenario_overrides.get("rate_forcing"):
+        from pypath.core.forcing import apply_rate_forcing
+
+        apply_rate_forcing(scenario, scenario_overrides["rate_forcing"])
+    return scenario
 
 
 def _normalize_fishing_input(fishing_obj, n_groups):
@@ -2700,7 +2711,7 @@ def _month_forcing(
     if _nut_forcing is not None and month - 1 < len(_nut_forcing):
         forcing_dict["NutForcing"] = float(_nut_forcing[month - 1])
     # EwE link-level search-rate / vulnerability forcing for the month
-    for _link_key in ("ForcedSearchLink", "ForcedVulLink"):
+    for _link_key in ("ForcedSearchLink", "ForcedVulLink", "ForcedImmig"):
         _link_arr = getattr(forcing, _link_key, None)
         if _link_arr is not None and month - 1 < len(_link_arr):
             forcing_dict[_link_key] = _link_arr[month - 1]
@@ -3399,6 +3410,13 @@ def rsim_run(
         }
         out_catch_month_end = np.zeros((n_months + 1, n_groups))
 
+    # IBM groups step once a month (step_ibm_groups_month), with the month,
+    # the scenario's ibm_forcing (monthly series, e.g. temperature) and
+    # their migration; the derivative holds them through the month.
+    _ibm_run = params_dict.get("ibm_groups") or {}
+    _ibm_forcing = getattr(params, "ibm_forcing", None) or {}
+    if _ibm_run:
+        params_dict["_dt"] = dt
     # The compiled RK4 step (pypath.core.ecosim_fast) when numba is installed
     # and the run uses only options it covers; else integrate_rk4
     _fast_rk4 = None
@@ -3493,6 +3511,39 @@ def rsim_run(
             forcing_dict["ForcedF"] = _ff_rate
             forcing_dict["ForcedFReplace"] = _ff_replace
         month_start_state = state.copy()
+        _ibm_results = None
+        if _ibm_run:
+            from pypath.ibm.integration import step_ibm_groups_month
+
+            forcing_dict["month"] = month_in_year + 1
+            for _key, _series in _ibm_forcing.items():
+                _series = np.asarray(_series, dtype=float)
+                forcing_dict[_key] = float(_series[min(month, len(_series)) - 1])
+            params_dict["_ibm_monthly"] = {i: None for i in _ibm_run}
+            _ibm_rates: dict = {}
+            with _frozen_hden(params_dict):
+                deriv_vector(
+                    month_start_state.copy(),
+                    params_dict,
+                    forcing_dict,
+                    fishing_dict,
+                    rates=_ibm_rates,
+                )
+            _ibm_immig = params_dict.get("Immigration")
+            if _ibm_immig is not None and forcing_dict.get("ForcedImmig") is not None:
+                _ibm_immig = np.asarray(_ibm_immig, dtype=float) * np.asarray(
+                    forcing_dict["ForcedImmig"], dtype=float
+                )
+            _ibm_results = step_ibm_groups_month(
+                _ibm_run,
+                _ibm_rates["QQ"],
+                month_start_state,
+                forcing_dict,
+                dt,
+                immigration=_ibm_immig,
+                emigration_rate=params_dict.get("Emig"),
+            )
+            params_dict["_ibm_monthly"] = _ibm_results
         # Rpath 1.2.0's catch (CATCH_LOG_MEAN): the RK4 step adds each
         # sub-step's log-mean biomass times its length here
         _catch_bio = np.zeros(len(state)) if _catch_log_mean else None
@@ -3877,6 +3928,10 @@ def rsim_run(
                 )
         if np.any(_forced_mask):
             state[_forced_mask] = np.asarray(_forced_now)[_forced_mask]
+        if _ibm_results is not None:
+            # the IBM's own biomass, not a relaxation towards it
+            for _i, _res in _ibm_results.items():
+                state[_i] = float(_res.biomass)
 
         # Replace invalid numeric values to prevent NaN/inf runaway and
         # ensure non-negative biomass (the continuous path's month end is
@@ -4017,6 +4072,8 @@ def rsim_run(
             for i in range(1, params.NUM_LIVING + 1):
                 if _skip_fast and _no_int[i] != 0:
                     continue
+                if i in _ibm_run:
+                    continue  # held: its consumption is the IBM's, not Ecosim's
                 if _ftime_adj[i] > 0 and _b_src[i] > 0 and _ftime_qbopt[i] > 0:
                     if _fg_ftime is not None:
                         food_gain = float(_fg_ftime[i])

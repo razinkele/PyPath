@@ -547,6 +547,9 @@ def read_ewef_ecosim(path: PathLike, params: RpathParams) -> Dict[str, Any]:
     nut_path = _resolve(nml_path, nml.get("NutrientForcing_fname"))
     if nut_path is not None:
         overrides["nut_forcing"] = _read_nutrient_forcing(nut_path)
+    rate_path = _resolve(nml_path, nml.get("RateForcing_fname"))
+    if rate_path is not None:
+        overrides["rate_forcing"] = _read_rate_forcing(rate_path, names)
     relax = nml.get("relax")
     if isinstance(relax, (int, float)) and not np.isclose(relax, 0.5):
         unapplied.append(f"relax={relax} (PyPath relaxes fast groups with 0.5)")
@@ -608,6 +611,54 @@ def _read_vulnerabilities(
             stacklevel=3,
         )
     return vv
+
+
+def _read_rate_forcing(
+    path: Path, names: List[str]
+) -> List[Tuple[int, int, int, np.ndarray]]:
+    """An EwE-F rate forcing file (readRateForcing_io): ``"Number of
+    months",M`` and ``"Number of applications",K``, a header and K lines
+    ``k,prey,predator,type`` (1-based EwE-F groups, the model's order), a
+    header and M lines ``label,multiplier_1..K``. Returns ``(type, prey,
+    predator, multipliers)`` with Ecosim indices, which are EwE-F's (Ecosim
+    puts "Outside" at 0). Header labels ``"Predator|Prey|type"`` are checked
+    against the model's names."""
+    with open(path, newline="", encoding="utf-8-sig", errors="replace") as fh:
+        rows = [r for r in csv.reader(fh) if any(c.strip() for c in r)]
+    try:
+        n_months = int(float(rows[0][1]))
+        n_app = int(float(rows[1][1]))
+        apps = [
+            (int(float(r[3])), int(float(r[1])), int(float(r[2])))
+            for r in rows[3 : 3 + n_app]
+        ]
+        header = [c.strip() for c in rows[3 + n_app]]
+        data = rows[4 + n_app : 4 + n_app + n_months]
+        values = np.array([[float(v) for v in r[1 : 1 + n_app]] for r in data])
+    except (IndexError, ValueError) as e:
+        raise ValueError(f"{path.name}: not an EwE-F rate forcing file ({e})") from e
+    if values.shape != (n_months, n_app):
+        raise ValueError(
+            f"{path.name}: expected {n_months} months of {n_app} multipliers, "
+            f"found {values.shape}"
+        )
+    out = []
+    for k, (code, prey, pred) in enumerate(apps):
+        for g in (prey, pred):
+            if not 1 <= g <= len(names):
+                raise ValueError(f"{path.name}: application {k + 1} names group {g}")
+        label = header[k + 1] if k + 1 < len(header) else ""
+        parts = [s.strip() for s in label.split("|")]
+        if len(parts) >= 2 and (parts[0], parts[1]) != (
+            names[pred - 1],
+            names[prey - 1],
+        ):
+            raise ValueError(
+                f"{path.name}: application {k + 1} is {names[prey - 1]} -> "
+                f"{names[pred - 1]} by index but labelled {label!r}"
+            )
+        out.append((code, prey, pred, values[:, k]))
+    return out
 
 
 def _forcing_types(path: Path) -> List[int]:

@@ -1072,6 +1072,11 @@ def unsupported_reason(
         and params.get("MetabolicBodyMass") is not None
     ):
         return "a metabolic model is set"
+    if (
+        scenario_forcing is not None
+        and getattr(scenario_forcing, "ForcedImmig", None) is not None
+    ):
+        return "immigration forcing (ForcedImmig)"
     if _switching(params) and scenario_forcing is not None:
         for key in ("ForcedSearchLink", "ForcedVulLink"):
             if getattr(scenario_forcing, key, None) is not None:
@@ -2367,7 +2372,7 @@ class CompiledRun:
         NL = int(params.NUM_LIVING)
         if n != fast.n:
             raise _Unsupported("group count")
-        for key in ("ForcedSearchLink", "ForcedVulLink"):
+        for key in ("ForcedSearchLink", "ForcedVulLink", "ForcedImmig"):
             if getattr(forcing, key, None) is not None:
                 raise _Unsupported(key)
         if not isinstance(setup.ftime, np.ndarray) or setup.ftime.dtype != np.float64:
