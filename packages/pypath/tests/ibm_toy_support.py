@@ -43,6 +43,7 @@ class StubIBM(IBMGroup):
         self, prey_available, predation_pressure, env_forcing, dt, spatial_context=None
     ):
         self.calls += 1
+        self.predation = getattr(self, "predation", []) + [predation_pressure]
         self.months.append(env_forcing.get("month"))
         self.temperatures.append(env_forcing.get("temperature"))
         self.b *= self.factor

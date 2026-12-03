@@ -199,3 +199,13 @@ def test_ibm_prey_of_an_ibm_stays_held():
         res = {i: (r_s if i == SMELT else r_z) for i in order}
         d = _held_derivs(order, res)
         assert d[SMELT] == 0.0 and d[ZOO] == 0.0
+
+
+def test_predation_reaches_the_ibm_as_a_rate():
+    """Cod eats smelt; compute_step gets that flow over smelt's biomass."""
+    sc, model = _scenario()
+    stub = StubIBM(model.NUM_GROUPS, factor=1.0)
+    sc.params.ibm_groups = {SMELT: stub}
+    _run(sc, "AB")
+    # cod B 2 x QB 2.5 x 0.6 smelt in its diet = 3 t/yr over smelt's B 3
+    assert stub.predation[0] == pytest.approx(1.0, rel=1e-6)

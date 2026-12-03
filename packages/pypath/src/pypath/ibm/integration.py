@@ -205,7 +205,8 @@ def step_ibm_groups_month(
     ``rsim_run`` calls this once a month, at the month's start, with the
     consumption matrix ``QQ`` of the month-start state. Each group first
     takes its migration (``IBMGroup.apply_migration``), then steps its
-    individuals once by ``dt``. During the month's integration the group is
+    individuals once by ``dt`` with ``predation_pressure`` as a rate: the
+    predation flow on the group over its month-start biomass (per year). During the month's integration the group is
     held and its prey lose ``consumption_by_prey`` at a constant rate; at the
     month's end its biomass is set to ``result.biomass``.
 
@@ -244,7 +245,11 @@ def step_ibm_groups_month(
         for prey_idx, rate in extract_prey_availability(QQ, i, n_groups).items():
             if 0 <= prey_idx - 1 < n_groups:
                 prey_array[prey_idx - 1] = rate
-        predation = extract_predation_pressure(QQ, i, n_groups)
+        # compute_step takes a mortality rate (per year): the month-start
+        # predation flow on the group over its biomass
+        flow = extract_predation_pressure(QQ, i, n_groups)
+        b = float(BB[i])
+        predation = flow / b if b > 0.0 else 0.0
         results[i] = ibm.compute_step(
             prey_available=prey_array,
             predation_pressure=predation,
