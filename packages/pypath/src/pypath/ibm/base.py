@@ -198,6 +198,42 @@ class IBMGroup(ABC):
         self.n_groups: int = n_groups
         self.individuals: List[SuperIndividual] = []
 
+    def apply_migration(
+        self, immigration: float, emigration_rate: float, dt: float
+    ) -> None:
+        """Move individuals in and out of the system over one step.
+
+        Emigration thins every super-individual by ``exp(-emigration_rate *
+        dt)``. Immigrants (``immigration * dt`` tonnes) join with the
+        population's current size structure: every super-individual's
+        ``n_represented`` is scaled up by the same factor. A subclass whose
+        immigrants differ from the residents (arriving adults, say) overrides
+        this.
+
+        Parameters
+        ----------
+        immigration : float
+            Immigration flow (tonnes per year, per unit area as the model).
+        emigration_rate : float
+            Emigration rate (per year).
+        dt : float
+            Step length (years).
+        """
+        if emigration_rate > 0.0:
+            keep = float(np.exp(-emigration_rate * dt))
+            for ind in self.individuals:
+                ind.n_represented *= keep
+        if immigration > 0.0:
+            biomass = self.get_aggregate_biomass()
+            if biomass <= 0.0:
+                raise ValueError(
+                    f"{type(self).__name__}: immigrants have no residents to "
+                    "copy; override apply_migration to create them"
+                )
+            factor = 1.0 + immigration * dt / biomass
+            for ind in self.individuals:
+                ind.n_represented *= factor
+
     @abstractmethod
     def compute_step(
         self,

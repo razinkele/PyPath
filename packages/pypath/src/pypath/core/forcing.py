@@ -529,4 +529,156 @@ __all__ = [
     "create_biomass_forcing",
     "create_recruitment_forcing",
     "create_diet_rewiring",
+    "apply_rate_forcing",
+    "set_link_forcing",
+    "set_immigration_forcing",
 ]
+
+
+# --- link and rate forcing ------------------------------------------------------
+
+#: EwE application codes of a rate forcing (ApplyAVmodifiers; EwE-F
+#: applyRateMultiplier): 1 search rate, 2 vulnerability, 3 arena area,
+#: 4 vulnerability and area, 6 a producer's production, 7 a detritus
+#: group's import, 8 other mortality, 9 a living group's immigration (EwE-F).
+RATE_SEARCH, RATE_VUL, RATE_AREA, RATE_VUL_AREA = 1, 2, 3, 4
+RATE_PRODUCTION, RATE_IMPORT, RATE_MORT, RATE_IMMIGRATION = 6, 7, 8, 9
+
+
+def _monthly(values, n_months: int) -> np.ndarray:
+    """``values`` per month, the last value held past the series' end."""
+    v = np.asarray(values, dtype=float).reshape(-1)
+    if v.size == 0:
+        raise ValueError("a rate forcing needs at least one monthly value")
+    if not np.all(np.isfinite(v)) or np.any(v < 0):
+        raise ValueError("rate forcing multipliers must be finite and >= 0")
+    if v.size >= n_months:
+        return v[:n_months].copy()
+    return np.concatenate([v, np.full(n_months - v.size, v[-1])])
+
+
+def _ones_array(forcing, name: str, shape) -> np.ndarray:
+    arr = getattr(forcing, name, None)
+    if arr is None:
+        arr = np.ones(shape)
+        setattr(forcing, name, arr)
+    return arr
+
+
+def apply_rate_forcing(scenario, applications) -> None:
+    """Apply EwE rate-forcing applications to a scenario's forcing, in place.
+
+    Each application is ``(code, prey, predator, values)``: an EwE
+    application code (``RATE_*``), Ecosim group indices (1-based, as
+    ``scenario.params.spname``) and the multiplier for each month of the run
+    (the last value holds past the series' end, as in EwE-F). Several
+    applications on one link or group multiply.
+
+    - 1 search rate: the link's search rate (``ForcedSearchLink``), under
+      either fast-group rule.
+    - 2 vulnerability: the link's vulnerability (``ForcedVulLink``); it acts
+      only under the EwE rule's foraging arena (a warning otherwise).
+    - 3 arena area divides the link's search rate; 4 does that and multiplies
+      its vulnerability (EwE-F applyRateMultiplier).
+    - 6 production of producer ``predator`` (``ForcedSearch``).
+    - 8 other mortality of ``predator`` (``ForcedMort``); a 0 is ignored.
+    - 9 immigration flow of living group ``predator`` (``ForcedImmig``).
+    - 7 detritus import is not supported (``ValueError``).
+    """
+    forcing = scenario.forcing
+    n_months, n = np.asarray(forcing.ForcedSearch).shape
+    params = scenario.params
+    ewe_arena = bool(getattr(params, "PREY_FTIME_ARENA", False))
+    n_living = int(params.NUM_LIVING)
+    warned_vul = False
+    for code, prey, pred, values in applications:
+        code, prey, pred = int(code), int(prey), int(pred)
+        if not (1 <= prey < n and 1 <= pred < n):
+            raise ValueError(f"rate forcing on groups {prey} -> {pred}: no such group")
+        x = _monthly(values, n_months)
+        if code in (RATE_SEARCH, RATE_AREA, RATE_VUL_AREA, RATE_VUL):
+            if code == RATE_SEARCH:
+                _ones_array(forcing, "ForcedSearchLink", (n_months, n, n))[
+                    :, prey, pred
+                ] *= x
+            if code in (RATE_AREA, RATE_VUL_AREA):
+                _ones_array(forcing, "ForcedSearchLink", (n_months, n, n))[
+                    :, prey, pred
+                ] /= x + 1e-10
+            if code in (RATE_VUL, RATE_VUL_AREA):
+                _ones_array(forcing, "ForcedVulLink", (n_months, n, n))[
+                    :, prey, pred
+                ] *= x
+                if not ewe_arena and not warned_vul:
+                    warned_vul = True
+                    warnings.warn(
+                        "link vulnerability forcing acts only under the EwE "
+                        "fast-group rule; this scenario runs the Rpath rule",
+                        UserWarning,
+                        stacklevel=2,
+                    )
+        elif code == RATE_PRODUCTION:
+            forcing.ForcedSearch[:, pred] *= x
+        elif code == RATE_MORT:
+            forcing.ForcedMort[:, pred] *= np.where(x != 0, x, 1.0)
+        elif code == RATE_IMMIGRATION:
+            if pred > n_living:
+                raise ValueError(
+                    f"immigration forcing on group {pred}: not a living group"
+                )
+            _ones_array(forcing, "ForcedImmig", (n_months, n))[:, pred] *= x
+        elif code == RATE_IMPORT:
+            raise ValueError("rate forcing code 7 (detritus import) is not supported")
+        else:
+            raise ValueError(f"unknown rate forcing code {code}")
+
+
+def _group_index(scenario, name) -> int:
+    if isinstance(name, (int, np.integer)):
+        return int(name)
+    names = [str(s).strip() for s in scenario.params.spname]
+    try:
+        return names.index(str(name).strip())
+    except ValueError:
+        raise ValueError(f"no group named {name!r}") from None
+
+
+def set_link_forcing(scenario, prey, predator, values, kind: str = "search") -> None:
+    """Force one predator-prey link's search rate or vulnerability by month.
+
+    ``prey`` and ``predator`` are group names or Ecosim indices (1-based);
+    ``values`` holds one multiplier per month (the last held to the run's
+    end). ``kind`` is ``"search"`` (either fast-group rule) or
+    ``"vulnerability"`` (EwE rule only). It multiplies into any forcing the
+    link already has.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> winter = np.tile([1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1], 10) * 2.4
+    >>> set_link_forcing(scenario, "Smelt", "Pikeperch 3y", winter)  # doctest: +SKIP
+    """
+    codes = {"search": RATE_SEARCH, "vulnerability": RATE_VUL}
+    if kind not in codes:
+        raise ValueError("kind must be 'search' or 'vulnerability'")
+    apply_rate_forcing(
+        scenario,
+        [
+            (
+                codes[kind],
+                _group_index(scenario, prey),
+                _group_index(scenario, predator),
+                values,
+            )
+        ],
+    )
+
+
+def set_immigration_forcing(scenario, group, values) -> None:
+    """Multiply a living group's Ecopath immigration flow by month.
+
+    ``values`` holds one multiplier per month (the last held to the run's
+    end); EwE-F's rate forcing code 9.
+    """
+    g = _group_index(scenario, group)
+    apply_rate_forcing(scenario, [(RATE_IMMIGRATION, g, g, values)])

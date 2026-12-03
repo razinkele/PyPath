@@ -49,15 +49,27 @@ output = rsim_run(scenario)
 
 ## How It Works
 
-When `ibm_groups` is set on the scenario, the Ecosim derivative
-function (`deriv_vector`) automatically:
+When `ibm_groups` is set on the scenario, `rsim_run` couples each IBM
+group to Ecosim once a month, under every method (RK4 and AB; the
+continuous methods refuse IBMs):
 
-1. Skips IBM groups in the standard consumption kernel
-2. Calls `compute_step()` on each IBM group
-3. Overrides the derivative: `deriv[group_idx] = (ibm_biomass - BB[group_idx]) / dt`
-4. Subtracts IBM consumption from prey derivatives
+1. At the month's start it computes the consumption matrix of the
+   month-start state and calls `step_ibm_groups_month`. Each group first
+   takes its Ecopath migration (`IBMGroup.apply_migration`: emigration thins
+   every super-individual, immigrants join with the current size structure;
+   override it for immigrants of their own kind), then `compute_step()` runs
+   once with `dt = 1/12`. `env_forcing` carries the month's Ecosim forcing,
+   the calendar month (`"month"`, 1-12) and the month's value of every series
+   in `scenario.params.ibm_forcing` (`{"temperature": monthly array}`, say).
+2. Through the month's integration the IBM group is held, Ecosim's own
+   consumption by it is removed, and its prey lose the IBM's
+   `consumption_by_prey` at a constant rate (once).
+3. At the month's end the group's biomass is set to the IBM's.
 
-The rest of the food web runs normally through the ODE solver.
+Predators keep eating the IBM group through the consumption matrix; the IBM
+receives that as `predation_pressure`. Fishing and the unassimilated food of
+the IBM group are not carried. Ecospace (`rsim_run_spatial`) still uses the
+per-derivative override (`apply_ibm_to_derivative`).
 
 ## SmeltIBM 5-Phase Timestep
 

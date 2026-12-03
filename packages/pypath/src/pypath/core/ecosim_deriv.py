@@ -3070,9 +3070,24 @@ def deriv_vector(
 
     # IBM integration: check if any groups are replaced by IBMs
     ibm_groups = params.get("ibm_groups", {})
+    # Monthly coupling (rsim_run): the IBM is stepped once a month outside the
+    # derivative (pypath.ibm.integration.step_ibm_groups_month); here its
+    # group is held and its prey lose the month's IBM consumption at a
+    # constant rate. Ecosim's own consumption by the group is removed so prey
+    # are charged once; the month-start QQ is kept for the IBM's step.
+    _ibm_monthly = params.get("_ibm_monthly") if ibm_groups else None
+    if _ibm_monthly is not None:
+        if rates is not None:
+            rates["QQ"] = QQ.copy()
+        for i in ibm_groups:
+            if 1 <= i <= NUM_LIVING:
+                QQ[:, i] = 0.0
+        ibm_groups_legacy = {}
+    else:
+        ibm_groups_legacy = ibm_groups
 
     # Handle IBM groups first (non-numba-compatible path)
-    for i in ibm_groups:
+    for i in ibm_groups_legacy:
         if 1 <= i <= NUM_LIVING:
             from pypath.ibm.integration import apply_ibm_to_derivative
 
@@ -3272,10 +3287,31 @@ def deriv_vector(
     immig_gain = np.zeros(NUM_GROUPS + 1)
     if _emig is not None:
         emig_loss[_living] = np.asarray(_emig, dtype=float)[_living] * BB[_living]
-        deriv[_living] -= emig_loss[_living]
     if _immigration is not None:
         immig_gain[_living] = np.asarray(_immigration, dtype=float)[_living]
-        deriv[_living] += immig_gain[_living]
+        # EwE-F rate forcing code 9: the month's immigration multiplier
+        _f_immig = forcing.get("ForcedImmig")
+        if _f_immig is not None:
+            immig_gain[_living] *= np.asarray(_f_immig, dtype=float)[_living]
+    if _ibm_monthly is not None:
+        # the IBM's individuals carry its migration (step_ibm_groups_month)
+        for i in ibm_groups:
+            if 1 <= i <= NUM_LIVING:
+                emig_loss[i] = 0.0
+                immig_gain[i] = 0.0
+    deriv[_living] -= emig_loss[_living]
+    deriv[_living] += immig_gain[_living]
+    if _ibm_monthly is not None:
+        _ibm_dt = params.get("_dt", 1 / 12)
+        for i, _res in _ibm_monthly.items():
+            if not 1 <= i <= NUM_LIVING:
+                continue
+            deriv[i] = 0.0  # its biomass is written at the month's end
+            if _res is None:
+                continue
+            _cons = np.asarray(_res.consumption_by_prey, dtype=float)
+            _n = min(len(_cons), NUM_GROUPS)
+            deriv[1 : _n + 1] -= _cons[:_n] / _ibm_dt
 
     if rates is not None:
         food_gain = np.zeros(NUM_GROUPS + 1)

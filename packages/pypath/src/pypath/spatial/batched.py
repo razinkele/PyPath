@@ -97,7 +97,7 @@ def batch_supported(params: dict, forcing: dict, rate_keys=()) -> bool:
         return False
     if params.get("M0") is None or not isinstance(params.get("M0"), np.ndarray):
         return False
-    for key in ("ForcedVulLink", "ForcedSearchLink"):
+    for key in ("ForcedVulLink", "ForcedSearchLink", "ForcedImmig"):
         if forcing.get(key) is not None:
             return False
     ng = params["NUM_GROUPS"] + 1

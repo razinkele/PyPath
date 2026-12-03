@@ -167,7 +167,10 @@ def exchange_rate(
     gain += float(np.asarray(rates["Import"], dtype=float)[lv].sum())
     immigration = params_dict.get("Immigration")
     if immigration is not None:
-        gain += float(np.asarray(immigration, dtype=float)[lv].sum())
+        _imm = np.asarray(immigration, dtype=float)[lv]
+        if forcing.get("ForcedImmig") is not None:
+            _imm = _imm * np.asarray(forcing["ForcedImmig"], dtype=float)[lv]
+        gain += float(_imm.sum())
     migrate = forcing.get("ForcedMigrate")
     if migrate is not None:
         gain += float(np.asarray(migrate, dtype=float)[lv].sum())
