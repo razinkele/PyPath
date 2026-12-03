@@ -103,6 +103,9 @@ class SmeltParams:
         Standard deviation of Linf across individuals.
     max_age : float
         Maximum age (years) before natural senescence removal.
+    spawn_in_system : bool
+        False skips spawning (Phase 2): spawners leave to spawn elsewhere, as
+        a visiting stock does (``pypath.ibm.visitor.VisitorSmeltIBM``).
     """
 
     bioenerg: BioenergParams
@@ -121,6 +124,9 @@ class SmeltParams:
     larval: Optional[LarvalParams] = None
     oxygen: Optional[OxygenParams] = None
     zones: Optional[ZoneParams] = None
+    # False: no spawning in the system (spawners leave to spawn elsewhere,
+    # as a visiting stock does); Phase 2 is skipped
+    spawn_in_system: bool = True
 
     @classmethod
     def baltic_defaults(cls) -> "SmeltParams":
@@ -950,7 +956,9 @@ class SmeltIBM(IBMGroup):
         # Approximate spawn day from month
         spawn_day = month * 30.0
 
-        if sp.egg is not None:
+        if not sp.spawn_in_system:
+            pass
+        elif sp.egg is not None:
             # ELS mode: collect eggs by zone and create egg cohorts
             eggs_by_zone: Dict[int, float] = defaultdict(float)
             for ind in self.individuals:
