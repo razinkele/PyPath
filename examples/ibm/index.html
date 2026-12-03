@@ -1314,15 +1314,35 @@ the normal Ecosim solver.</p>
 <span class="n">output</span> <span class="o">=</span> <span class="n">rsim_run</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="how-it-works">How It Works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
-<p>When <code>ibm_groups</code> is set on the scenario, the Ecosim derivative
-function (<code>deriv_vector</code>) automatically:</p>
+<p>When <code>ibm_groups</code> is set on the scenario, <code>rsim_run</code> couples each IBM
+group to Ecosim once a month, under every method (RK4 and AB; the
+continuous methods refuse IBMs):</p>
 <ol>
-<li>Skips IBM groups in the standard consumption kernel</li>
-<li>Calls <code>compute_step()</code> on each IBM group</li>
-<li>Overrides the derivative: <code>deriv[group_idx] = (ibm_biomass - BB[group_idx]) / dt</code></li>
-<li>Subtracts IBM consumption from prey derivatives</li>
+<li>At the month's start it computes the consumption matrix of the
+   month-start state and calls <code>step_ibm_groups_month</code>. Each group first
+   takes its Ecopath migration (<code>IBMGroup.apply_migration</code>: emigration thins
+   every super-individual, immigrants join with the current size structure;
+   override it for immigrants of their own kind), then <code>compute_step()</code> runs
+   once with <code>dt = 1/12</code>. <code>env_forcing</code> carries the month's Ecosim forcing,
+   the calendar month (<code>"month"</code>, 1-12) and the month's value of every series
+   in <code>scenario.params.ibm_forcing</code> (<code>{"temperature": monthly array}</code>, say).</li>
+<li>Through the month's integration the IBM group is held, and its column of
+   the consumption matrix holds the IBM's <code>consumption_by_prey / dt</code> in
+   place of Ecosim's, so prey and detritus derivatives, other-mortality
+   compensation, stanza survival and the unassimilated food to detritus all
+   see the IBM's consumption once. An IBM group eaten by another IBM stays
+   held (its biomass is its own IBM's). Under AB the monthly charge, like any
+   forcing that changes from month to month, enters the next month's
+   two-step history with weight -0.5; RK4 takes each month's charge alone.</li>
+<li>At the month's end the group's biomass is set to the IBM's.</li>
 </ol>
-<p>The rest of the food web runs normally through the ODE solver.</p>
+<p>Predators keep eating the IBM group through the consumption matrix; the IBM
+receives that as <code>predation_pressure</code>. Its feeding time is not updated (its
+Ecosim consumption is replaced by the IBM's). Known gaps: the IBM does not take the
+group's fishing (its catch is still reported as F x B), detritus still
+receives the group's Ecopath other mortality (M0 x B) and none of the IBM's
+dead. Ecospace (<code>rsim_run_spatial</code>) still uses the
+per-derivative override (<code>apply_ibm_to_derivative</code>).</p>
 <h2 id="smeltibm-5-phase-timestep">SmeltIBM 5-Phase Timestep<a class="headerlink" href="#smeltibm-5-phase-timestep" title="Permanent link">&para;</a></h2>
 <p>Each call to <code>compute_step()</code> executes:</p>
 <table>

@@ -730,6 +730,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#pypath.ibm.base.IBMGroup.apply_migration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        apply_migration
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pypath.ibm.base.IBMGroup.compute_step" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1261,6 +1272,17 @@
     <span class="md-ellipsis">
       
         apply_ibm_to_derivative
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pypath.ibm.integration.step_ibm_groups_month" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        step_ibm_groups_month
       
     </span>
   </a>
@@ -1964,6 +1986,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#pypath.ibm.base.IBMGroup.apply_migration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        apply_migration
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pypath.ibm.base.IBMGroup.compute_step" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2495,6 +2528,17 @@
     <span class="md-ellipsis">
       
         apply_ibm_to_derivative
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pypath.ibm.integration.step_ibm_groups_month" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        step_ibm_groups_month
       
     </span>
   </a>
@@ -3972,7 +4016,43 @@ consumption arrays).</p>
 <span class="normal">269</span>
 <span class="normal">270</span>
 <span class="normal">271</span>
-<span class="normal">272</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">IBMGroup</span><span class="p">(</span><span class="n">ABC</span><span class="p">):</span>
+<span class="normal">272</span>
+<span class="normal">273</span>
+<span class="normal">274</span>
+<span class="normal">275</span>
+<span class="normal">276</span>
+<span class="normal">277</span>
+<span class="normal">278</span>
+<span class="normal">279</span>
+<span class="normal">280</span>
+<span class="normal">281</span>
+<span class="normal">282</span>
+<span class="normal">283</span>
+<span class="normal">284</span>
+<span class="normal">285</span>
+<span class="normal">286</span>
+<span class="normal">287</span>
+<span class="normal">288</span>
+<span class="normal">289</span>
+<span class="normal">290</span>
+<span class="normal">291</span>
+<span class="normal">292</span>
+<span class="normal">293</span>
+<span class="normal">294</span>
+<span class="normal">295</span>
+<span class="normal">296</span>
+<span class="normal">297</span>
+<span class="normal">298</span>
+<span class="normal">299</span>
+<span class="normal">300</span>
+<span class="normal">301</span>
+<span class="normal">302</span>
+<span class="normal">303</span>
+<span class="normal">304</span>
+<span class="normal">305</span>
+<span class="normal">306</span>
+<span class="normal">307</span>
+<span class="normal">308</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">IBMGroup</span><span class="p">(</span><span class="n">ABC</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Abstract base class for IBM group implementations.</span>
 
 <span class="sd">    Every IBM-managed functional group must subclass ``IBMGroup`` and</span>
@@ -4003,6 +4083,42 @@ consumption arrays).</p>
         <span class="bp">self</span><span class="o">.</span><span class="n">group_index</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">group_index</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">n_groups</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">n_groups</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">individuals</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">SuperIndividual</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">apply_migration</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">immigration</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">emigration_rate</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">dt</span><span class="p">:</span> <span class="nb">float</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Move individuals in and out of the system over one step.</span>
+
+<span class="sd">        Emigration thins every super-individual by ``exp(-emigration_rate *</span>
+<span class="sd">        dt)``. Immigrants (``immigration * dt`` tonnes) join with the</span>
+<span class="sd">        population's current size structure: every super-individual's</span>
+<span class="sd">        ``n_represented`` is scaled up by the same factor. A subclass whose</span>
+<span class="sd">        immigrants differ from the residents (arriving adults, say) overrides</span>
+<span class="sd">        this.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        immigration : float</span>
+<span class="sd">            Immigration flow (tonnes per year, per unit area as the model).</span>
+<span class="sd">        emigration_rate : float</span>
+<span class="sd">            Emigration rate (per year).</span>
+<span class="sd">        dt : float</span>
+<span class="sd">            Step length (years).</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="n">emigration_rate</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">:</span>
+            <span class="n">keep</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="n">emigration_rate</span> <span class="o">*</span> <span class="n">dt</span><span class="p">))</span>
+            <span class="k">for</span> <span class="n">ind</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">individuals</span><span class="p">:</span>
+                <span class="n">ind</span><span class="o">.</span><span class="n">n_represented</span> <span class="o">*=</span> <span class="n">keep</span>
+        <span class="k">if</span> <span class="n">immigration</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">:</span>
+            <span class="n">biomass</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_aggregate_biomass</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">biomass</span> <span class="o">&lt;=</span> <span class="mf">0.0</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: immigrants have no residents to "</span>
+                    <span class="s2">"copy; override apply_migration to create them"</span>
+                <span class="p">)</span>
+            <span class="n">factor</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">+</span> <span class="n">immigration</span> <span class="o">*</span> <span class="n">dt</span> <span class="o">/</span> <span class="n">biomass</span>
+            <span class="k">for</span> <span class="n">ind</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">individuals</span><span class="p">:</span>
+                <span class="n">ind</span><span class="o">.</span><span class="n">n_represented</span> <span class="o">*=</span> <span class="n">factor</span>
 
     <span class="nd">@abstractmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">compute_step</span><span class="p">(</span>
@@ -4091,6 +4207,168 @@ consumption arrays).</p>
 
 
 
+
+<div class="doc doc-object doc-function">
+
+
+<h5 id="pypath.ibm.base.IBMGroup.apply_migration" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">apply_migration</span>
+
+
+<a href="#pypath.ibm.base.IBMGroup.apply_migration" class="headerlink" title="Permanent link">&para;</a></h5>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">apply_migration</span><span class="p">(</span><span class="n">immigration</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">emigration_rate</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">dt</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Move individuals in and out of the system over one step.</p>
+<p>Emigration thins every super-individual by <code>exp(-emigration_rate *
+dt)</code>. Immigrants (<code>immigration * dt</code> tonnes) join with the
+population's current size structure: every super-individual's
+<code>n_represented</code> is scaled up by the same factor. A subclass whose
+immigrants differ from the residents (arriving adults, say) overrides
+this.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>immigration</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Immigration flow (tonnes per year, per unit area as the model).</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>emigration_rate</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Emigration rate (per year).</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>dt</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Step length (years).</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>pypath/ibm/base.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">201</span>
+<span class="normal">202</span>
+<span class="normal">203</span>
+<span class="normal">204</span>
+<span class="normal">205</span>
+<span class="normal">206</span>
+<span class="normal">207</span>
+<span class="normal">208</span>
+<span class="normal">209</span>
+<span class="normal">210</span>
+<span class="normal">211</span>
+<span class="normal">212</span>
+<span class="normal">213</span>
+<span class="normal">214</span>
+<span class="normal">215</span>
+<span class="normal">216</span>
+<span class="normal">217</span>
+<span class="normal">218</span>
+<span class="normal">219</span>
+<span class="normal">220</span>
+<span class="normal">221</span>
+<span class="normal">222</span>
+<span class="normal">223</span>
+<span class="normal">224</span>
+<span class="normal">225</span>
+<span class="normal">226</span>
+<span class="normal">227</span>
+<span class="normal">228</span>
+<span class="normal">229</span>
+<span class="normal">230</span>
+<span class="normal">231</span>
+<span class="normal">232</span>
+<span class="normal">233</span>
+<span class="normal">234</span>
+<span class="normal">235</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">apply_migration</span><span class="p">(</span>
+    <span class="bp">self</span><span class="p">,</span> <span class="n">immigration</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">emigration_rate</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">dt</span><span class="p">:</span> <span class="nb">float</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Move individuals in and out of the system over one step.</span>
+
+<span class="sd">    Emigration thins every super-individual by ``exp(-emigration_rate *</span>
+<span class="sd">    dt)``. Immigrants (``immigration * dt`` tonnes) join with the</span>
+<span class="sd">    population's current size structure: every super-individual's</span>
+<span class="sd">    ``n_represented`` is scaled up by the same factor. A subclass whose</span>
+<span class="sd">    immigrants differ from the residents (arriving adults, say) overrides</span>
+<span class="sd">    this.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    immigration : float</span>
+<span class="sd">        Immigration flow (tonnes per year, per unit area as the model).</span>
+<span class="sd">    emigration_rate : float</span>
+<span class="sd">        Emigration rate (per year).</span>
+<span class="sd">    dt : float</span>
+<span class="sd">        Step length (years).</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">emigration_rate</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">:</span>
+        <span class="n">keep</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="n">emigration_rate</span> <span class="o">*</span> <span class="n">dt</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">ind</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">individuals</span><span class="p">:</span>
+            <span class="n">ind</span><span class="o">.</span><span class="n">n_represented</span> <span class="o">*=</span> <span class="n">keep</span>
+    <span class="k">if</span> <span class="n">immigration</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">:</span>
+        <span class="n">biomass</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_aggregate_biomass</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">biomass</span> <span class="o">&lt;=</span> <span class="mf">0.0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: immigrants have no residents to "</span>
+                <span class="s2">"copy; override apply_migration to create them"</span>
+            <span class="p">)</span>
+        <span class="n">factor</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">+</span> <span class="n">immigration</span> <span class="o">*</span> <span class="n">dt</span> <span class="o">/</span> <span class="n">biomass</span>
+        <span class="k">for</span> <span class="n">ind</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">individuals</span><span class="p">:</span>
+            <span class="n">ind</span><span class="o">.</span><span class="n">n_represented</span> <span class="o">*=</span> <span class="n">factor</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
 
 <div class="doc doc-object doc-function">
 
@@ -4245,38 +4523,38 @@ predators in the Ecosim food web.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/base.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">201</span>
-<span class="normal">202</span>
-<span class="normal">203</span>
-<span class="normal">204</span>
-<span class="normal">205</span>
-<span class="normal">206</span>
-<span class="normal">207</span>
-<span class="normal">208</span>
-<span class="normal">209</span>
-<span class="normal">210</span>
-<span class="normal">211</span>
-<span class="normal">212</span>
-<span class="normal">213</span>
-<span class="normal">214</span>
-<span class="normal">215</span>
-<span class="normal">216</span>
-<span class="normal">217</span>
-<span class="normal">218</span>
-<span class="normal">219</span>
-<span class="normal">220</span>
-<span class="normal">221</span>
-<span class="normal">222</span>
-<span class="normal">223</span>
-<span class="normal">224</span>
-<span class="normal">225</span>
-<span class="normal">226</span>
-<span class="normal">227</span>
-<span class="normal">228</span>
-<span class="normal">229</span>
-<span class="normal">230</span>
-<span class="normal">231</span>
-<span class="normal">232</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@abstractmethod</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">237</span>
+<span class="normal">238</span>
+<span class="normal">239</span>
+<span class="normal">240</span>
+<span class="normal">241</span>
+<span class="normal">242</span>
+<span class="normal">243</span>
+<span class="normal">244</span>
+<span class="normal">245</span>
+<span class="normal">246</span>
+<span class="normal">247</span>
+<span class="normal">248</span>
+<span class="normal">249</span>
+<span class="normal">250</span>
+<span class="normal">251</span>
+<span class="normal">252</span>
+<span class="normal">253</span>
+<span class="normal">254</span>
+<span class="normal">255</span>
+<span class="normal">256</span>
+<span class="normal">257</span>
+<span class="normal">258</span>
+<span class="normal">259</span>
+<span class="normal">260</span>
+<span class="normal">261</span>
+<span class="normal">262</span>
+<span class="normal">263</span>
+<span class="normal">264</span>
+<span class="normal">265</span>
+<span class="normal">266</span>
+<span class="normal">267</span>
+<span class="normal">268</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@abstractmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">compute_step</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">prey_available</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
@@ -4359,15 +4637,15 @@ predators in the Ecosim food web.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/base.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">234</span>
-<span class="normal">235</span>
-<span class="normal">236</span>
-<span class="normal">237</span>
-<span class="normal">238</span>
-<span class="normal">239</span>
-<span class="normal">240</span>
-<span class="normal">241</span>
-<span class="normal">242</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@abstractmethod</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">270</span>
+<span class="normal">271</span>
+<span class="normal">272</span>
+<span class="normal">273</span>
+<span class="normal">274</span>
+<span class="normal">275</span>
+<span class="normal">276</span>
+<span class="normal">277</span>
+<span class="normal">278</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@abstractmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">get_aggregate_biomass</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the total biomass (tonnes) of all super-individuals.</span>
 
@@ -4428,16 +4706,16 @@ each prey group.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/base.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">244</span>
-<span class="normal">245</span>
-<span class="normal">246</span>
-<span class="normal">247</span>
-<span class="normal">248</span>
-<span class="normal">249</span>
-<span class="normal">250</span>
-<span class="normal">251</span>
-<span class="normal">252</span>
-<span class="normal">253</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@abstractmethod</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">280</span>
+<span class="normal">281</span>
+<span class="normal">282</span>
+<span class="normal">283</span>
+<span class="normal">284</span>
+<span class="normal">285</span>
+<span class="normal">286</span>
+<span class="normal">287</span>
+<span class="normal">288</span>
+<span class="normal">289</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@abstractmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">get_consumption_by_prey</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the consumption vector by prey group.</span>
 
@@ -4538,24 +4816,24 @@ each prey group.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/base.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">255</span>
-<span class="normal">256</span>
-<span class="normal">257</span>
-<span class="normal">258</span>
-<span class="normal">259</span>
-<span class="normal">260</span>
-<span class="normal">261</span>
-<span class="normal">262</span>
-<span class="normal">263</span>
-<span class="normal">264</span>
-<span class="normal">265</span>
-<span class="normal">266</span>
-<span class="normal">267</span>
-<span class="normal">268</span>
-<span class="normal">269</span>
-<span class="normal">270</span>
-<span class="normal">271</span>
-<span class="normal">272</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@abstractmethod</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">291</span>
+<span class="normal">292</span>
+<span class="normal">293</span>
+<span class="normal">294</span>
+<span class="normal">295</span>
+<span class="normal">296</span>
+<span class="normal">297</span>
+<span class="normal">298</span>
+<span class="normal">299</span>
+<span class="normal">300</span>
+<span class="normal">301</span>
+<span class="normal">302</span>
+<span class="normal">303</span>
+<span class="normal">304</span>
+<span class="normal">305</span>
+<span class="normal">306</span>
+<span class="normal">307</span>
+<span class="normal">308</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@abstractmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">initialize_from_ecosim</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">biomass</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
@@ -11768,6 +12046,323 @@ distribute individuals across patches. Default is <code>None</code>.</p>
         <span class="n">consumed</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">consumption_by_prey</span><span class="p">[</span><span class="n">prey_idx</span><span class="p">]</span>
         <span class="k">if</span> <span class="n">consumed</span> <span class="o">!=</span> <span class="mf">0.0</span> <span class="ow">and</span> <span class="p">(</span><span class="n">prey_idx</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">deriv</span><span class="p">):</span>
             <span class="n">deriv</span><span class="p">[</span><span class="n">prey_idx</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">-=</span> <span class="n">consumed</span> <span class="o">/</span> <span class="n">dt</span>
+</code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="pypath.ibm.integration.step_ibm_groups_month" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">step_ibm_groups_month</span>
+
+
+<a href="#pypath.ibm.integration.step_ibm_groups_month" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">step_ibm_groups_month</span><span class="p">(</span><span class="n">ibm_groups</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="s1">'IBMGroup'</span><span class="p">],</span> <span class="n">QQ</span><span class="p">:</span> <span class="n">ndarray</span><span class="p">,</span> <span class="n">BB</span><span class="p">:</span> <span class="n">ndarray</span><span class="p">,</span> <span class="n">env_forcing</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">dt</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">immigration</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">emigration_rate</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="s1">'IBMStepResult'</span><span class="p">]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Advance every IBM group by one Ecosim month (the monthly coupling).</p>
+<p><code>rsim_run</code> calls this once a month, at the month's start, with the
+consumption matrix <code>QQ</code> of the month-start state. Each group first
+takes its migration (<code>IBMGroup.apply_migration</code>), then steps its
+individuals once by <code>dt</code> with <code>predation_pressure</code> as a rate: the
+predation flow on the group over its month-start biomass (per year). During the month's integration the group is
+held and its prey lose <code>consumption_by_prey</code> at a constant rate; at the
+month's end its biomass is set to <code>result.biomass</code>.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>ibm_groups</code>
+            </td>
+            <td>
+                  <code><span title="dict">dict</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>{group index (1-based): IBMGroup}</code>.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>QQ</code>
+            </td>
+            <td>
+                  <code><span title="numpy.ndarray">ndarray</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Month-start consumption matrix <code>(n_groups+1, n_groups+1)</code>, before
+the IBM groups' own columns are removed.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>BB</code>
+            </td>
+            <td>
+                  <code><span title="numpy.ndarray">ndarray</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Month-start state <code>(n_groups+1,)</code>.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>env_forcing</code>
+            </td>
+            <td>
+                  <code><span title="dict">dict</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Passed to <code>compute_step</code>: the month's Ecosim forcing plus
+<code>"month"</code> (calendar month 1-12) and the scenario's <code>ibm_forcing</code>
+values for the month (<code>"temperature"</code>, for example).</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>dt</code>
+            </td>
+            <td>
+                  <code><span title="float">float</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Month length (years).</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>immigration</code>
+            </td>
+            <td>
+                  <code><span title="numpy.ndarray">ndarray</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The groups' immigration flow (with the month's immigration forcing
+applied) and emigration rate, <code>(n_groups+1,)</code>.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>emigration_rate</code>
+            </td>
+            <td>
+                  <code><span title="numpy.ndarray">ndarray</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The groups' immigration flow (with the month's immigration forcing
+applied) and emigration rate, <code>(n_groups+1,)</code>.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="dict">dict</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>{group index: IBMStepResult}</code>.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>pypath/ibm/integration.py</code></summary>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">194</span>
+<span class="normal">195</span>
+<span class="normal">196</span>
+<span class="normal">197</span>
+<span class="normal">198</span>
+<span class="normal">199</span>
+<span class="normal">200</span>
+<span class="normal">201</span>
+<span class="normal">202</span>
+<span class="normal">203</span>
+<span class="normal">204</span>
+<span class="normal">205</span>
+<span class="normal">206</span>
+<span class="normal">207</span>
+<span class="normal">208</span>
+<span class="normal">209</span>
+<span class="normal">210</span>
+<span class="normal">211</span>
+<span class="normal">212</span>
+<span class="normal">213</span>
+<span class="normal">214</span>
+<span class="normal">215</span>
+<span class="normal">216</span>
+<span class="normal">217</span>
+<span class="normal">218</span>
+<span class="normal">219</span>
+<span class="normal">220</span>
+<span class="normal">221</span>
+<span class="normal">222</span>
+<span class="normal">223</span>
+<span class="normal">224</span>
+<span class="normal">225</span>
+<span class="normal">226</span>
+<span class="normal">227</span>
+<span class="normal">228</span>
+<span class="normal">229</span>
+<span class="normal">230</span>
+<span class="normal">231</span>
+<span class="normal">232</span>
+<span class="normal">233</span>
+<span class="normal">234</span>
+<span class="normal">235</span>
+<span class="normal">236</span>
+<span class="normal">237</span>
+<span class="normal">238</span>
+<span class="normal">239</span>
+<span class="normal">240</span>
+<span class="normal">241</span>
+<span class="normal">242</span>
+<span class="normal">243</span>
+<span class="normal">244</span>
+<span class="normal">245</span>
+<span class="normal">246</span>
+<span class="normal">247</span>
+<span class="normal">248</span>
+<span class="normal">249</span>
+<span class="normal">250</span>
+<span class="normal">251</span>
+<span class="normal">252</span>
+<span class="normal">253</span>
+<span class="normal">254</span>
+<span class="normal">255</span>
+<span class="normal">256</span>
+<span class="normal">257</span>
+<span class="normal">258</span>
+<span class="normal">259</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">step_ibm_groups_month</span><span class="p">(</span>
+    <span class="n">ibm_groups</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="s2">"IBMGroup"</span><span class="p">],</span>
+    <span class="n">QQ</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+    <span class="n">BB</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
+    <span class="n">env_forcing</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span>
+    <span class="n">dt</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">immigration</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">emigration_rate</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="s2">"IBMStepResult"</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Advance every IBM group by one Ecosim month (the monthly coupling).</span>
+
+<span class="sd">    ``rsim_run`` calls this once a month, at the month's start, with the</span>
+<span class="sd">    consumption matrix ``QQ`` of the month-start state. Each group first</span>
+<span class="sd">    takes its migration (``IBMGroup.apply_migration``), then steps its</span>
+<span class="sd">    individuals once by ``dt`` with ``predation_pressure`` as a rate: the</span>
+<span class="sd">    predation flow on the group over its month-start biomass (per year). During the month's integration the group is</span>
+<span class="sd">    held and its prey lose ``consumption_by_prey`` at a constant rate; at the</span>
+<span class="sd">    month's end its biomass is set to ``result.biomass``.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    ibm_groups : dict</span>
+<span class="sd">        ``{group index (1-based): IBMGroup}``.</span>
+<span class="sd">    QQ : np.ndarray</span>
+<span class="sd">        Month-start consumption matrix ``(n_groups+1, n_groups+1)``, before</span>
+<span class="sd">        the IBM groups' own columns are removed.</span>
+<span class="sd">    BB : np.ndarray</span>
+<span class="sd">        Month-start state ``(n_groups+1,)``.</span>
+<span class="sd">    env_forcing : dict</span>
+<span class="sd">        Passed to ``compute_step``: the month's Ecosim forcing plus</span>
+<span class="sd">        ``"month"`` (calendar month 1-12) and the scenario's ``ibm_forcing``</span>
+<span class="sd">        values for the month (``"temperature"``, for example).</span>
+<span class="sd">    dt : float</span>
+<span class="sd">        Month length (years).</span>
+<span class="sd">    immigration, emigration_rate : np.ndarray, optional</span>
+<span class="sd">        The groups' immigration flow (with the month's immigration forcing</span>
+<span class="sd">        applied) and emigration rate, ``(n_groups+1,)``.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    dict</span>
+<span class="sd">        ``{group index: IBMStepResult}``.</span>
+<span class="sd">    """</span>
+    <span class="n">results</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="s2">"IBMStepResult"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">ibm</span> <span class="ow">in</span> <span class="n">ibm_groups</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">imm</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">immigration</span><span class="p">[</span><span class="n">i</span><span class="p">])</span> <span class="k">if</span> <span class="n">immigration</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="mf">0.0</span>
+        <span class="n">emig</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">emigration_rate</span><span class="p">[</span><span class="n">i</span><span class="p">])</span> <span class="k">if</span> <span class="n">emigration_rate</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="mf">0.0</span>
+        <span class="k">if</span> <span class="n">imm</span> <span class="o">&gt;</span> <span class="mf">0.0</span> <span class="ow">or</span> <span class="n">emig</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">:</span>
+            <span class="n">ibm</span><span class="o">.</span><span class="n">apply_migration</span><span class="p">(</span><span class="n">imm</span><span class="p">,</span> <span class="n">emig</span><span class="p">,</span> <span class="n">dt</span><span class="p">)</span>
+        <span class="n">n_groups</span> <span class="o">=</span> <span class="n">ibm</span><span class="o">.</span><span class="n">n_groups</span>
+        <span class="n">prey_array</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">n_groups</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">prey_idx</span><span class="p">,</span> <span class="n">rate</span> <span class="ow">in</span> <span class="n">extract_prey_availability</span><span class="p">(</span><span class="n">QQ</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">n_groups</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="k">if</span> <span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">prey_idx</span> <span class="o">-</span> <span class="mi">1</span> <span class="o">&lt;</span> <span class="n">n_groups</span><span class="p">:</span>
+                <span class="n">prey_array</span><span class="p">[</span><span class="n">prey_idx</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="n">rate</span>
+        <span class="c1"># compute_step takes a mortality rate (per year): the month-start</span>
+        <span class="c1"># predation flow on the group over its biomass</span>
+        <span class="n">flow</span> <span class="o">=</span> <span class="n">extract_predation_pressure</span><span class="p">(</span><span class="n">QQ</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">n_groups</span><span class="p">)</span>
+        <span class="n">b</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">BB</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>
+        <span class="n">predation</span> <span class="o">=</span> <span class="n">flow</span> <span class="o">/</span> <span class="n">b</span> <span class="k">if</span> <span class="n">b</span> <span class="o">&gt;</span> <span class="mf">0.0</span> <span class="k">else</span> <span class="mf">0.0</span>
+        <span class="n">results</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">ibm</span><span class="o">.</span><span class="n">compute_step</span><span class="p">(</span>
+            <span class="n">prey_available</span><span class="o">=</span><span class="n">prey_array</span><span class="p">,</span>
+            <span class="n">predation_pressure</span><span class="o">=</span><span class="n">predation</span><span class="p">,</span>
+            <span class="n">env_forcing</span><span class="o">=</span><span class="n">env_forcing</span><span class="p">,</span>
+            <span class="n">dt</span><span class="o">=</span><span class="n">dt</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">results</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
