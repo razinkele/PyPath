@@ -4061,6 +4061,8 @@ def rsim_run(
             for i in range(1, params.NUM_LIVING + 1):
                 if _skip_fast and _no_int[i] != 0:
                     continue
+                if i in _ibm_run:
+                    continue  # its Ecosim consumption is removed (held group)
                 if _ftime_adj[i] > 0 and _b_src[i] > 0 and _ftime_qbopt[i] > 0:
                     if _fg_ftime is not None:
                         food_gain = float(_fg_ftime[i])

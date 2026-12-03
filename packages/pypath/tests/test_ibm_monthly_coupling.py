@@ -115,3 +115,34 @@ def test_prey_lose_the_ibm_consumption_once():
     d_plain = deriv_vector(state.copy(), pd_, forcing, fishing)
     pd_["ibm_groups"] = {SMELT: stub}
     assert d0[ZOO] - d_plain[ZOO] == pytest.approx(r0["QQ"][ZOO, SMELT], rel=1e-9)
+
+
+def test_feeding_time_leaves_the_ibm_group_alone(monkeypatch):
+    """Its Ecosim consumption is removed, so the feeding-time update (EwE
+    rule, FtimeAdj > 0) must not treat it as starving."""
+    import pypath.core.ecosim as ecosim_mod
+    from pypath.core.ecosim import rsim_scenario
+    from tests.ibm_toy_support import _model
+
+    model, p = _model()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        sc = rsim_scenario(
+            model,
+            p,
+            years=range(1, 3),
+            fast_group_rule="ewe",
+            scenario_overrides={"ftime_adjust": {i: 0.5 for i in range(4)}},
+        )
+    sc.params.ibm_groups = {SMELT: StubIBM(model.NUM_GROUPS, factor=1.0)}
+    seen = []
+    real = ecosim_mod._ftime_update_rpath
+
+    def spy(ft, adj, qopt, food_gain, b, **kw):
+        seen.append(food_gain == 0.0)
+        return real(ft, adj, qopt, food_gain, b, **kw)
+
+    monkeypatch.setattr(ecosim_mod, "_ftime_update_rpath", spy)
+    _run(sc, "RK4")
+    assert seen, "the feeding-time update did not run"
+    assert not any(seen)  # no group was updated with the removed (zero) food

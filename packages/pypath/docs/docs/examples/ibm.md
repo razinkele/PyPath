@@ -67,8 +67,11 @@ continuous methods refuse IBMs):
 3. At the month's end the group's biomass is set to the IBM's.
 
 Predators keep eating the IBM group through the consumption matrix; the IBM
-receives that as `predation_pressure`. Fishing and the unassimilated food of
-the IBM group are not carried. Ecospace (`rsim_run_spatial`) still uses the
+receives that as `predation_pressure`. Its feeding time is not updated (its
+Ecosim consumption is removed). Known gaps: the IBM does not take the
+group's fishing (its catch is still reported as F x B), detritus still
+receives the group's Ecopath other mortality (M0 x B) and none of the IBM's
+dead or unassimilated food. Ecospace (`rsim_run_spatial`) still uses the
 per-derivative override (`apply_ibm_to_derivative`).
 
 ## SmeltIBM 5-Phase Timestep
