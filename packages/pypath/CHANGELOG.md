@@ -6,6 +6,28 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.31.0 (2026-12-03)
+
+### Bug Fixes
+
+- **ibm**: Charge IBM consumption through its QQ column, not the derivative
+  ([`e37c6f9`](https://github.com/razinkele/PyPath/commit/e37c6f9fa26fa2a13360f067ffd4b66f2b1e379b))
+
+- **ibm**: Keep the held IBM group out of the feeding-time update; document its gaps
+  ([`8e6afde`](https://github.com/razinkele/PyPath/commit/8e6afde2cbbe7095274cf688933064226b874579))
+
+- **ibm**: Pass predation to the IBM as a rate, not a flow
+  ([`158d7d7`](https://github.com/razinkele/PyPath/commit/158d7d7b651de97a6a5876f97fc88bff43f35de7))
+
+- **ibm**: Step IBM groups once a month; per-link and immigration rate forcing
+  ([`b47d622`](https://github.com/razinkele/PyPath/commit/b47d6222b66311312326e5b287bbaa887810d306))
+
+### Features
+
+- **ewef**: Ecosim emigrates EwE-F groups at their EmigRate
+  ([`0f7f6eb`](https://github.com/razinkele/PyPath/commit/0f7f6eb9381e9ed5dd75ca4317ff8a6b67b70498))
+
+
 ## v1.30.0 (2026-12-02)
 
 ### Bug Fixes
