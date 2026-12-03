@@ -74,6 +74,11 @@ class RpathParams:
         Comments/remarks for parameter values. Has same structure as model
         with string values containing remarks for each cell.
 
+    emig_rate_in_ecosim : bool
+        Whether Ecosim takes a living group's emigration from its EmigRate
+        where no Emigration flow is entered, as EwE-F does (its Ecopath sets
+        the flow to EmigRate x B). False (EwE 6.7, deviation R4): Ecosim
+        uses Emigration / B0 only. ``read_ewef`` sets it.
     compat : {"rpath", "ewe"}
         Whose conventions the model follows (roadmap decision D1): "ewe" for
         models read from EwE (``read_ewemdb``, ``read_ewef``,
@@ -99,6 +104,7 @@ class RpathParams:
     remarks: Optional[pd.DataFrame] = None
     ecosim: Optional[Dict[str, Any]] = None
     compat: str = "rpath"
+    emig_rate_in_ecosim: bool = False
 
     def __repr__(self) -> str:
         n_groups = len(self.model)

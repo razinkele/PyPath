@@ -352,6 +352,9 @@ def read_ewef(
 
             params = rpath_stanzas(params)
     params.compat = "ewe"  # an EwE model (roadmap decision D1)
+    # EwE-F's Ecopath sets a rate-only group's emigration to EmigRate x B,
+    # so its Ecosim loses EmigRate x B (EwE 6.7 drops it, deviation R4)
+    params.emig_rate_in_ecosim = True
     return params
 
 

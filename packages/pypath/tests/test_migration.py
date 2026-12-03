@@ -111,6 +111,37 @@ def test_ecosim_ignores_emigrate_on_living_groups():
     assert step == pytest.approx(1.0 / 12, rel=2e-2)
 
 
+def test_ewef_models_emigrate_at_their_rate():
+    """EwE-F's Ecopath sets a rate-only group's emigration to EmigRate x B, so
+    its Ecosim keeps the balance (emig_rate_in_ecosim, set by read_ewef)."""
+    params = _params(EmigRate={"Fish": 0.2})
+    params.emig_rate_in_ecosim = True
+    out = _run(params)
+    np.testing.assert_allclose(out.out_Biomass[-1], out.out_Biomass[0], rtol=1e-9)
+
+
+def test_ewef_rate_yields_to_an_entered_flow():
+    """A group with an Emigration flow keeps Emigration / B0 (EmigRate counts
+    only where the flow is 0, as in EwE-F's Ecopath)."""
+    from pypath.core.ecosim import rsim_scenario
+
+    params = _params(Emigration={"Fish": 1.0})
+    params.model.loc[params.model["Group"] == "Fish", "EmigRate"] = 0.7
+    params.emig_rate_in_ecosim = True
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = _balance(params)
+        sc = rsim_scenario(model, params, years=range(1, 3), fast_group_rule="ewe")
+    b0 = float(sc.params.B_BaseRef[FISH])
+    assert sc.params.Emig[FISH] == pytest.approx(1.0 / b0)
+
+
+def test_read_ewef_sets_the_rate_rule():
+    from pypath.examples import load_example_model
+
+    assert load_example_model("Lithuanian_Coast").emig_rate_in_ecosim
+
+
 def test_the_fast_group_test_counts_emigration():
     """EwE's fast-group test reads the first Derivt's loss, which holds Emig x
     B (SetTimeSteps, vb 2777-2797; Derivt, vb 3081). Zoo (B 2, PB 24.5)
