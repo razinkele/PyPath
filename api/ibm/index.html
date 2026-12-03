@@ -835,6 +835,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#pypath.ibm.bioenergetics.TemperatureResponse" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TemperatureResponse
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pypath.ibm.bioenergetics.q10_temperature_factor" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2084,6 +2095,17 @@
     <span class="md-ellipsis">
       
         BioenergParams
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pypath.ibm.bioenergetics.TemperatureResponse" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TemperatureResponse
       
     </span>
   </a>
@@ -5352,6 +5374,158 @@ the individual is mature. Default is 0.3.</p>
 
 </div>
 
+<div class="doc doc-object doc-class">
+
+
+
+<h4 id="pypath.ibm.bioenergetics.TemperatureResponse" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">TemperatureResponse</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
+  </span>
+
+<a href="#pypath.ibm.bioenergetics.TemperatureResponse" class="headerlink" title="Permanent link">&para;</a></h4>
+
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>Thornton-Lessem curve for a rate, scaled to 1 at <code>t_ref</code>.</p>
+<p><code>factor(T)</code> is the Thornton &amp; Lessem (1978) dome at <code>T</code> divided by its
+value at <code>t_ref</code>: a rate calibrated at <code>t_ref</code> keeps its value there.
+Unlike :func:<code>thornton_lessem</code>, the dome is evaluated at every
+temperature, as Fish Bioenergetics 4.0 does: below <code>CQ</code> it keeps falling
+under <code>CK1</code> (and above <code>CTL</code> under <code>CK4</code>) instead of dropping to 0.</p>
+
+
+
+
+
+
+
+
+              <details class="mkdocstrings-source">
+                <summary>Source code in <code>pypath/ibm/bioenergetics.py</code></summary>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">346</span>
+<span class="normal">347</span>
+<span class="normal">348</span>
+<span class="normal">349</span>
+<span class="normal">350</span>
+<span class="normal">351</span>
+<span class="normal">352</span>
+<span class="normal">353</span>
+<span class="normal">354</span>
+<span class="normal">355</span>
+<span class="normal">356</span>
+<span class="normal">357</span>
+<span class="normal">358</span>
+<span class="normal">359</span>
+<span class="normal">360</span>
+<span class="normal">361</span>
+<span class="normal">362</span>
+<span class="normal">363</span>
+<span class="normal">364</span>
+<span class="normal">365</span>
+<span class="normal">366</span>
+<span class="normal">367</span>
+<span class="normal">368</span>
+<span class="normal">369</span>
+<span class="normal">370</span>
+<span class="normal">371</span>
+<span class="normal">372</span>
+<span class="normal">373</span>
+<span class="normal">374</span>
+<span class="normal">375</span>
+<span class="normal">376</span>
+<span class="normal">377</span>
+<span class="normal">378</span>
+<span class="normal">379</span>
+<span class="normal">380</span>
+<span class="normal">381</span>
+<span class="normal">382</span>
+<span class="normal">383</span>
+<span class="normal">384</span>
+<span class="normal">385</span>
+<span class="normal">386</span>
+<span class="normal">387</span>
+<span class="normal">388</span>
+<span class="normal">389</span>
+<span class="normal">390</span>
+<span class="normal">391</span>
+<span class="normal">392</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">TemperatureResponse</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Thornton-Lessem curve for a rate, scaled to 1 at ``t_ref``.</span>
+
+<span class="sd">    ``factor(T)`` is the Thornton &amp; Lessem (1978) dome at ``T`` divided by its</span>
+<span class="sd">    value at ``t_ref``: a rate calibrated at ``t_ref`` keeps its value there.</span>
+<span class="sd">    Unlike :func:`thornton_lessem`, the dome is evaluated at every</span>
+<span class="sd">    temperature, as Fish Bioenergetics 4.0 does: below ``CQ`` it keeps falling</span>
+<span class="sd">    under ``CK1`` (and above ``CTL`` under ``CK4``) instead of dropping to 0.</span>
+<span class="sd">    """</span>
+
+    <span class="n">CQ</span><span class="p">:</span> <span class="nb">float</span>
+    <span class="n">CTO</span><span class="p">:</span> <span class="nb">float</span>
+    <span class="n">CTM</span><span class="p">:</span> <span class="nb">float</span>
+    <span class="n">CTL</span><span class="p">:</span> <span class="nb">float</span>
+    <span class="n">CK1</span><span class="p">:</span> <span class="nb">float</span>
+    <span class="n">CK4</span><span class="p">:</span> <span class="nb">float</span>
+    <span class="n">t_ref</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">10.0</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">CQ</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_ref</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">CTL</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"t_ref must lie in (CQ, CTL), got t_ref=</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">t_ref</span><span class="si">}</span><span class="s2">, "</span>
+                <span class="sa">f</span><span class="s2">"CQ=</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">CQ</span><span class="si">}</span><span class="s2">, CTL=</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">CTL</span><span class="si">}</span><span class="s2">"</span>
+            <span class="p">)</span>
+        <span class="c1"># validates the shape (thornton_lessem raises on a bad one)</span>
+        <span class="n">thornton_lessem</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">t_ref</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">CQ</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">CTO</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">CTM</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">CTL</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">CK1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">CK4</span>
+        <span class="p">)</span>
+        <span class="c1"># frozen: the cached normalisation cannot go stale</span>
+        <span class="nb">object</span><span class="o">.</span><span class="fm">__setattr__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_ref"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tl</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">t_ref</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_tl</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">temp</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+        <span class="n">g1</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mf">0.98</span> <span class="o">*</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">CK1</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">CK1</span> <span class="o">*</span> <span class="mf">0.02</span><span class="p">))</span> <span class="o">/</span> <span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">CTO</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">CQ</span>
+        <span class="p">)</span>
+        <span class="n">g2</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mf">0.98</span> <span class="o">*</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">CK4</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">CK4</span> <span class="o">*</span> <span class="mf">0.02</span><span class="p">))</span> <span class="o">/</span> <span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">CTL</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">CTM</span>
+        <span class="p">)</span>
+        <span class="n">l1</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">g1</span> <span class="o">*</span> <span class="p">(</span><span class="n">temp</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">CQ</span><span class="p">),</span> <span class="mf">700.0</span><span class="p">),</span> <span class="o">-</span><span class="mf">700.0</span><span class="p">))</span>
+        <span class="n">l2</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">g2</span> <span class="o">*</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">CTL</span> <span class="o">-</span> <span class="n">temp</span><span class="p">),</span> <span class="mf">700.0</span><span class="p">),</span> <span class="o">-</span><span class="mf">700.0</span><span class="p">))</span>
+        <span class="n">ka</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">CK1</span> <span class="o">*</span> <span class="n">l1</span> <span class="o">/</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">CK1</span> <span class="o">*</span> <span class="p">(</span><span class="n">l1</span> <span class="o">-</span> <span class="mf">1.0</span><span class="p">))</span>
+        <span class="n">kb</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">CK4</span> <span class="o">*</span> <span class="n">l2</span> <span class="o">/</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">CK4</span> <span class="o">*</span> <span class="p">(</span><span class="n">l2</span> <span class="o">-</span> <span class="mf">1.0</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">ka</span> <span class="o">*</span> <span class="n">kb</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">factor</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">temp</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tl</span><span class="p">(</span><span class="n">temp</span><span class="p">)</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ref</span>
+</code></pre></div></td></tr></table></div>
+              </details>
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
 
 <div class="doc doc-object doc-function">
 
@@ -6798,56 +6972,7 @@ from ~CK1 at CQ (cold extreme) to ~0.98 near CTO-CTM (optimum) to
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/bioenergetics.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">346</span>
-<span class="normal">347</span>
-<span class="normal">348</span>
-<span class="normal">349</span>
-<span class="normal">350</span>
-<span class="normal">351</span>
-<span class="normal">352</span>
-<span class="normal">353</span>
-<span class="normal">354</span>
-<span class="normal">355</span>
-<span class="normal">356</span>
-<span class="normal">357</span>
-<span class="normal">358</span>
-<span class="normal">359</span>
-<span class="normal">360</span>
-<span class="normal">361</span>
-<span class="normal">362</span>
-<span class="normal">363</span>
-<span class="normal">364</span>
-<span class="normal">365</span>
-<span class="normal">366</span>
-<span class="normal">367</span>
-<span class="normal">368</span>
-<span class="normal">369</span>
-<span class="normal">370</span>
-<span class="normal">371</span>
-<span class="normal">372</span>
-<span class="normal">373</span>
-<span class="normal">374</span>
-<span class="normal">375</span>
-<span class="normal">376</span>
-<span class="normal">377</span>
-<span class="normal">378</span>
-<span class="normal">379</span>
-<span class="normal">380</span>
-<span class="normal">381</span>
-<span class="normal">382</span>
-<span class="normal">383</span>
-<span class="normal">384</span>
-<span class="normal">385</span>
-<span class="normal">386</span>
-<span class="normal">387</span>
-<span class="normal">388</span>
-<span class="normal">389</span>
-<span class="normal">390</span>
-<span class="normal">391</span>
-<span class="normal">392</span>
-<span class="normal">393</span>
-<span class="normal">394</span>
-<span class="normal">395</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">395</span>
 <span class="normal">396</span>
 <span class="normal">397</span>
 <span class="normal">398</span>
@@ -6857,7 +6982,56 @@ from ~CK1 at CQ (cold extreme) to ~0.98 near CTO-CTM (optimum) to
 <span class="normal">402</span>
 <span class="normal">403</span>
 <span class="normal">404</span>
-<span class="normal">405</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">thornton_lessem</span><span class="p">(</span>
+<span class="normal">405</span>
+<span class="normal">406</span>
+<span class="normal">407</span>
+<span class="normal">408</span>
+<span class="normal">409</span>
+<span class="normal">410</span>
+<span class="normal">411</span>
+<span class="normal">412</span>
+<span class="normal">413</span>
+<span class="normal">414</span>
+<span class="normal">415</span>
+<span class="normal">416</span>
+<span class="normal">417</span>
+<span class="normal">418</span>
+<span class="normal">419</span>
+<span class="normal">420</span>
+<span class="normal">421</span>
+<span class="normal">422</span>
+<span class="normal">423</span>
+<span class="normal">424</span>
+<span class="normal">425</span>
+<span class="normal">426</span>
+<span class="normal">427</span>
+<span class="normal">428</span>
+<span class="normal">429</span>
+<span class="normal">430</span>
+<span class="normal">431</span>
+<span class="normal">432</span>
+<span class="normal">433</span>
+<span class="normal">434</span>
+<span class="normal">435</span>
+<span class="normal">436</span>
+<span class="normal">437</span>
+<span class="normal">438</span>
+<span class="normal">439</span>
+<span class="normal">440</span>
+<span class="normal">441</span>
+<span class="normal">442</span>
+<span class="normal">443</span>
+<span class="normal">444</span>
+<span class="normal">445</span>
+<span class="normal">446</span>
+<span class="normal">447</span>
+<span class="normal">448</span>
+<span class="normal">449</span>
+<span class="normal">450</span>
+<span class="normal">451</span>
+<span class="normal">452</span>
+<span class="normal">453</span>
+<span class="normal">454</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">thornton_lessem</span><span class="p">(</span>
     <span class="n">temp</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="n">CQ</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="n">CTO</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
@@ -7013,27 +7187,27 @@ from ~CK1 at CQ (cold extreme) to ~0.98 near CTO-CTM (optimum) to
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/bioenergetics.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">408</span>
-<span class="normal">409</span>
-<span class="normal">410</span>
-<span class="normal">411</span>
-<span class="normal">412</span>
-<span class="normal">413</span>
-<span class="normal">414</span>
-<span class="normal">415</span>
-<span class="normal">416</span>
-<span class="normal">417</span>
-<span class="normal">418</span>
-<span class="normal">419</span>
-<span class="normal">420</span>
-<span class="normal">421</span>
-<span class="normal">422</span>
-<span class="normal">423</span>
-<span class="normal">424</span>
-<span class="normal">425</span>
-<span class="normal">426</span>
-<span class="normal">427</span>
-<span class="normal">428</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">oxygen_scalar</span><span class="p">(</span><span class="n">o2</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">pcrit</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">457</span>
+<span class="normal">458</span>
+<span class="normal">459</span>
+<span class="normal">460</span>
+<span class="normal">461</span>
+<span class="normal">462</span>
+<span class="normal">463</span>
+<span class="normal">464</span>
+<span class="normal">465</span>
+<span class="normal">466</span>
+<span class="normal">467</span>
+<span class="normal">468</span>
+<span class="normal">469</span>
+<span class="normal">470</span>
+<span class="normal">471</span>
+<span class="normal">472</span>
+<span class="normal">473</span>
+<span class="normal">474</span>
+<span class="normal">475</span>
+<span class="normal">476</span>
+<span class="normal">477</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">oxygen_scalar</span><span class="p">(</span><span class="n">o2</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">pcrit</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Compute oxygen limitation scalar.</span>
 
 <span class="sd">    Returns 1.0 when dissolved oxygen is at or above the critical threshold</span>
@@ -7253,56 +7427,7 @@ activity multiplier, assimilation efficiency, and basal metabolism split
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/bioenergetics.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">431</span>
-<span class="normal">432</span>
-<span class="normal">433</span>
-<span class="normal">434</span>
-<span class="normal">435</span>
-<span class="normal">436</span>
-<span class="normal">437</span>
-<span class="normal">438</span>
-<span class="normal">439</span>
-<span class="normal">440</span>
-<span class="normal">441</span>
-<span class="normal">442</span>
-<span class="normal">443</span>
-<span class="normal">444</span>
-<span class="normal">445</span>
-<span class="normal">446</span>
-<span class="normal">447</span>
-<span class="normal">448</span>
-<span class="normal">449</span>
-<span class="normal">450</span>
-<span class="normal">451</span>
-<span class="normal">452</span>
-<span class="normal">453</span>
-<span class="normal">454</span>
-<span class="normal">455</span>
-<span class="normal">456</span>
-<span class="normal">457</span>
-<span class="normal">458</span>
-<span class="normal">459</span>
-<span class="normal">460</span>
-<span class="normal">461</span>
-<span class="normal">462</span>
-<span class="normal">463</span>
-<span class="normal">464</span>
-<span class="normal">465</span>
-<span class="normal">466</span>
-<span class="normal">467</span>
-<span class="normal">468</span>
-<span class="normal">469</span>
-<span class="normal">470</span>
-<span class="normal">471</span>
-<span class="normal">472</span>
-<span class="normal">473</span>
-<span class="normal">474</span>
-<span class="normal">475</span>
-<span class="normal">476</span>
-<span class="normal">477</span>
-<span class="normal">478</span>
-<span class="normal">479</span>
-<span class="normal">480</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">480</span>
 <span class="normal">481</span>
 <span class="normal">482</span>
 <span class="normal">483</span>
@@ -7339,7 +7464,56 @@ activity multiplier, assimilation efficiency, and basal metabolism split
 <span class="normal">514</span>
 <span class="normal">515</span>
 <span class="normal">516</span>
-<span class="normal">517</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">growth_step_batch_ontogenetic</span><span class="p">(</span>
+<span class="normal">517</span>
+<span class="normal">518</span>
+<span class="normal">519</span>
+<span class="normal">520</span>
+<span class="normal">521</span>
+<span class="normal">522</span>
+<span class="normal">523</span>
+<span class="normal">524</span>
+<span class="normal">525</span>
+<span class="normal">526</span>
+<span class="normal">527</span>
+<span class="normal">528</span>
+<span class="normal">529</span>
+<span class="normal">530</span>
+<span class="normal">531</span>
+<span class="normal">532</span>
+<span class="normal">533</span>
+<span class="normal">534</span>
+<span class="normal">535</span>
+<span class="normal">536</span>
+<span class="normal">537</span>
+<span class="normal">538</span>
+<span class="normal">539</span>
+<span class="normal">540</span>
+<span class="normal">541</span>
+<span class="normal">542</span>
+<span class="normal">543</span>
+<span class="normal">544</span>
+<span class="normal">545</span>
+<span class="normal">546</span>
+<span class="normal">547</span>
+<span class="normal">548</span>
+<span class="normal">549</span>
+<span class="normal">550</span>
+<span class="normal">551</span>
+<span class="normal">552</span>
+<span class="normal">553</span>
+<span class="normal">554</span>
+<span class="normal">555</span>
+<span class="normal">556</span>
+<span class="normal">557</span>
+<span class="normal">558</span>
+<span class="normal">559</span>
+<span class="normal">560</span>
+<span class="normal">561</span>
+<span class="normal">562</span>
+<span class="normal">563</span>
+<span class="normal">564</span>
+<span class="normal">565</span>
+<span class="normal">566</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">growth_step_batch_ontogenetic</span><span class="p">(</span>
     <span class="n">weights</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
     <span class="n">energy_reserves</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
     <span class="n">consumptions</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
@@ -12721,6 +12895,29 @@ Bertalanffy growth parameters for Baltic smelt.</p>
           </tr>
           <tr class="doc-section-item">
             <td>
+                <code>adult_appetite_temperature</code>
+            </td>
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="TemperatureResponse
+
+
+  
+      dataclass
+   (pypath.ibm.bioenergetics.TemperatureResponse)" href="#pypath.ibm.bioenergetics.TemperatureResponse">TemperatureResponse</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Temperature dependence of the adults' maximum consumption
+(<code>0.1 W^0.7</code> g/day), scaled to 1 at its <code>t_ref</code>. None: no
+temperature dependence (the appetite of earlier versions).</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
                 <code>spawn_in_system</code>
             </td>
             <td>
@@ -12748,22 +12945,7 @@ a visiting stock does (<code>pypath.ibm.visitor.VisitorSmeltIBM</code>).</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>pypath/ibm/smelt.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 77</span>
-<span class="normal"> 78</span>
-<span class="normal"> 79</span>
-<span class="normal"> 80</span>
-<span class="normal"> 81</span>
-<span class="normal"> 82</span>
-<span class="normal"> 83</span>
-<span class="normal"> 84</span>
-<span class="normal"> 85</span>
-<span class="normal"> 86</span>
-<span class="normal"> 87</span>
-<span class="normal"> 88</span>
-<span class="normal"> 89</span>
-<span class="normal"> 90</span>
-<span class="normal"> 91</span>
-<span class="normal"> 92</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 92</span>
 <span class="normal"> 93</span>
 <span class="normal"> 94</span>
 <span class="normal"> 95</span>
@@ -12910,7 +13092,28 @@ a visiting stock does (<code>pypath.ibm.visitor.VisitorSmeltIBM</code>).</p>
 <span class="normal">236</span>
 <span class="normal">237</span>
 <span class="normal">238</span>
-<span class="normal">239</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+<span class="normal">239</span>
+<span class="normal">240</span>
+<span class="normal">241</span>
+<span class="normal">242</span>
+<span class="normal">243</span>
+<span class="normal">244</span>
+<span class="normal">245</span>
+<span class="normal">246</span>
+<span class="normal">247</span>
+<span class="normal">248</span>
+<span class="normal">249</span>
+<span class="normal">250</span>
+<span class="normal">251</span>
+<span class="normal">252</span>
+<span class="normal">253</span>
+<span class="normal">254</span>
+<span class="normal">255</span>
+<span class="normal">256</span>
+<span class="normal">257</span>
+<span class="normal">258</span>
+<span class="normal">259</span>
+<span class="normal">260</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">SmeltParams</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Composite parameters for the SmeltIBM.</span>
 
@@ -12939,6 +13142,10 @@ a visiting stock does (<code>pypath.ibm.visitor.VisitorSmeltIBM</code>).</p>
 <span class="sd">        Standard deviation of Linf across individuals.</span>
 <span class="sd">    max_age : float</span>
 <span class="sd">        Maximum age (years) before natural senescence removal.</span>
+<span class="sd">    adult_appetite_temperature : TemperatureResponse, optional</span>
+<span class="sd">        Temperature dependence of the adults' maximum consumption</span>
+<span class="sd">        (``0.1 W^0.7`` g/day), scaled to 1 at its ``t_ref``. None: no</span>
+<span class="sd">        temperature dependence (the appetite of earlier versions).</span>
 <span class="sd">    spawn_in_system : bool</span>
 <span class="sd">        False skips spawning (Phase 2): spawners leave to spawn elsewhere, as</span>
 <span class="sd">        a visiting stock does (``pypath.ibm.visitor.VisitorSmeltIBM``).</span>
@@ -12955,6 +13162,7 @@ a visiting stock does (<code>pypath.ibm.visitor.VisitorSmeltIBM</code>).</p>
     <span class="n">vbgf_linf_sd</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">3.0</span>
     <span class="n">max_age</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">10.0</span>
     <span class="n">max_super_individuals</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">2000</span>
+    <span class="n">adult_appetite_temperature</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">TemperatureResponse</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">egg</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">EggParams</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">yolk_sac</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">YolkSacParams</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">larval</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">LarvalParams</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
@@ -13036,6 +13244,7 @@ a visiting stock does (<code>pypath.ibm.visitor.VisitorSmeltIBM</code>).</p>
             <span class="n">vbgf_linf_mean</span><span class="o">=</span><span class="mf">25.0</span><span class="p">,</span>
             <span class="n">vbgf_linf_sd</span><span class="o">=</span><span class="mf">3.0</span><span class="p">,</span>
             <span class="n">max_age</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span>
+            <span class="n">adult_appetite_temperature</span><span class="o">=</span><span class="n">_baltic_adult_appetite_temperature</span><span class="p">(),</span>
         <span class="p">)</span>
 
     <span class="nd">@classmethod</span>
@@ -13142,27 +13351,7 @@ specific values.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/smelt.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">131</span>
-<span class="normal">132</span>
-<span class="normal">133</span>
-<span class="normal">134</span>
-<span class="normal">135</span>
-<span class="normal">136</span>
-<span class="normal">137</span>
-<span class="normal">138</span>
-<span class="normal">139</span>
-<span class="normal">140</span>
-<span class="normal">141</span>
-<span class="normal">142</span>
-<span class="normal">143</span>
-<span class="normal">144</span>
-<span class="normal">145</span>
-<span class="normal">146</span>
-<span class="normal">147</span>
-<span class="normal">148</span>
-<span class="normal">149</span>
-<span class="normal">150</span>
-<span class="normal">151</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">151</span>
 <span class="normal">152</span>
 <span class="normal">153</span>
 <span class="normal">154</span>
@@ -13214,7 +13403,28 @@ specific values.</p>
 <span class="normal">200</span>
 <span class="normal">201</span>
 <span class="normal">202</span>
-<span class="normal">203</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="normal">203</span>
+<span class="normal">204</span>
+<span class="normal">205</span>
+<span class="normal">206</span>
+<span class="normal">207</span>
+<span class="normal">208</span>
+<span class="normal">209</span>
+<span class="normal">210</span>
+<span class="normal">211</span>
+<span class="normal">212</span>
+<span class="normal">213</span>
+<span class="normal">214</span>
+<span class="normal">215</span>
+<span class="normal">216</span>
+<span class="normal">217</span>
+<span class="normal">218</span>
+<span class="normal">219</span>
+<span class="normal">220</span>
+<span class="normal">221</span>
+<span class="normal">222</span>
+<span class="normal">223</span>
+<span class="normal">224</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">baltic_defaults</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"SmeltParams"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return default parameters for Baltic smelt (Osmerus eperlanus).</span>
 
@@ -13286,6 +13496,7 @@ specific values.</p>
         <span class="n">vbgf_linf_mean</span><span class="o">=</span><span class="mf">25.0</span><span class="p">,</span>
         <span class="n">vbgf_linf_sd</span><span class="o">=</span><span class="mf">3.0</span><span class="p">,</span>
         <span class="n">max_age</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span>
+        <span class="n">adult_appetite_temperature</span><span class="o">=</span><span class="n">_baltic_adult_appetite_temperature</span><span class="p">(),</span>
     <span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
@@ -13346,25 +13557,25 @@ for mechanistic egg-to-larva modeling.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/smelt.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">205</span>
-<span class="normal">206</span>
-<span class="normal">207</span>
-<span class="normal">208</span>
-<span class="normal">209</span>
-<span class="normal">210</span>
-<span class="normal">211</span>
-<span class="normal">212</span>
-<span class="normal">213</span>
-<span class="normal">214</span>
-<span class="normal">215</span>
-<span class="normal">216</span>
-<span class="normal">217</span>
-<span class="normal">218</span>
-<span class="normal">219</span>
-<span class="normal">220</span>
-<span class="normal">221</span>
-<span class="normal">222</span>
-<span class="normal">223</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">226</span>
+<span class="normal">227</span>
+<span class="normal">228</span>
+<span class="normal">229</span>
+<span class="normal">230</span>
+<span class="normal">231</span>
+<span class="normal">232</span>
+<span class="normal">233</span>
+<span class="normal">234</span>
+<span class="normal">235</span>
+<span class="normal">236</span>
+<span class="normal">237</span>
+<span class="normal">238</span>
+<span class="normal">239</span>
+<span class="normal">240</span>
+<span class="normal">241</span>
+<span class="normal">242</span>
+<span class="normal">243</span>
+<span class="normal">244</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">baltic_defaults_els</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"SmeltParams"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return Baltic smelt defaults with early life stages enabled.</span>
 
@@ -13441,21 +13652,21 @@ for mechanistic egg-to-larva modeling.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/smelt.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">225</span>
-<span class="normal">226</span>
-<span class="normal">227</span>
-<span class="normal">228</span>
-<span class="normal">229</span>
-<span class="normal">230</span>
-<span class="normal">231</span>
-<span class="normal">232</span>
-<span class="normal">233</span>
-<span class="normal">234</span>
-<span class="normal">235</span>
-<span class="normal">236</span>
-<span class="normal">237</span>
-<span class="normal">238</span>
-<span class="normal">239</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">246</span>
+<span class="normal">247</span>
+<span class="normal">248</span>
+<span class="normal">249</span>
+<span class="normal">250</span>
+<span class="normal">251</span>
+<span class="normal">252</span>
+<span class="normal">253</span>
+<span class="normal">254</span>
+<span class="normal">255</span>
+<span class="normal">256</span>
+<span class="normal">257</span>
+<span class="normal">258</span>
+<span class="normal">259</span>
+<span class="normal">260</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">baltic_defaults_zonal</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"SmeltParams"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return Baltic smelt defaults with ELS and zonal model enabled.</span>
 
@@ -13584,28 +13795,7 @@ representing Osmerus eperlanus.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>pypath/ibm/smelt.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 242</span>
-<span class="normal"> 243</span>
-<span class="normal"> 244</span>
-<span class="normal"> 245</span>
-<span class="normal"> 246</span>
-<span class="normal"> 247</span>
-<span class="normal"> 248</span>
-<span class="normal"> 249</span>
-<span class="normal"> 250</span>
-<span class="normal"> 251</span>
-<span class="normal"> 252</span>
-<span class="normal"> 253</span>
-<span class="normal"> 254</span>
-<span class="normal"> 255</span>
-<span class="normal"> 256</span>
-<span class="normal"> 257</span>
-<span class="normal"> 258</span>
-<span class="normal"> 259</span>
-<span class="normal"> 260</span>
-<span class="normal"> 261</span>
-<span class="normal"> 262</span>
-<span class="normal"> 263</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 263</span>
 <span class="normal"> 264</span>
 <span class="normal"> 265</span>
 <span class="normal"> 266</span>
@@ -14499,7 +14689,30 @@ representing Osmerus eperlanus.</p>
 <span class="normal">1154</span>
 <span class="normal">1155</span>
 <span class="normal">1156</span>
-<span class="normal">1157</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SmeltIBM</span><span class="p">(</span><span class="n">IBMGroup</span><span class="p">):</span>
+<span class="normal">1157</span>
+<span class="normal">1158</span>
+<span class="normal">1159</span>
+<span class="normal">1160</span>
+<span class="normal">1161</span>
+<span class="normal">1162</span>
+<span class="normal">1163</span>
+<span class="normal">1164</span>
+<span class="normal">1165</span>
+<span class="normal">1166</span>
+<span class="normal">1167</span>
+<span class="normal">1168</span>
+<span class="normal">1169</span>
+<span class="normal">1170</span>
+<span class="normal">1171</span>
+<span class="normal">1172</span>
+<span class="normal">1173</span>
+<span class="normal">1174</span>
+<span class="normal">1175</span>
+<span class="normal">1176</span>
+<span class="normal">1177</span>
+<span class="normal">1178</span>
+<span class="normal">1179</span>
+<span class="normal">1180</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SmeltIBM</span><span class="p">(</span><span class="n">IBMGroup</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Concrete IBM group implementation for Baltic smelt.</span>
 
 <span class="sd">    Orchestrates bioenergetics, predation, foraging, and reproduction</span>
@@ -15093,6 +15306,8 @@ representing Osmerus eperlanus.</p>
                     <span class="c1"># differs from Thornton-Lessem Cmax intentionally to give</span>
                     <span class="c1"># a simpler, weight-only upper bound on adult consumption.</span>
                     <span class="n">max_cons</span> <span class="o">=</span> <span class="mf">0.1</span> <span class="o">*</span> <span class="p">(</span><span class="n">w</span><span class="o">**</span><span class="mf">0.7</span><span class="p">)</span> <span class="o">*</span> <span class="n">dt_days</span>
+                    <span class="k">if</span> <span class="n">sp</span><span class="o">.</span><span class="n">adult_appetite_temperature</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                        <span class="n">max_cons</span> <span class="o">*=</span> <span class="n">sp</span><span class="o">.</span><span class="n">adult_appetite_temperature</span><span class="o">.</span><span class="n">factor</span><span class="p">(</span><span class="n">ind_temp</span><span class="p">)</span>
                     <span class="n">max_cons</span> <span class="o">*=</span> <span class="n">o2_scale</span>  <span class="c1"># oxygen limitation</span>
                     <span class="n">allocation</span> <span class="o">=</span> <span class="n">adaptive_forage</span><span class="p">(</span>
                         <span class="n">prey_available</span><span class="o">=</span><span class="n">prey_dict</span><span class="p">,</span>
@@ -15518,28 +15733,7 @@ all parameters come from <code>self.params</code>).</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/smelt.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">274</span>
-<span class="normal">275</span>
-<span class="normal">276</span>
-<span class="normal">277</span>
-<span class="normal">278</span>
-<span class="normal">279</span>
-<span class="normal">280</span>
-<span class="normal">281</span>
-<span class="normal">282</span>
-<span class="normal">283</span>
-<span class="normal">284</span>
-<span class="normal">285</span>
-<span class="normal">286</span>
-<span class="normal">287</span>
-<span class="normal">288</span>
-<span class="normal">289</span>
-<span class="normal">290</span>
-<span class="normal">291</span>
-<span class="normal">292</span>
-<span class="normal">293</span>
-<span class="normal">294</span>
-<span class="normal">295</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">295</span>
 <span class="normal">296</span>
 <span class="normal">297</span>
 <span class="normal">298</span>
@@ -15612,7 +15806,28 @@ all parameters come from <code>self.params</code>).</p>
 <span class="normal">365</span>
 <span class="normal">366</span>
 <span class="normal">367</span>
-<span class="normal">368</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">initialize_from_ecosim</span><span class="p">(</span>
+<span class="normal">368</span>
+<span class="normal">369</span>
+<span class="normal">370</span>
+<span class="normal">371</span>
+<span class="normal">372</span>
+<span class="normal">373</span>
+<span class="normal">374</span>
+<span class="normal">375</span>
+<span class="normal">376</span>
+<span class="normal">377</span>
+<span class="normal">378</span>
+<span class="normal">379</span>
+<span class="normal">380</span>
+<span class="normal">381</span>
+<span class="normal">382</span>
+<span class="normal">383</span>
+<span class="normal">384</span>
+<span class="normal">385</span>
+<span class="normal">386</span>
+<span class="normal">387</span>
+<span class="normal">388</span>
+<span class="normal">389</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">initialize_from_ecosim</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">biomass</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="n">params</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
@@ -15754,15 +15969,15 @@ all parameters come from <code>self.params</code>).</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/smelt.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">370</span>
-<span class="normal">371</span>
-<span class="normal">372</span>
-<span class="normal">373</span>
-<span class="normal">374</span>
-<span class="normal">375</span>
-<span class="normal">376</span>
-<span class="normal">377</span>
-<span class="normal">378</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_aggregate_biomass</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">391</span>
+<span class="normal">392</span>
+<span class="normal">393</span>
+<span class="normal">394</span>
+<span class="normal">395</span>
+<span class="normal">396</span>
+<span class="normal">397</span>
+<span class="normal">398</span>
+<span class="normal">399</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_aggregate_biomass</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return total biomass (tonnes) across all super-individuals.</span>
 
 <span class="sd">    Returns</span>
@@ -15819,16 +16034,16 @@ from each prey group.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/smelt.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">380</span>
-<span class="normal">381</span>
-<span class="normal">382</span>
-<span class="normal">383</span>
-<span class="normal">384</span>
-<span class="normal">385</span>
-<span class="normal">386</span>
-<span class="normal">387</span>
-<span class="normal">388</span>
-<span class="normal">389</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_consumption_by_prey</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">401</span>
+<span class="normal">402</span>
+<span class="normal">403</span>
+<span class="normal">404</span>
+<span class="normal">405</span>
+<span class="normal">406</span>
+<span class="normal">407</span>
+<span class="normal">408</span>
+<span class="normal">409</span>
+<span class="normal">410</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_consumption_by_prey</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the consumption vector from the last time step.</span>
 
 <span class="sd">    Returns</span>
@@ -16003,28 +16218,7 @@ per prey group.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/smelt.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 530</span>
-<span class="normal"> 531</span>
-<span class="normal"> 532</span>
-<span class="normal"> 533</span>
-<span class="normal"> 534</span>
-<span class="normal"> 535</span>
-<span class="normal"> 536</span>
-<span class="normal"> 537</span>
-<span class="normal"> 538</span>
-<span class="normal"> 539</span>
-<span class="normal"> 540</span>
-<span class="normal"> 541</span>
-<span class="normal"> 542</span>
-<span class="normal"> 543</span>
-<span class="normal"> 544</span>
-<span class="normal"> 545</span>
-<span class="normal"> 546</span>
-<span class="normal"> 547</span>
-<span class="normal"> 548</span>
-<span class="normal"> 549</span>
-<span class="normal"> 550</span>
-<span class="normal"> 551</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 551</span>
 <span class="normal"> 552</span>
 <span class="normal"> 553</span>
 <span class="normal"> 554</span>
@@ -16630,7 +16824,30 @@ per prey group.</p>
 <span class="normal">1154</span>
 <span class="normal">1155</span>
 <span class="normal">1156</span>
-<span class="normal">1157</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_step</span><span class="p">(</span>
+<span class="normal">1157</span>
+<span class="normal">1158</span>
+<span class="normal">1159</span>
+<span class="normal">1160</span>
+<span class="normal">1161</span>
+<span class="normal">1162</span>
+<span class="normal">1163</span>
+<span class="normal">1164</span>
+<span class="normal">1165</span>
+<span class="normal">1166</span>
+<span class="normal">1167</span>
+<span class="normal">1168</span>
+<span class="normal">1169</span>
+<span class="normal">1170</span>
+<span class="normal">1171</span>
+<span class="normal">1172</span>
+<span class="normal">1173</span>
+<span class="normal">1174</span>
+<span class="normal">1175</span>
+<span class="normal">1176</span>
+<span class="normal">1177</span>
+<span class="normal">1178</span>
+<span class="normal">1179</span>
+<span class="normal">1180</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_step</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">prey_available</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
     <span class="n">predation_pressure</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
@@ -16936,6 +17153,8 @@ per prey group.</p>
                 <span class="c1"># differs from Thornton-Lessem Cmax intentionally to give</span>
                 <span class="c1"># a simpler, weight-only upper bound on adult consumption.</span>
                 <span class="n">max_cons</span> <span class="o">=</span> <span class="mf">0.1</span> <span class="o">*</span> <span class="p">(</span><span class="n">w</span><span class="o">**</span><span class="mf">0.7</span><span class="p">)</span> <span class="o">*</span> <span class="n">dt_days</span>
+                <span class="k">if</span> <span class="n">sp</span><span class="o">.</span><span class="n">adult_appetite_temperature</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">max_cons</span> <span class="o">*=</span> <span class="n">sp</span><span class="o">.</span><span class="n">adult_appetite_temperature</span><span class="o">.</span><span class="n">factor</span><span class="p">(</span><span class="n">ind_temp</span><span class="p">)</span>
                 <span class="n">max_cons</span> <span class="o">*=</span> <span class="n">o2_scale</span>  <span class="c1"># oxygen limitation</span>
                 <span class="n">allocation</span> <span class="o">=</span> <span class="n">adaptive_forage</span><span class="p">(</span>
                     <span class="n">prey_available</span><span class="o">=</span><span class="n">prey_dict</span><span class="p">,</span>
