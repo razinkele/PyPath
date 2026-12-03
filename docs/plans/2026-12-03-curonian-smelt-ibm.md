@@ -1,95 +1,63 @@
 # Curonian smelt as an IBM (plan, 2026-12-03)
 
-**Goal.** A new model: the Curonian_Cohorts_Smelt case (EwE-F testcase, 71 groups, 6 stanza sets)
-with its non-stanza winter-visitor group **Smelt** run by an individual-based model instead of
-Ecosim's biomass equation. The shipped cases and the EPath folders are left unchanged.
+**Goal.** A new model: Curonian_Cohorts_Smelt (EwE-F testcase, 71 groups, 6 stanza sets) with its
+non-stanza winter-visitor group **Smelt** run by an individual-based model instead of Ecosim's
+biomass equation. Shipped cases and EPath folders stay unchanged.
 
-**User decisions (2026-12-03).** Source: Curonian_Cohorts_Smelt, where smelt is a winter visitor
-(not a stanza set; no Curonian model has smelt as one). Location: branch
+**User decisions (2026-12-03).** Source: Curonian_Cohorts_Smelt (no Curonian model has smelt as a
+stanza set; the only stanza smelt is Baltic_OSMOSE_Stanzas). Location: branch
 `feat/curonian-smelt-ibm`, scripts under `scripts/`, no push until asked.
 
-## Facts that shape the design
+## What the probes found (stub IBM in the 6-group IBM test fixture, 24 months)
 
-1. **IBM advances on every derivative call.** `apply_ibm_to_derivative` calls `compute_step(dt=1/12)`
-   in each `deriv_vector`; RK4 makes 4 calls a month (the cached first stage is turned off for IBMs,
-   `ecosim.py:2944`), so the population ages 4 months a month. **Run with `method="AB"`** (one call
-   a month); continuous methods refuse IBMs. Add a guard/warning if RK4 + IBM, or note it.
-2. **The override replaces the whole derivative** of the IBM group (`_ibm_mask` skips it in the
-   kernel): Ecopath immigration (1.267 t/km²/yr), emigration rate 2.4 /yr, fishing, and the
-   EwE-F rate forcing are all bypassed for Smelt.
-3. **PyPath does not read `<Case>_RateForcing.csv`** (code 9 immigration Dec–Apr ×2.4, code 1
-   predator access Dec–Apr ×2.909). So the PyPath *stanza/biomass baseline* has no seasonality
-   either; to compare like with like the seasonality must be supplied in PyPath for both runs.
-4. **Units.** `SmeltIBM` speaks of tonnes = Σ n·w/1e6; with t/km² inputs it is consistently
-   "per km²". `consumption_by_prey` is subtracted from prey derivatives as `consumed/dt`.
-5. **SmeltIBM is a closed life cycle** (spawning, recruits, ageing, M≈0.5 baked into init) with
-   Baltic defaults. The visitor is spawners that arrive, barely grow (P/B 0.3, Q/B 1.5), are eaten,
-   and leave; spawning happens in the Nemunas/rivers in spring and the larvae leave the system.
-6. Model data are E. Ivanauskas's unpublished cohort model (held): nothing derived from it goes
-   under `packages/`; the builder reads from `~/EPath/...` at run time and writes outputs to an
-   untracked folder.
+Scripts: `2026-12-03-curonian-smelt-ibm-probe.py` and `2026-12-03-curonian-smelt-ibm-probe2.py`.
 
-## Design
+1. **The IBM is stepped on every derivative call**, each by dt = 1/12:
+   AB ≈ 2 per month (`ecosim.py` lines 3667 and 3679, plus 4 set-up calls at 3637/3644),
+   RK4 = 16 per month (line 3585). Under the default RK4 the population ages 16 months a month.
+2. **Ecosim's biomass does not follow the IBM's.** The override `deriv = (B_ibm − B)/dt` is a
+   relaxation at rate 1/dt. With no migration: AB 1.783 vs stub 1.797, RK4 0.075 vs 0.063.
+   With Emig 2.4 alone, Ecosim's smelt goes to **0** while the stub holds 1.80 (immigration alone:
+   1.877 vs 1.797). The IBM's biomass has to be *written into the state*, not relaxed towards.
+3. **Prey are never charged for IBM consumption.** Zoo is identical whether the stub eats 0 or
+   0.05 t per call (both 315.9 after 24 months), and higher than with no IBM (251.6): the kernel
+   overwrites the prey derivative and the masked group's own Ecosim predation is dropped too.
+4. **No month, no temperature reach the IBM.** `env_forcing` carries only the Forced* arrays,
+   Ftime and PP_forcing; SmeltIBM falls back to month 6 and 10 °C on every step.
+5. Ecosim's Immigration / Emig for the group are added on top of the override and never reach
+   the IBM's individuals.
+6. PyPath does not read EwE-F `RateForcing_fname` (code 9 seasonal immigration, code 1 seasonal
+   predator access), and `ForcedSearch` is per predator, not per link: the case's seasonality is
+   not reproducible in PyPath even for the plain biomass baseline.
 
-**`VisitorSmeltIBM(SmeltIBM)`**, new class in `packages/pypath/src/pypath/ibm/visitor.py`
-(generic code, no Curonian data):
+The existing IBM Ecosim tests only check that a run completes without NaN, which is why none of
+this showed.
 
-- `immigration_rate(month)` → t/km²/yr arriving as new super-individuals (adult size distribution
-  from VBGF ages 2–4); Dec–Apr ×2.4 of the Ecopath inflow, else 0 (callable, so it is the scenario's
-  choice, not hard-coded).
-- `emigration_rate` 2.4 /yr applied as a per-step removal fraction `1-exp(-e·dt)`.
-- reproduction off by default (`spawn_in_system=False`): spawning emigrants leave; no recruits.
-- predator access: the IBM cannot change predators' search; seasonal access is done in Ecosim
-  forcing (below), which also feeds `predation_pressure` through QQ.
-- needs the current month: take it from `forcing` (add `"month"` to the forcing dict passed to the
-  IBM hook in `ecosim_deriv.py` if it is not there — check first).
+## Proposed work (needs the user's go: it changes a released hook)
 
-**Seasonal predator access in PyPath** for both runs: the code-1 multiplier on the 11 predator→Smelt
-links as a monthly search-rate (`ForcedSearch`) forcing on the predators *restricted to smelt* —
-check whether PyPath has per-link forcing (mediation / `PreyPreyWeight`); if only per-predator search
-forcing exists, document the approximation and use v=100 on those links as the case does.
+**PR 1 — IBM coupling fix (core).**
+- Step the IBM once per month, at the month start, outside the integrator.
+- Write its biomass into the state after the month's integration (as stanza / forced biomass are
+  written), and hold its consumption as a constant prey loss through the sub-steps.
+- Charge prey with the IBM's consumption; predators keep eating the group through QQ.
+- Pass `month` (and temperature when forced) in env_forcing.
+- Route the group's Immigration / Emig to the IBM (as arriving / leaving super-individuals),
+  not on top of it.
+- Stub tests: one step a month under AB and RK4; Ecosim B equals IBM B; prey charged exactly once;
+  migration reaches the IBM; month passed.
 
-**Seasonal immigration for the biomass baseline:** monthly forced immigration (`ForcedMigrate` or
-equivalent) on Smelt ×2.4 Dec–Apr. If PyPath has no monthly immigration forcing, the baseline is
-the non-seasonal one and the comparison says so.
+**PR 2 — Curonian visitor smelt.**
+- `VisitorSmeltIBM` (generic code in `pypath.ibm`): arrivals from an immigration-rate callable,
+  emigration 2.4 /yr, no in-system spawning, temperature from a monthly series.
+- Seasonality: monthly forced immigration and predator access on the smelt links; per-link
+  forcing is missing (finding 6), so either add it or approximate with per-predator ForcedSearch
+  and say so.
+- `scripts/curonian_smelt_ibm.py <case-folder>`: reads the EPath case at run time (it is
+  E. Ivanauskas's held model: nothing derived from it under `packages/`), runs the biomass and IBM
+  versions for 17 years, writes CSV and figures, runs `check_ibm_mass_balance`.
+- Acceptance: the seasonal cycle (arrival December to April, constant 2.4 /yr emigration, so about
+  a quarter of the April biomass remains in November) and the annual mean (~0.4 t/km²) against the
+  biomass run or EwE-F's own run of the case; differences reported, no silent tuning.
 
-## Steps
-
-1. Read & confirm: `read_ewef` + `read_ewef_ecosim` load Curonian_Cohorts_Smelt (71 groups,
-   immigration/emigration columns, vul 100). Run 17 years AB, record Smelt and predators'
-   trajectories (= biomass baseline). Check month in forcing; per-link forcing availability.
-2. Tests first (`tests/test_ibm_visitor.py`): no immigration + emigration → exponential decline at
-   2.4/yr; immigration only in the months given; equilibrium B ≈ inflow/(e+M) with consumption
-   scaled to Q/B 1.5; no recruits when spawning is off; one call/month under AB.
-3. Implement `VisitorSmeltIBM`; params from the case (P/B 0.3, Q/B 1.5, diet zoo 0.8/0.2) fed into
-   `SmeltParams` (bioenergetics scaled so annual Q/B ≈ 1.5 — calibration step, report it).
-4. `scripts/curonian_smelt_ibm.py`: build both models from the EPath case, run baseline (biomass
-   Smelt) and IBM (VisitorSmeltIBM) with the same seasonal forcing, method AB, 17 years; write CSV +
-   a figure: Smelt B by month, predators (pikeperch classes, adult perch, cormorant), zooplankton;
-   `check_ibm_mass_balance` each month.
-5. Acceptance: runs to the end, mass balance within tolerance, mean Smelt B within ±25 % of the
-   biomass run (0.4 t/km² annual mean), winter-only presence; report differences, no silent tuning.
-6. ruff format/check, IBM + Ecosim fast tests; commit on the branch. No push / PR unless asked.
-
-## Open questions for the user (only if they bite)
-
-- Fishing on Smelt: none in the case (no fleet catches it) — kept none.
-- If per-link access forcing is missing in PyPath: approximate, or add it (a core feature → separate PR).
-
-## Probe results (stub IBM, 6-group fixture, 24 months; `2026-12-03-curonian-smelt-ibm-probe.py`)
-
-| method | IBM calls | per month | month in env_forcing | with Immigration=1, Emig=2.4 |
-|---|---|---|---|---|
-| AB  | 51  | ~2  | None | Ecosim B collapses to 0.0 while the stub holds 1.80 |
-| RK4 | 384 | ~16 | None | Ecosim 0.13 vs stub 0.063 |
-
-- The IBM is advanced once **per derivative call**, not per month: ×2 under AB, ×16 under RK4
-  (each call steps the individuals by dt = 1/12). Facts 1 above (AB = 1 call) was wrong.
-- Ecosim passes **no month and no temperature**: SmeltIBM runs every step as June at 10 °C.
-- Ecosim's Immigration / Emig are added on top of the IBM override, and the IBM's population never
-  sees them, so the two biomasses diverge (AB: to zero).
-
-**Consequence:** the current coupling cannot carry a visitor (or any IBM run) correctly. A core fix
-is a prerequisite: step the IBM once per month at the month start, hold its rates (biomass change,
-prey consumption) through the integrator's sub-steps, pass month (and temperature, if forced) in
-env_forcing, and route the group's Immigration/Emig into the IBM instead of on top of it.
+**Separately for the user:** RK4 is the default and steps IBMs 16× a month today. The app's IBM
+page (`pages/ibm.py`) has the same problem.
