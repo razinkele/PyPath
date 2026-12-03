@@ -1505,7 +1505,9 @@ def _migration_vectors(
     """EwE6 Ecosim migration as rsim vectors, or (None, None) without any.
 
     Immigration is the Ecopath flow; Emig = Emigration / B0 for living groups
-    (cEcoSimModel.vb:4528), which leaves EmigRate out (R4). With ``detritus``
+    (cEcoSimModel.vb:4528), which leaves EmigRate out (R4); a model with
+    ``emig_rate_in_ecosim`` (EwE-F) takes EmigRate where no Emigration flow
+    is entered, as EwE-F's Ecosim does. With ``detritus``
     (the EwE rule) detritus groups move too: Immigration joins the pool's
     inflow and Emig = EmigRate where only a rate is entered, else Emigration
     / B0 (vb 4535; Rpath.EmigRate is 0 where Emigration is entered). The
@@ -1530,8 +1532,11 @@ def _migration_vectors(
             "Detritus migration is moved by the EwE rule only "
             "(fast_group_rule='ewe'); ignored"
         )
+    rate_living = bool(getattr(rpath, "emig_rate_in_ecosim", False))
     living_moves = bool(
-        np.any(immig[:nliving] != 0) or np.any(emigration[:nliving] != 0)
+        np.any(immig[:nliving] != 0)
+        or np.any(emigration[:nliving] != 0)
+        or (rate_living and np.any(emig_rate[:nliving] > 0))
     )
     if not living_moves and not (det_moves and detritus):
         return None, None
@@ -1543,6 +1548,12 @@ def _migration_vectors(
         emig_sim[living] = np.where(
             b_baseref[living] > 0, emigration[:nliving] / b_baseref[living], 0.0
         )
+        if rate_living:
+            # EwE-F: a group with only a rate entered emigrates at that rate
+            rate_only = (emigration[:nliving] == 0) & (emig_rate[:nliving] > 0)
+            emig_sim[living] = np.where(
+                rate_only, emig_rate[:nliving], emig_sim[living]
+            )
         if detritus:
             det = slice(nliving + 1, nliving + ndead + 1)
             immigration_sim[det] = immig[dead]

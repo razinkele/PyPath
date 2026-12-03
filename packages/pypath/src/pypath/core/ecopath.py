@@ -140,6 +140,8 @@ class Rpath:
     EmigRate: np.ndarray = field(default_factory=lambda: np.zeros(0))
     # Whose conventions the model follows, from RpathParams.compat (D1)
     compat: str = "rpath"
+    # EwE-F: Ecosim emigration from EmigRate where no flow is entered
+    emig_rate_in_ecosim: bool = False
 
     def __repr__(self) -> str:
         max_ee = np.nanmax(self.EE[: self.NUM_LIVING + self.NUM_DEAD])
@@ -902,6 +904,7 @@ def rpath(
         Emigration=emigration_out,
         EmigRate=emig_rate_out,
         compat=compat,
+        emig_rate_in_ecosim=bool(getattr(rpath_params, "emig_rate_in_ecosim", False)),
     )
     if compat == "ewe":
         _report_ewe_detritus(rpath_obj)
