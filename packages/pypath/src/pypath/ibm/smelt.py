@@ -42,6 +42,7 @@ from pypath.ibm.behavior import (
 )
 from pypath.ibm.bioenergetics import (
     BioenergParams,
+    TemperatureResponse,
     growth_step_batch,
     growth_step_batch_ontogenetic,
     oxygen_scalar,
@@ -74,6 +75,20 @@ logger = logging.getLogger(__name__)
 _DEFAULT_O2 = 99.0
 
 
+def _baltic_adult_appetite_temperature() -> TemperatureResponse:
+    """Adult smelt appetite against temperature (Thornton-Lessem, 1 at 10 C).
+
+    Adult rainbow smelt (Osmerus mordax) consumption parameters of Lantry &
+    Stewart (1993), as tabulated in Fish Bioenergetics 4.0
+    (Parameters_official.csv): peak appetite at 10-12 C, falling to 0.4 of it
+    at 3 C (about 0.13 at 0.5 C) and to 0.01 at 18 C. No Baltic (O. eperlanus)
+    adult set is published; the Great Lakes adults stand in for it.
+    """
+    return TemperatureResponse(
+        CQ=3.0, CTO=10.0, CTM=12.0, CTL=18.0, CK1=0.4, CK4=0.01, t_ref=10.0
+    )
+
+
 @dataclass
 class SmeltParams:
     """Composite parameters for the SmeltIBM.
@@ -103,6 +118,10 @@ class SmeltParams:
         Standard deviation of Linf across individuals.
     max_age : float
         Maximum age (years) before natural senescence removal.
+    adult_appetite_temperature : TemperatureResponse, optional
+        Temperature dependence of the adults' maximum consumption
+        (``0.1 W^0.7`` g/day), scaled to 1 at its ``t_ref``. None: no
+        temperature dependence (the appetite of earlier versions).
     spawn_in_system : bool
         False skips spawning (Phase 2): spawners leave to spawn elsewhere, as
         a visiting stock does (``pypath.ibm.visitor.VisitorSmeltIBM``).
@@ -119,6 +138,7 @@ class SmeltParams:
     vbgf_linf_sd: float = 3.0
     max_age: float = 10.0
     max_super_individuals: int = 2000
+    adult_appetite_temperature: Optional[TemperatureResponse] = None
     egg: Optional[EggParams] = None
     yolk_sac: Optional[YolkSacParams] = None
     larval: Optional[LarvalParams] = None
@@ -200,6 +220,7 @@ class SmeltParams:
             vbgf_linf_mean=25.0,
             vbgf_linf_sd=3.0,
             max_age=10.0,
+            adult_appetite_temperature=_baltic_adult_appetite_temperature(),
         )
 
     @classmethod
@@ -833,6 +854,8 @@ class SmeltIBM(IBMGroup):
                     # differs from Thornton-Lessem Cmax intentionally to give
                     # a simpler, weight-only upper bound on adult consumption.
                     max_cons = 0.1 * (w**0.7) * dt_days
+                    if sp.adult_appetite_temperature is not None:
+                        max_cons *= sp.adult_appetite_temperature.factor(ind_temp)
                     max_cons *= o2_scale  # oxygen limitation
                     allocation = adaptive_forage(
                         prey_available=prey_dict,

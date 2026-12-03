@@ -343,6 +343,55 @@ def growth_step_batch(
     return new_weights, new_energy_reserves
 
 
+@dataclass(frozen=True)
+class TemperatureResponse:
+    """Thornton-Lessem curve for a rate, scaled to 1 at ``t_ref``.
+
+    ``factor(T)`` is the Thornton & Lessem (1978) dome at ``T`` divided by its
+    value at ``t_ref``: a rate calibrated at ``t_ref`` keeps its value there.
+    Unlike :func:`thornton_lessem`, the dome is evaluated at every
+    temperature, as Fish Bioenergetics 4.0 does: below ``CQ`` it keeps falling
+    under ``CK1`` (and above ``CTL`` under ``CK4``) instead of dropping to 0.
+    """
+
+    CQ: float
+    CTO: float
+    CTM: float
+    CTL: float
+    CK1: float
+    CK4: float
+    t_ref: float = 10.0
+
+    def __post_init__(self):
+        if not (self.CQ < self.t_ref < self.CTL):
+            raise ValueError(
+                f"t_ref must lie in (CQ, CTL), got t_ref={self.t_ref}, "
+                f"CQ={self.CQ}, CTL={self.CTL}"
+            )
+        # validates the shape (thornton_lessem raises on a bad one)
+        thornton_lessem(
+            self.t_ref, self.CQ, self.CTO, self.CTM, self.CTL, self.CK1, self.CK4
+        )
+        # frozen: the cached normalisation cannot go stale
+        object.__setattr__(self, "_ref", self._tl(self.t_ref))
+
+    def _tl(self, temp: float) -> float:
+        g1 = math.log(0.98 * (1.0 - self.CK1) / (self.CK1 * 0.02)) / (
+            self.CTO - self.CQ
+        )
+        g2 = math.log(0.98 * (1.0 - self.CK4) / (self.CK4 * 0.02)) / (
+            self.CTL - self.CTM
+        )
+        l1 = math.exp(max(min(g1 * (temp - self.CQ), 700.0), -700.0))
+        l2 = math.exp(max(min(g2 * (self.CTL - temp), 700.0), -700.0))
+        ka = self.CK1 * l1 / (1.0 + self.CK1 * (l1 - 1.0))
+        kb = self.CK4 * l2 / (1.0 + self.CK4 * (l2 - 1.0))
+        return ka * kb
+
+    def factor(self, temp: float) -> float:
+        return self._tl(temp) / self._ref
+
+
 def thornton_lessem(
     temp: float,
     CQ: float,
