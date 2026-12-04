@@ -1,24 +1,18 @@
-# Getting Started with PyPath v1.0.0
-
-## Prerequisites
-
-- Python 3.11 or higher
-- pip package manager
-- (Phase 1B) Enhanced integration with EwE native databases and extended I/O support
+# Getting Started with PyPath
 
 ## Installation
 
-PyPath v1.0.0 includes Phase 1C coupled spatial-dynamic enhancements, scenario optimization, and performance-gated workflows.
+Install PyPath from conda (Python 3.11 or later):
 
 ```bash
-pip install pypath-ewe
+micromamba create -n pypath -c razinka -c conda-forge python=3.12 pypath-ewe numba
+micromamba activate pypath
 ```
 
-For spatial modeling and interactive plots:
-
-```bash
-pip install pypath-ewe[spatial,interactive]
-```
+`numba` is optional; with it Ecosim runs compiled. Do not use
+`pip install pypath-ewe`: PyPI only has an early 0.3.0 build. See
+[Installation](installation.md) for the optional packages, the web app and
+installing from source.
 
 ## Your First Model
 
@@ -76,7 +70,7 @@ print(output.biomass.shape)
 
 ### 4. Choosing an Integration Method
 
-PyPath supports two integration methods:
+PyPath has two monthly integration methods, RK4 and Adams-Bashforth:
 
 ```python
 # Runge-Kutta 4 (default) — stable, self-starting
@@ -92,6 +86,21 @@ applies Rpath-style biomass bounds and dynamic fast equilibrium for
 NoIntegrate groups (detritus, fast-turnover species). Use `AB` when
 comparing results with EwE or Rpath, or when calibrating vulnerability
 parameters.
+
+It also has continuous solvers from SciPy: `method="lsoda"` (the choice for
+stiff models), `"dop853"`, `"radau"` or `"bdf"`. Their settings go in
+`solver_options`, and the run reports on them in `output.solver_info`.
+
+### Which rules the run follows
+
+A model read from an EwE database follows EwE's conventions
+(`compat="ewe"`); one built in Python or from CSV files follows Rpath's
+(`compat="rpath"`). The rule for fast-turnover groups in Ecosim follows the
+same choice. To set it yourself:
+
+```python
+scenario = rsim_scenario(model, params, years=range(1, 51), fast_group_rule="ewe")
+```
 
 ### 5. Pre-Balance Diagnostics
 
@@ -217,6 +226,8 @@ plt.show()
 
 ## Development Setup
 
+See also [Installation](installation.md#from-source).
+
 ```bash
 git clone https://github.com/razinkele/PyPath.git
 cd PyPath
@@ -246,17 +257,11 @@ output = rsim_run(scenario)
 
 See the [Autofix Guide](guides/autofix.md) for details.
 
-## What's New in v1.0.0
+## What's New
 
-The v1.0.0 release line introduces Phase 1C integration and optimization capabilities on top of the existing Ecopath/Ecosim/Ecospace stack:
-
-- **Coupled Ecosim-Ecospace state vectors** — initialize, roundtrip, and persist coupled runtime vectors with `pypath.spatial.coupling` and `rsim_run_spatial(..., initial_state_vector=..., store_state_vectors=True)`.
-- **Scenario optimization workflows** — rank management candidates with weighted objectives and risk-aware scoring in `pypath.analysis.scenario_optimizer`.
-- **Advanced Ecosim dynamics surfaces** — dedicated modules for recruitment, metabolism, fishing management, and sensitivity/uncertainty analysis.
-- **Performance benchmark gating** — deterministic benchmark tests plus CI regression checks with configurable thresholds (see [Performance Benchmarks](guides/performance-benchmarks.md)).
-- **Shiny UX enhancements** — topbar quick links now expose **About** and **Changelog** controls with visible app versioning.
-
-See the [API Reference](api/core.md), [Spatial API](api/spatial.md), and [Analysis API](api/analysis.md) for details.
+See [What's new since 1.0](whats-new.md) for what was added after 1.0, and
+the [changelog](https://github.com/razinkele/PyPath/blob/main/packages/pypath/CHANGELOG.md)
+for each release.
 
 ## Next Steps
 
@@ -268,5 +273,5 @@ See the [API Reference](api/core.md), [Spatial API](api/spatial.md), and [Analys
 - [API Reference](api/core.md) — Full API docs
 - [Time Series & Calibration](api/core.md#time-series-calibration) — Fitting to observed data
 - [Mediation Functions](api/core.md#mediation-functions) — Trophic mediation
-- [Monte Carlo & Sensitivity](api/core.md#pedigree-monte-carlo) — Uncertainty analysis
+- [Monte Carlo & Sensitivity](api/core.md#monte-carlo-sampling) — Uncertainty analysis
 

@@ -94,3 +94,13 @@ template for building custom IBM species.
     options:
       show_root_heading: true
       members_order: source
+
+## Visiting Stocks
+
+`VisitorSmeltIBM`, a `SmeltIBM` made of arrivals only: adults that arrive,
+feed, are eaten and leave, with no spawning in the system.
+
+::: pypath.ibm.visitor
+    options:
+      show_root_heading: true
+      members_order: source

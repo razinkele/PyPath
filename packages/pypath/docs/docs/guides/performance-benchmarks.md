@@ -4,8 +4,9 @@
 
 Since pypath-ewe 1.26.2 Ecosim's RK4 months run as one loop compiled with
 [numba](https://numba.pydata.org/), since 1.26.3 Ecospace's cells and months
-do too, and Adams-Bashforth (`method="AB"`) runs in the same compiled loop. Install the extra to get it: `pip install "pypath-ewe[numba]"` (the conda
-package includes numba). Without numba the same calculation runs in Python.
+do too, and Adams-Bashforth (`method="AB"`) runs in the same compiled loop. Install numba to get it: `conda install -c conda-forge numba` beside the
+conda package, which does not install numba itself (with pip,
+`pypath-ewe[numba]`). Without numba the same calculation runs in Python.
 
 The compiled month covers the EwE and Rpath rules' usual options (foraging
 arena, handling time, prey switching, nutrient limitation, multi-stanza groups,

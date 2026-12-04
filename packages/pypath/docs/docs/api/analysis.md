@@ -57,6 +57,24 @@ See also [Core API: Analysis & Network Indices](core.md#analysis-network-indices
 for `mixed_trophic_impact()` and `summarize_ecosim_output()`.
 
 
+## Keystoneness
+
+`keystoneness_index` (Libralato et al., 2006; EwE's KS1) is in
+[Core API: Analysis & Network Indices](core.md#analysis-network-indices).
+
+## SESPy Link
+
+Press interventions and loop strengths on an Ecopath model through
+[SESPy](https://github.com/razinkele/SESPy). SESPy is not a dependency of
+PyPath: each function imports it when called and, when it is missing, raises
+an `ImportError` with the install command. The results are impact indices,
+not predicted changes in biomass.
+
+::: pypath.analysis.sespy_link
+    options:
+      show_root_heading: true
+      members_order: source
+
 ## Scenario Optimization
 
 Risk-aware multi-objective scenario ranking helpers for coupled

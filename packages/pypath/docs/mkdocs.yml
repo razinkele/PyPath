@@ -53,7 +53,9 @@ markdown_extensions:
 
 nav:
   - Home: index.md
+  - Installation: installation.md
   - Getting Started: getting-started.md
+  - What's New: whats-new.md
   - Release Guides (legacy v0.5.3):
       - Overview: guides/phase1b_readme.md
       - Integration Workflows: guides/phase1b_integration.md
