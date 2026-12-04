@@ -25,7 +25,7 @@ forcing and moTot, imported diet, migration, link-based detritus under both
 rules (DetritusOut, DetPassedProp, DF once, pass-on) and fast-equilibrium
 groups, prey switching, UseVarPQ and a metabolic model (its multiplier is
 computed once a month in Python). :func:`unsupported_reason` names anything
-else (mediation, prey switching with link forcing, IBM groups, Ecospace keys,
+else (mediation, IBM groups, Ecospace keys,
 instrumentation, ...); ``rsim_run`` then keeps
 the Python step. Adams-Bashforth uses the same derivative and loop
 (:func:`_ab_month`); ``PYPATH_FAST_AB=0`` keeps its Python step alone.
@@ -150,8 +150,10 @@ else:  # pragma: no cover - the module is not used without numba
     I_SWITCH,
     I_HDEN_EXACT,
     I_VARPQ,
+    I_VLINK,
+    I_SLINK,
     I_N,
-) = range(28)
+) = range(30)
 
 # float64 scalars (FV)
 (F_COUPLED, F_NUT_BASE, F_NUT_PROP, F_NUT_SHAPE, F_SORWT, F_DT, F_HTOL, F_N) = range(8)
@@ -218,8 +220,10 @@ else:  # pragma: no cover - the module is not used without numba
     B_VV0,
     B_QQB0,
     B_SWA,
+    B_FLINK,
+    B_SLINK,
     B_N,
-) = range(12)
+) = range(14)
 
 # 1-D int64 arrays (AI)
 (J_LPREY, J_LPRED, J_DFROM, J_DTO, J_FFROM, J_FTO, J_N) = range(7)
@@ -638,13 +642,19 @@ def _deriv(y, IV, FV, A1, A2, AI, out_rates):
     QQc = A2[B_QQBASE]
     if IV[I_SWITCH] != 0:
         VVs, QQs = _switch(y, A2[B_VV0], A2[B_QQB0], A2[B_SWA], A1[A_SWPOW], A1[A_SWB0])
+        # then the month's link forcing, in deriv_vector's order
         if arena:
             VVc = np.empty_like(VVs)
             QQc = np.empty_like(QQs)
-            _arena_remap(VVs, QQs, Ftime, FPrey, VVc, QQc)
+            if IV[I_VLINK] != 0:
+                _arena_remap_links(VVs, QQs, A2[B_FLINK], VVc, QQc)
+            else:
+                _arena_remap(VVs, QQs, Ftime, FPrey, VVc, QQc)
         else:
             VVc = VVs
             QQc = QQs
+        if IV[I_SLINK] != 0:
+            VVc, QQc = _search_remap_links(VVc, QQc, A2[B_SLINK])
 
     # consumption (with EwE handling time: two passes around one Hden step;
     # on the continuous path Hden solved exactly at this state)
@@ -1075,8 +1085,7 @@ def unsupported_reason(
     """Why the compiled step cannot run these parameters, or None.
 
     ``scenario_forcing`` (the scenario's forcing object), when given, is
-    checked for link forcing, which the compiled step does not combine with
-    prey switching."""
+    checked for immigration forcing, which the compiled step does not run."""
     if not HAS_NUMBA:
         return "numba is not installed"
     if not isinstance(params, dict) or not isinstance(fishing, dict):
@@ -1095,10 +1104,6 @@ def unsupported_reason(
         and getattr(scenario_forcing, "ForcedImmig", None) is not None
     ):
         return "immigration forcing (ForcedImmig)"
-    if _switching(params) and scenario_forcing is not None:
-        for key in ("ForcedSearchLink", "ForcedVulLink"):
-            if getattr(scenario_forcing, key, None) is not None:
-                return f"prey switching with {key}"
     if params.get("_link_prey") is None or params.get("_link_pred") is None:
         return "no sparse link arrays"
     if params.get("DetLinkFrom") is None:
@@ -1337,20 +1342,27 @@ class FastRK4:
         a1[A_SEARCH] = search
 
         VV, QQbase = self.VV0, self.QQbase0
+        flink = slink = _D2
         if p.get("PREY_FTIME_ARENA", False):
             f_arena = np.ones(n)
             f_arena[1:] = Ftime[1:] * FPrey[1:]
             vul_link = forcing.get("ForcedVulLink")
             if vul_link is not None:
                 f_arena = f_arena[:, None] * np.asarray(vul_link, dtype=float)
+                if iv[I_SWITCH]:
+                    flink = _f64(f_arena)
+                    iv[I_VLINK] = 1
             VV, QQbase = ewe_prey_multiplier_arena(VV, QQbase, f_arena)
         search_link = forcing.get("ForcedSearchLink")
         if search_link is not None:
             VV, QQbase = ewe_link_search_arena(VV, QQbase, search_link)
+            if iv[I_SWITCH]:
+                slink = _f64(search_link)
+                iv[I_SLINK] = 1
         VV = _f64(VV)
         QQbase = _f64(QQbase)
         dd, ss, hs, ppw, prpw, hsw, vv0, qqb0, swa = self.a2_fixed
-        a2 = (VV, dd, QQbase, ss, hs, ppw, prpw, hsw, vv0, qqb0, swa)
+        a2 = (VV, dd, QQbase, ss, hs, ppw, prpw, hsw, vv0, qqb0, swa, flink, slink)
 
         a1[A_FBIO] = _f64(forcing.get("ForcedBio", np.zeros(n)))
         a1[A_FMORT] = _f64(fish_mort)
@@ -1864,6 +1876,48 @@ def _arena_remap(VV0, QQb0, ftime, fprey, VV, QQb):
             else:
                 QQb[r, j] = 0.0
             VV[r, j] = vv_new
+
+
+@_njit
+def _arena_remap_links(VV0, QQb0, f, VV, QQb):
+    """ewe_prey_multiplier_arena for a (prey, predator) f: the prey's
+    f x ForcedVulLink."""
+    for i in range(VV0.shape[0]):
+        for j in range(VV0.shape[1]):
+            VV[i, j] = VV0[i, j]
+            QQb[i, j] = QQb0[i, j]
+    for r in range(1, VV0.shape[0]):
+        for j in range(VV0.shape[1]):
+            fl = f[r, j]
+            if fl == 1.0:
+                continue
+            vv_old = VV0[r, j]
+            vv_new = 1.0 + (vv_old - 1.0) * (1.0 + fl) / 2.0
+            if vv_new > 0:
+                QQb[r, j] = QQb0[r, j] * vv_old * fl / vv_new
+            else:
+                QQb[r, j] = 0.0
+            VV[r, j] = vv_new
+
+
+@_njit
+def _search_remap_links(VV0, QQb0, sl):
+    """ewe_link_search_arena: VV' = 1 + (VV - 1) / s, QQbase' = QQbase VV
+    / VV'; s <= 0 stops the link. Returns new arrays."""
+    VV = VV0.copy()
+    QQb = QQb0.copy()
+    for r in range(1, VV0.shape[0]):
+        for j in range(VV0.shape[1]):
+            s = sl[r, j]
+            if s == 1.0:
+                continue
+            if s > 0:
+                vv_new = 1.0 + (VV0[r, j] - 1.0) / s
+                QQb[r, j] = QQb0[r, j] * VV0[r, j] / vv_new
+                VV[r, j] = vv_new
+            else:
+                QQb[r, j] = 0.0
+    return VV, QQb
 
 
 @_njit
@@ -2622,7 +2676,21 @@ class CompiledRun:
             raise _Unsupported("Ftime layout")
         VV0 = _f64(fast.VV0)
         dd, ss, hs, ppw, prpw, hsw, vv0, qqb0, swa = fast.a2_fixed
-        a2 = (VV0.copy(), dd, QQb0.copy(), ss, hs, ppw, prpw, hsw, vv0, qqb0, swa)
+        a2 = (
+            VV0.copy(),
+            dd,
+            QQb0.copy(),
+            ss,
+            hs,
+            ppw,
+            prpw,
+            hsw,
+            vv0,
+            qqb0,
+            swa,
+            _D2,
+            _D2,
+        )
         self.iv, self.fv, self.a1, self.a2 = iv, fv, a1, a2
         self.ai = fast.ai
         self.fast = fast

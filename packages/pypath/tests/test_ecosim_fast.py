@@ -102,6 +102,47 @@ def test_prey_switching_runs_compiled(name, monkeypatch):
     _assert_same(ref, out, 1e-13)
 
 
+@pytest.mark.parametrize("rule", ("ewe", "rpath"))
+@pytest.mark.parametrize("link", ("vul", "search", "both"))
+def test_prey_switching_with_link_forcing_runs_compiled(rule, link, monkeypatch):
+    """Prey switching with link forcing: the switched links, then the
+    month's link vulnerability and search forcing, as deriv_vector applies
+    them (link vulnerability needs the EwE arena, so it acts under 'ewe')."""
+    from pypath.core.ecopath import rpath
+    from pypath.core.ecosim import _run_setup, rsim_scenario
+    from pypath.examples import load_example_model
+
+    params = load_example_model("Central_Baltic")
+    sc = rsim_scenario(rpath(params), params, years=range(1, 4), fast_group_rule=rule)
+    n = len(sc.params.B_BaseRef)
+    nl = sc.params.NUM_LIVING
+    sp = np.zeros(n)
+    sp[1 : nl + 1 : 2] = np.linspace(0.5, 2.0, len(range(1, nl + 1, 2)))
+    sc.params.SwitchPower = sp
+    sc.forcing.ForcedSearch[:, 1 : nl + 1] *= 0.9
+    months = sc.forcing.ForcedSearch.shape[0]
+    rng = np.random.default_rng(7)
+    if link in ("vul", "both"):
+        vul = np.ones((months, n, n))
+        vul[:, 1 : nl + 1, 1 : nl + 1] = rng.uniform(0.6, 1.6, (nl, nl))
+        sc.forcing.ForcedVulLink = vul
+    if link in ("search", "both"):
+        srch = np.ones((months, n, n))
+        srch[:, 1 : nl + 1, 1 : nl + 1] = rng.uniform(0.5, 1.5, (nl, nl))
+        srch[:, 1, 2] = 0.0  # one link switched off
+        sc.forcing.ForcedSearchLink = srch
+    setup = _run_setup(sc, None)
+    assert (
+        ecosim_fast.unsupported_reason(
+            setup.params_dict, setup.fishing_dict, sc.forcing
+        )
+        is None
+    )
+    ref = _run(sc, False, monkeypatch)
+    out = _run(sc, True, monkeypatch)
+    _assert_same(ref, out, 1e-13)
+
+
 def test_on_month_runs_month_by_month(monkeypatch):
     sc = example_ecosim_scenario("Central_Baltic", years=range(1, 3))
     seen = []

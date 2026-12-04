@@ -34,16 +34,6 @@ SWITCH_NAMES = (
 _DERIV_VECTOR = deriv_vector  # the defined one, for the per-call check
 
 
-def _switching_with_link_forcing(pd: dict, forcing: dict) -> bool:
-    """Prey switching with link forcing: the compiled step does not combine
-    the two (ecosim_fast.unsupported_reason), so the month stays in Python."""
-    from pypath.core.ecosim_fast import _switching
-
-    return _switching(pd) and any(
-        forcing.get(key) is not None for key in ("ForcedSearchLink", "ForcedVulLink")
-    )
-
-
 def _hooks_intact() -> bool:
     """Whether deriv_vector here and in ecosim_deriv is the defined one: a
     replaced one (a test's spy) keeps the Python evaluation, which calls it."""
@@ -419,7 +409,6 @@ class ContinuousRHS:
             self._fast is not None
             and forcing_at is None
             and _hooks_intact()
-            and not _switching_with_link_forcing(self._pd, forcing_dict)
             # the compiled derivative adds the unscaled Immigration
             and forcing_dict.get("ForcedImmig") is None
         ):
