@@ -10,8 +10,8 @@ from source, as PyPI has only 0.3.0: see [Installation](../installation.md#from-
 
 The compiled month covers the EwE and Rpath rules' usual options (foraging
 arena, handling time, prey switching, nutrient limitation, multi-stanza groups,
-forcing, migration, detritus, fast-equilibrium groups). A run that uses
-mediation, IBM groups, UseVarPQ, a metabolic model, or prey switching together
+forcing, migration, detritus, fast-equilibrium groups, UseVarPQ, a metabolic
+model). A run that uses mediation, IBM groups, or prey switching together
 with link forcing (`ForcedSearchLink`, `ForcedVulLink`) keeps the Python step
 even with numba installed (`pypath.core.ecosim_fast.unsupported_reason` names the
 cause), and so takes the pre-1.26.2 time. The figures below are for runs on the

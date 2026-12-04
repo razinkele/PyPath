@@ -2527,6 +2527,51 @@ def fishing_mortality(
     return FishMort, _link_fish_rate
 
 
+def has_metabolic_model(params) -> bool:
+    """Whether ``params`` set a temperature and size metabolic model."""
+    return (
+        params.get("MetabolismModel") is not None
+        and params.get("MetabolicTemperature") is not None
+        and params.get("MetabolicBodyMass") is not None
+    )
+
+
+def metabolic_multiplier(params, act: np.ndarray) -> np.ndarray:
+    """The multiplier on other mortality: the activity-respiration forcing
+    ``act`` times, with a metabolic model set, the model's rate at the
+    groups' temperature over its rate at the reference temperature.
+
+    The model's inputs are fixed within a month, so the compiled step
+    (ecosim_fast) calls this once a month and deriv_vector per derivative.
+    Both use this one function, so they give the same bits."""
+    mult = act.copy()
+    if not has_metabolic_model(params):
+        return mult
+    n = act.shape[0]
+    model = params["MetabolismModel"]
+    try:
+        temp_arr = np.asarray(params["MetabolicTemperature"], dtype=float).reshape(-1)
+        mass_arr = np.asarray(params["MetabolicBodyMass"], dtype=float).reshape(-1)
+        if temp_arr.size == n and mass_arr.size == n:
+            ref_temp = model.temperature_dependence.reference_temperature
+            base_temp = np.full(n, ref_temp, dtype=float)
+            met_rates = model.compute_metabolic_rate_batch(
+                body_mass=mass_arr, temperature=temp_arr, activity_multiplier=act
+            )
+            baseline = model.compute_metabolic_rate_batch(
+                body_mass=mass_arr,
+                temperature=base_temp,
+                activity_multiplier=np.ones(n, dtype=float),
+            )
+            model_mult = np.where(baseline > 0.0, met_rates / baseline, 1.0)
+            mult *= np.where(
+                np.isfinite(model_mult) & (model_mult > 0.0), model_mult, 1.0
+            )
+    except Exception as err:
+        logger.debug("Metabolic model scaling skipped: %s", err)
+    return mult
+
+
 def deriv_vector(
     state: np.ndarray,
     params: dict,
@@ -3155,35 +3200,7 @@ def deriv_vector(
         1.0,
     )
 
-    _MetabolicMult = _forced_actresp_arr.copy()
-
-    # Optional model-based temperature + size metabolic scaling
-    _met_model = params.get("MetabolismModel", None)
-    _met_temp = params.get("MetabolicTemperature", None)
-    _met_mass = params.get("MetabolicBodyMass", None)
-    if _met_model is not None and _met_temp is not None and _met_mass is not None:
-        try:
-            temp_arr = np.asarray(_met_temp, dtype=float).reshape(-1)
-            mass_arr = np.asarray(_met_mass, dtype=float).reshape(-1)
-            if temp_arr.size == NUM_GROUPS + 1 and mass_arr.size == NUM_GROUPS + 1:
-                ref_temp = _met_model.temperature_dependence.reference_temperature
-                base_temp = np.full(NUM_GROUPS + 1, ref_temp, dtype=float)
-                met_rates = _met_model.compute_metabolic_rate_batch(
-                    body_mass=mass_arr,
-                    temperature=temp_arr,
-                    activity_multiplier=_forced_actresp_arr,
-                )
-                baseline = _met_model.compute_metabolic_rate_batch(
-                    body_mass=mass_arr,
-                    temperature=base_temp,
-                    activity_multiplier=np.ones(NUM_GROUPS + 1, dtype=float),
-                )
-                _model_mult = np.where(baseline > 0.0, met_rates / baseline, 1.0)
-                _MetabolicMult *= np.where(
-                    np.isfinite(_model_mult) & (_model_mult > 0.0), _model_mult, 1.0
-                )
-        except Exception as _met_err:
-            logger.debug("Metabolic model scaling skipped: %s", _met_err)
+    _MetabolicMult = metabolic_multiplier(params, _forced_actresp_arr)
 
     _M0_effective = _M0_safe * _MetabolicMult
     # Other mortality as it reaches detritus (see DETRITUS_MO_UNSCALED below).

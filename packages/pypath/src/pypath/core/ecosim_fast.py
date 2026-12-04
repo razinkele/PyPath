@@ -23,9 +23,10 @@ handling time (Hden), nutrient limitation, Rpath primary production,
 multi-stanza predator ratios, search-rate forcing, MoPred, other-mortality
 forcing and moTot, imported diet, migration, link-based detritus under both
 rules (DetritusOut, DetPassedProp, DF once, pass-on) and fast-equilibrium
-groups, prey switching. :func:`unsupported_reason` names anything else
-(mediation, prey switching with link forcing, IBM groups, Ecospace keys,
-UseVarPQ, metabolic models, instrumentation, ...); ``rsim_run`` then keeps
+groups, prey switching, UseVarPQ and a metabolic model (its multiplier is
+computed once a month in Python). :func:`unsupported_reason` names anything
+else (mediation, prey switching with link forcing, IBM groups, Ecospace keys,
+instrumentation, ...); ``rsim_run`` then keeps
 the Python step. Adams-Bashforth uses the same derivative and loop
 (:func:`_ab_month`); ``PYPATH_FAST_AB=0`` keeps its Python step alone.
 
@@ -46,6 +47,8 @@ from pypath.core.ecosim_deriv import (
     _rk4_fast_mask,
     ewe_link_search_arena,
     ewe_prey_multiplier_arena,
+    has_metabolic_model,
+    metabolic_multiplier,
 )
 
 FAST_RK4_ENV = "PYPATH_FAST_RK4"
@@ -146,8 +149,9 @@ else:  # pragma: no cover - the module is not used without numba
     I_PREDSEARCH,
     I_SWITCH,
     I_HDEN_EXACT,
+    I_VARPQ,
     I_N,
-) = range(27)
+) = range(28)
 
 # float64 scalars (FV)
 (F_COUPLED, F_NUT_BASE, F_NUT_PROP, F_NUT_SHAPE, F_SORWT, F_DT, F_HTOL, F_N) = range(8)
@@ -196,8 +200,10 @@ else:  # pragma: no cover - the module is not used without numba
     A_FASTMASK,
     A_SWPOW,
     A_SWB0,
+    A_VBK,
+    A_AEFF,
     A_N,
-) = range(43)
+) = range(45)
 
 # 2-D float64 arrays (A2)
 (
@@ -763,8 +769,19 @@ def _deriv(y, IV, FV, A1, A2, AI, out_rates):
     # living groups
     FM = A1[A_FMORT]
     GE = A1[A_GE]
+    GE0 = GE
     RM = A1[A_RECMULT]
     FMig = A1[A_FMIGR]
+    if IV[I_VARPQ] != 0:
+        # EwE6 UseVarPQ (deriv_vector): GE = AssimEff * Z / (Z + 3 K)
+        GE = GE.copy()
+        vbk = A1[A_VBK]
+        aeff = A1[A_AEFF]
+        for i in range(1, NL + 1):
+            if vbk[i] > 0.0 and aeff[i] > 0.0 and QB[i] > 0.0 and BB[i] > 0.0:
+                z = _row_pw_sum(QQ, i, 1, NL) / BB[i] + FM[i] + M0e[i]
+                if z > 0.0:
+                    GE[i] = aeff[i] * z / (z + 3.0 * vbk[i])
     for i in range(1, NL + 1):
         cons = 0.0
         for prey in range(0, NG + 1):
@@ -925,7 +942,8 @@ def _deriv(y, IV, FV, A1, A2, AI, out_rates):
         if i == 0:
             tl = 0.0
         if 1 <= i <= NL and not (PP_type[i] > 0) and QB[i] > 0:
-            ng[i] = GE[i] * fop + immig_gain[i]
+            # NetGain keeps the base GE (EwE SimGE); NetLoss the UseVarPQ GE
+            ng[i] = GE0[i] * fop + immig_gain[i]
             nl[i] = GE[i] * fop * RM[i] + immig_gain[i] - deriv[i]
         else:
             ng[i] = t
@@ -1041,7 +1059,6 @@ _FALSY_PARAMS = (
     "INSTRUMENT_GROUPS",
     "instrument_callback",
     "TRACE_DEBUG_GROUPS",
-    "UseVarPQ",
     "ibm_groups",
     "VERBOSE_INSTRUMENTATION",
 )
@@ -1067,11 +1084,6 @@ def unsupported_reason(
     for key in _FALSY_PARAMS:
         if params.get(key):
             return f"params[{key!r}] is set"
-    if params.get("MetabolismModel") is not None and (
-        params.get("MetabolicTemperature") is not None
-        and params.get("MetabolicBodyMass") is not None
-    ):
-        return "a metabolic model is set"
     if (
         scenario_forcing is not None
         and getattr(scenario_forcing, "ForcedImmig", None) is not None
@@ -1174,6 +1186,12 @@ class FastRK4:
         fast_mask = _rk4_fast_mask(p, n)
         iv[I_FAST] = int(bool(np.any(fast_mask)))
         iv[I_SWITCH] = int(_switching(p))
+        varpq = (
+            bool(p.get("UseVarPQ", False))
+            and p.get("VbK") is not None
+            and p.get("AssimEff") is not None
+        )
+        iv[I_VARPQ] = int(varpq)
         self.iv = iv
 
         fv = np.zeros(F_N)
@@ -1245,6 +1263,8 @@ class FastRK4:
         else:
             a1[A_SWPOW] = _D1
             a1[A_SWB0] = _D1
+        a1[A_VBK] = _f64(p["VbK"]) if varpq else _D1
+        a1[A_AEFF] = _f64(p["AssimEff"]) if varpq else _D1
         self.a1 = a1
         self.sw_a = _f64(sw_a)
 
@@ -1343,7 +1363,7 @@ class FastRK4:
         # other mortality (deriv_vector's sequence of array operations)
         act = _vec(forcing.get("ForcedActresp"), n, 1.0)
         act = np.where(np.isfinite(act) & (act > 0.0), act, 1.0)
-        m0e = self.M0_safe * act.copy()
+        m0e = self.M0_safe * metabolic_multiplier(p, act)
         m0d = m0e
         mo_pred = p.get("MoPred", None)
         if mo_pred is not None:
@@ -2434,6 +2454,16 @@ class CompiledRun:
         mt[T_FB] = fb
         mt[T_FMIG] = fmig
         mt[T_FRECS] = frecs
+        if has_metabolic_model(p):
+            # the month's activity forcing times the metabolic model's factor
+            fact = np.array(
+                [
+                    metabolic_multiplier(
+                        p, np.where(np.isfinite(r) & (r > 0.0), r, 1.0)
+                    )
+                    for r in np.asarray(fact, dtype=float)
+                ]
+            )
         mt[T_FACT] = fact
         mt[T_FPREY] = fprey
         mt[T_FSEARCH] = fsearch
