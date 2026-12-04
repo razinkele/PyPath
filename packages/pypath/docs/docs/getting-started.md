@@ -9,7 +9,7 @@ micromamba create -n pypath -c razinka -c conda-forge python=3.12 pypath-ewe num
 micromamba activate pypath
 ```
 
-`numba` is optional; with it most Ecosim runs are compiled (some options, such as mediation, keep the Python step). Do not use
+`numba` is optional; with it Ecosim runs are compiled (only the older `rsim_run(mediation=...)` functions keep the Python step, and runs with IBM groups compile the step but not the month loop). Do not use
 `pip install pypath-ewe`: PyPI only has an early 0.3.0 build. See
 [Installation](installation.md) for the optional packages, the web app and
 installing from source.

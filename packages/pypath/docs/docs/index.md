@@ -75,7 +75,7 @@ output = rsim_run(scenario, method="AB")
 | Feature | Description |
 |---------|-------------|
 | **Ecopath** | Mass-balance food web modeling with multi-stanza support |
-| **Ecosim** | Dynamic simulation using foraging arena theory (RK4, Adams-Bashforth and continuous solvers; numba-compiled when numba is installed, except for options such as mediation and IBM groups) |
+| **Ecosim** | Dynamic simulation using foraging arena theory (RK4, Adams-Bashforth and continuous solvers; numba-compiled when numba is installed, EwE mediation included; runs with IBM groups compile the step but keep the month loop in Python) |
 | **Ecospace** | Spatially-explicit modeling on regular, hexagonal, irregular and SHYFEM mesh grids, with EwE's movement and habitat rules and water transport |
 | **IBM** | Individual-based groups coupled to Ecosim monthly (Wisconsin bioenergetics, temperature-dependent appetite, size-structured predation, visiting stocks) |
 | **Autofix** | Automatic crash diagnostics and parameter repair for simulation stability |

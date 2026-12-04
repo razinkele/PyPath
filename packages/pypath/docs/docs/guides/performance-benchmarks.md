@@ -13,7 +13,8 @@ arena, handling time, prey switching, nutrient limitation, multi-stanza groups,
 forcing, link forcing, migration, detritus, fast-equilibrium groups, UseVarPQ,
 a metabolic model, EwE mediation). A run with IBM groups uses the compiled
 step, but its month loop stays in Python, because the IBM itself steps in Python
-once a month: such a run is about 2.5 times faster, not 20. A run that uses the older
+once a month: such a run is about 2.6 times faster, not 20 (see
+[Options compiled in 1.33](#options-compiled-in-133)). A run that uses the older
 `rsim_run(mediation=...)` functions keeps the Python step even with numba
 installed (`pypath.core.ecosim_fast.unsupported_reason` names the cause), and so
 takes the pre-1.26.2 time. The continuous solvers interpolate EwE mediation and
@@ -61,8 +62,33 @@ LSODA (30 s in Python), 3.7 s with BDF (12 s), 3.8 s with Radau (14 s) and
 time is solved by another algorithm to the same tolerance, so they agree to
 about the solver's tolerance.
 
+### Options compiled in 1.33
+
+Before pypath-ewe 1.33.1 the options below sent a run back to the Python step
+(the pre-1.26.2 time). Measured on 2026-12-05 on the Intel i9-10940X above,
+pypath-ewe 1.33.3 with the IBM month-start consumption compiled (#222), one
+thread: a 10-year Central Baltic run with RK4, the best of three after a
+warm-up run, the whole `rsim_run` included.
+
+| Option | Since | Python step | Compiled | Ratio |
+|---|---|---:|---:|---:|
+| none (for reference) | 1.26.2 | 0.285 s | 0.012 s | 24 x |
+| UseVarPQ | 1.33.1 | 0.328 s | 0.013 s | 26 x |
+| Metabolic model | 1.33.1 | 0.329 s | 0.020 s | 17 x |
+| Prey switching with link forcing | 1.33.1 | 0.420 s | 0.017 s | 25 x |
+| EwE mediation (EweMediation) | 1.33.2 | 0.309 s | 0.013 s | 23 x |
+| One IBM group (a stub IBM) | 1.33.3 | 0.340 s | 0.129 s | 2.6 x |
+
+The compiled runs match the Python step exactly, except with prey switching,
+where they agree to about 1e-15 (numba's power function), as before 1.33. The
+metabolic model's multiplier is computed once a month in Python. The IBM row
+times a stub IBM that eats a share of what Ecosim offers it; a real IBM such
+as `SmeltIBM` adds its own time, which stays in Python.
+
 What is not faster:
 
+- **The older mediation functions** (`rsim_run(mediation=...)`) keep the
+  Python step.
 - **Continuous runs with forcing interpolated within the month** keep the
   Python evaluation. Runs with feeding-time adjustment are compiled but
   repack the month's inputs at each evaluation, so they gain less (LT2022:
