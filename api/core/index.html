@@ -24769,7 +24769,8 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
 <span class="normal">4388</span>
 <span class="normal">4389</span>
 <span class="normal">4390</span>
-<span class="normal">4391</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rsim_run</span><span class="p">(</span>
+<span class="normal">4391</span>
+<span class="normal">4392</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rsim_run</span><span class="p">(</span>
     <span class="n">scenario</span><span class="p">:</span> <span class="n">RsimScenario</span><span class="p">,</span>
     <span class="n">method</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"RK4"</span><span class="p">,</span>
     <span class="n">years</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">range</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -25251,7 +25252,7 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
         <span class="p">):</span>
             <span class="n">_fast_ab</span> <span class="o">=</span> <span class="n">_ecosim_fast</span><span class="o">.</span><span class="n">FastRK4</span><span class="p">(</span><span class="n">params_dict</span><span class="p">,</span> <span class="n">fishing_dict</span><span class="p">)</span>
     <span class="c1"># ... and the whole monthly loop compiled (ecosim_fast.CompiledRun) when</span>
-    <span class="c1"># the run has no fleet dynamics, Ecotracer or mediation</span>
+    <span class="c1"># the run has no fleet dynamics, Ecotracer, mediation or IBM groups</span>
     <span class="n">_compiled</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">_fast_loop</span> <span class="o">=</span> <span class="n">_fast_rk4</span> <span class="k">if</span> <span class="n">_fast_rk4</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">_fast_ab</span>
     <span class="k">if</span> <span class="p">(</span>
@@ -25259,6 +25260,7 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
         <span class="ow">and</span> <span class="n">ecotracer</span> <span class="ow">is</span> <span class="kc">None</span>
         <span class="ow">and</span> <span class="n">fleet_dynamics</span> <span class="ow">is</span> <span class="kc">None</span>
         <span class="ow">and</span> <span class="n">mediation</span> <span class="ow">is</span> <span class="kc">None</span>
+        <span class="ow">and</span> <span class="ow">not</span> <span class="n">_ibm_run</span>  <span class="c1"># the IBM steps in Python each month</span>
     <span class="p">):</span>
         <span class="n">_compiled</span> <span class="o">=</span> <span class="n">_ecosim_fast</span><span class="o">.</span><span class="n">CompiledRun</span><span class="o">.</span><span class="n">build</span><span class="p">(</span>
             <span class="n">scenario</span><span class="p">,</span>
