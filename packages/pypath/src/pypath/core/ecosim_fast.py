@@ -25,10 +25,12 @@ forcing and moTot, imported diet, migration, link-based detritus under both
 rules (DetritusOut, DetPassedProp, DF once, pass-on) and fast-equilibrium
 groups, prey switching, UseVarPQ, a metabolic model (its multiplier is
 computed once a month in Python) and EwE mediation (EweMediation, with EwE's
-single-precision lookup). :func:`unsupported_reason` names anything else (the
-older mediation functions, interpolated mediation, IBM groups, Ecospace keys,
-instrumentation, ...); ``rsim_run`` then keeps
-the Python step. Adams-Bashforth uses the same derivative and loop
+single-precision lookup) and IBM groups under rsim_run's monthly coupling
+(the IBM steps in Python once a month; the step holds its group and charges
+its prey with the IBM's consumption, and the month loop stays in Python).
+:func:`unsupported_reason` names anything else (the older mediation functions,
+interpolated mediation, Ecospace keys, instrumentation, ...); ``rsim_run``
+then keeps the Python step. Adams-Bashforth uses the same derivative and loop
 (:func:`_ab_month`); ``PYPATH_FAST_AB=0`` keeps its Python step alone.
 
 Setting the environment variable ``PYPATH_FAST_RK4=0`` (or ``false``,
@@ -158,8 +160,9 @@ else:  # pragma: no cover - the module is not used without numba
     I_MEDV,
     I_MEDS,
     I_MED_NE,
+    I_IBM,
     I_N,
-) = range(34)
+) = range(35)
 
 # float64 scalars (FV)
 (F_COUPLED, F_NUT_BASE, F_NUT_PROP, F_NUT_SHAPE, F_SORWT, F_DT, F_HTOL, F_N) = range(8)
@@ -236,8 +239,9 @@ else:  # pragma: no cover - the module is not used without numba
     B_MPTS,
     B_MW,
     B_MWF,
+    B_IBMQ,
     B_N,
-) = range(17)
+) = range(18)
 
 # 1-D int64 arrays (AI)
 (
@@ -251,8 +255,9 @@ else:  # pragma: no cover - the module is not used without numba
     J_MPRED,
     J_MSHAPE,
     J_MAPP,
+    J_IBM,
     J_N,
-) = range(11)
+) = range(12)
 
 _D1 = np.zeros(1)
 _D2 = np.zeros((1, 1))
@@ -805,6 +810,16 @@ def _deriv(y, IV, FV, A1, A2, AI, out_rates):
         if suns[i] != 0.0:
             pp[i] = QQ[0, i] * ppf[i]
 
+    # IBM groups (monthly coupling): the column holds the IBM's own
+    # consumption over the month as a constant rate, in place of Ecosim's
+    ibm = AI[J_IBM]
+    if IV[I_IBM] != 0:
+        ibmq = A2[B_IBMQ]
+        for i in range(1, NL + 1):
+            if ibm[i] != 0:
+                for r in range(n):
+                    QQ[r, i] = ibmq[r, i]
+
     # other mortality, moTot
     M0e = A1[A_M0E]
     M0d = A1[A_M0D]
@@ -850,6 +865,11 @@ def _deriv(y, IV, FV, A1, A2, AI, out_rates):
                 if z > 0.0:
                     GE[i] = aeff[i] * z / (z + 3.0 * vbk[i])
     for i in range(1, NL + 1):
+        if IV[I_IBM] != 0 and ibm[i] != 0:
+            # held: its biomass is the IBM's, written at the month's end
+            if out_rates.shape[0] >= 12:
+                out_rates[7, i] = 0.0
+            continue
         cons = 0.0
         for prey in range(0, NG + 1):
             cons += QQ[prey, i]
@@ -871,11 +891,15 @@ def _deriv(y, IV, FV, A1, A2, AI, out_rates):
     emig_loss = np.zeros(n)
     if IV[I_EMIG] != 0:
         for i in range(1, NL + 1):
+            if IV[I_IBM] != 0 and ibm[i] != 0:
+                continue  # the IBM's individuals carry its migration
             emig_loss[i] = emig[i] * BB[i]
             deriv[i] -= emig_loss[i]
     immig_gain = np.zeros(n)
     if IV[I_IMMIG] != 0:
         for i in range(1, NL + 1):
+            if IV[I_IBM] != 0 and ibm[i] != 0:
+                continue
             immig_gain[i] = immig[i]
             deriv[i] += immig_gain[i]
 
@@ -1125,7 +1149,6 @@ _FALSY_PARAMS = (
     "INSTRUMENT_GROUPS",
     "instrument_callback",
     "TRACE_DEBUG_GROUPS",
-    "ibm_groups",
     "VERBOSE_INSTRUMENTATION",
 )
 
@@ -1149,6 +1172,11 @@ def unsupported_reason(
     for key in _FALSY_PARAMS:
         if params.get(key):
             return f"params[{key!r}] is set"
+    ibm = params.get("ibm_groups")
+    if ibm:
+        nl = int(params.get("NUM_LIVING", 0))
+        if not all(isinstance(i, (int, np.integer)) and 1 <= i <= nl for i in ibm):
+            return "IBM groups outside the living groups"
     med = params.get("EweMediation")
     if med is not None:
         if params.get("MEDIATION_INTERPOLATE"):
@@ -1369,6 +1397,11 @@ class FastRK4:
             np.ascontiguousarray(fish_from.astype(np.int64)),
             np.ascontiguousarray(fish_to.astype(np.int64)),
         ) + self.med_links
+        ibm_mask = np.zeros(n, dtype=np.int64)
+        for i in p.get("ibm_groups") or {}:
+            ibm_mask[int(i)] = 1
+        self.ai = self.ai + (ibm_mask,)
+        self.ibm = [int(i) for i in p.get("ibm_groups") or {}]
         self.det_input = det_input
         self.first = np.zeros((5, n))
         self.last = np.zeros((5, n))
@@ -1484,6 +1517,27 @@ class FastRK4:
             flink,
             slink,
         ) + self.a2_med
+        if self.ibm:
+            # the month's IBM consumption (rsim_run's step_ibm_groups_month);
+            # None (the month-start call) leaves the column empty
+            ibmq = np.zeros((n, n))
+            monthly = p.get("_ibm_monthly")
+            if monthly is None:
+                raise ValueError(
+                    "IBM groups on the compiled step need rsim_run's monthly "
+                    "coupling (params['_ibm_monthly'])"
+                )
+            ibm_dt = p.get("_dt", 1 / 12)
+            for i in self.ibm:
+                res = monthly.get(i)
+                if res is not None:
+                    cons = np.asarray(res.consumption_by_prey, dtype=float)
+                    m = min(len(cons), n - 1)
+                    ibmq[1 : m + 1, i] = cons[:m] / ibm_dt
+            iv[I_IBM] = 1
+            a2 = a2 + (ibmq,)
+        else:
+            a2 = a2 + (_D2,)
         if iv[I_MED]:
             eff = forcing.get("MediationEffort", forcing.get("ForcedEffort"))
             if eff is None:
@@ -2924,20 +2978,24 @@ class CompiledRun:
         VV0 = _f64(fast.VV0)
         dd, ss, hs, ppw, prpw, hsw, vv0, qqb0, swa = fast.a2_fixed
         a2 = (
-            VV0.copy(),
-            dd,
-            QQb0.copy(),
-            ss,
-            hs,
-            ppw,
-            prpw,
-            hsw,
-            vv0,
-            qqb0,
-            swa,
-            np.ones((n, n)) if rf[R_VLINK] else _D2,
-            np.ones((n, n)) if rf[R_SLINK] else _D2,
-        ) + fast.a2_med
+            (
+                VV0.copy(),
+                dd,
+                QQb0.copy(),
+                ss,
+                hs,
+                ppw,
+                prpw,
+                hsw,
+                vv0,
+                qqb0,
+                swa,
+                np.ones((n, n)) if rf[R_VLINK] else _D2,
+                np.ones((n, n)) if rf[R_SLINK] else _D2,
+            )
+            + fast.a2_med
+            + (_D2,)
+        )
         # with prey switching or mediation the derivative applies the link
         # forcing itself
         per_deriv = bool(iv[I_SWITCH]) or bool(iv[I_MED])

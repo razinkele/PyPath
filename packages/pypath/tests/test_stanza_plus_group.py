@@ -333,10 +333,10 @@ def test_stanza_feeding_time_denominator_is_b0_times_the_index_ratio(monkeypatch
 
 def test_the_feeding_time_rates_come_from_the_first_stage_only_where_that_is_the_same_run():
     """RK4's first stage is the start-of-month Derivt, so its rates serve the
-    feeding-time update. With IBM groups a derivative call also advances the
-    individuals, so the separate call stays; so it does under AB."""
+    feeding-time update. IBM groups step once a month outside the derivative,
+    so they do not change that; AB has no such stage and keeps the call."""
     from pypath.core.ecosim import _ftime_rates_from_first_stage as from_stage
 
     assert from_stage("RK4", {}) and from_stage("rk4", {"ibm_groups": {}})
-    assert not from_stage("RK4", {"ibm_groups": {3: object()}})
+    assert from_stage("RK4", {"ibm_groups": {3: object()}})
     assert not from_stage("AB", {}) and not from_stage("LSODA", {})
