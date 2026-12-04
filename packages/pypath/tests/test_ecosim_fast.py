@@ -6,6 +6,7 @@ the stanza update's exp and power round differently in numba and NumPy.
 """
 
 import inspect
+import warnings
 
 import numpy as np
 import pytest
@@ -348,7 +349,7 @@ def test_unsupported_options_fall_back():
         ("_mediation", object()),
         ("MEDIATION_INTERPOLATE", True),
         ("UseVarPQ", True),  # with VbK too short (below)
-        ("ibm_groups", {1: object()}),
+        ("ibm_groups", {999: object()}),  # outside the living groups
         ("INSTRUMENT_GROUPS", [1]),
     ):
         q = dict(p)
@@ -373,3 +374,109 @@ def test_consumption_copy_matches_deriv_kernel():
     copy = inspect.getsource(ecosim_fast._consumption_flat.py_func)
     strip = lambda s: s.split(":", 1)[1].split('"""', 2)[2]  # noqa: E731
     assert strip(src) == strip(copy)
+
+
+class _FeedingIBM:
+    """A stub IBM that eats a share of what Ecosim offers it and grows on it,
+    so its biomass and consumption follow the run's state month by month."""
+
+    def __new__(cls, group, n_groups):
+        from pypath.ibm.base import IBMGroup, IBMStepResult
+
+        class Feeding(IBMGroup):
+            def __init__(self):
+                super().__init__(group, n_groups)
+                self.b = None
+                self.calls = 0
+
+            def initialize_from_ecosim(self, biomass, params, n_super_individuals=500):
+                self.b = biomass
+
+            def get_aggregate_biomass(self):
+                return self.b
+
+            def get_consumption_by_prey(self):
+                return np.zeros(n_groups)
+
+            def apply_migration(self, immigration, emigration_rate, dt):
+                self.b = self.b * np.exp(-emigration_rate * dt) + immigration * dt
+
+            def compute_step(
+                self,
+                prey_available,
+                predation_pressure,
+                env_forcing,
+                dt,
+                spatial_context=None,
+            ):
+                self.calls += 1
+                eaten = 0.8 * np.asarray(prey_available, dtype=float) * dt
+                self.b = (
+                    self.b * (1.0 - 0.5 * predation_pressure * dt) + 0.2 * eaten.sum()
+                )
+                return IBMStepResult(
+                    biomass=self.b,
+                    production=0.0,
+                    consumption_by_prey=eaten,
+                    mortality_count=0.0,
+                    recruitment_count=0.0,
+                )
+
+        return Feeding()
+
+
+@pytest.mark.parametrize("migration", [False, True])
+@pytest.mark.parametrize("name", ["toy", "Central_Baltic"])
+def test_ibm_groups_run_on_the_compiled_step(name, migration, monkeypatch):
+    """IBM groups (monthly coupling) run on the compiled step, bit for bit
+    with the Python step; the IBM itself steps in Python once a month."""
+    if name == "toy":
+        from tests.ibm_toy_support import SMELT, _scenario
+
+        def make():
+            sc, _ = _scenario()
+            return sc, SMELT
+
+    else:
+
+        def make():
+            sc = example_ecosim_scenario(name, years=range(1, 4))
+            # mysids: a consumer that is preyed on and is no stanza group
+            return sc, list(sc.params.spname).index("Mysids")
+
+    def scenario():
+        sc, g = make()
+        n = sc.params.NUM_GROUPS
+        if migration:
+            imm = np.zeros(n + 1)
+            emig = np.zeros(n + 1)
+            imm[g], emig[g] = 0.01, 0.3
+            sc.params.Immigration, sc.params.Emig = imm, emig
+        stub = _FeedingIBM(g, n)
+        stub.initialize_from_ecosim(float(sc.start_state.Biomass[g]), None)
+        sc.params.ibm_groups = {g: stub}
+        return sc, stub
+
+    calls = []
+    orig = ecosim_fast.FastRK4.month
+
+    def spy(self, *a, **k):
+        calls.append(1)
+        return orig(self, *a, **k)
+
+    monkeypatch.setattr(ecosim_fast.FastRK4, "month", spy)
+    sc, stub = scenario()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ref = _run(sc, False, monkeypatch)
+        sc2, stub2 = scenario()
+        out = _run(sc2, True, monkeypatch)
+    assert calls, "the compiled step did not run"
+    assert stub.calls == stub2.calls > 0
+    _assert_same(ref, out, 0)
+    # the IBM feeds: its prey are not where they would be without it
+    sc3, _ = make()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        plain = _run(sc3, True, monkeypatch)
+    assert not np.allclose(plain.out_Biomass, out.out_Biomass)

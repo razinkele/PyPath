@@ -2959,11 +2959,11 @@ def _ftime_rates_from_first_stage(method: str, params_dict: dict) -> bool:
     and of the handling time a separate call would leave as it found it, so
     its rates are the same numbers: one derivative call in five saved.
 
-    Not with IBM groups: every derivative call there also advances the
-    individuals, so a call less is another run. Adams-Bashforth has no such
-    stage and keeps the call.
+    IBM groups step once a month outside the derivative (rsim_run's
+    monthly coupling), so a derivative call less leaves them as they are.
+    Adams-Bashforth has no such stage and keeps the call.
     """
-    return method.upper() == "RK4" and not params_dict.get("ibm_groups")
+    return method.upper() == "RK4"
 
 
 def rsim_run(
@@ -3448,7 +3448,7 @@ def rsim_run(
         ):
             _fast_ab = _ecosim_fast.FastRK4(params_dict, fishing_dict)
     # ... and the whole monthly loop compiled (ecosim_fast.CompiledRun) when
-    # the run has no fleet dynamics, Ecotracer or mediation
+    # the run has no fleet dynamics, Ecotracer, mediation or IBM groups
     _compiled = None
     _fast_loop = _fast_rk4 if _fast_rk4 is not None else _fast_ab
     if (
@@ -3456,6 +3456,7 @@ def rsim_run(
         and ecotracer is None
         and fleet_dynamics is None
         and mediation is None
+        and not _ibm_run  # the IBM steps in Python each month
     ):
         _compiled = _ecosim_fast.CompiledRun.build(
             scenario,
