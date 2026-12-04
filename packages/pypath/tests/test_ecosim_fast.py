@@ -123,14 +123,14 @@ def test_link_forcing_runs_compiled(rule, link, switching, monkeypatch):
         sc.params.SwitchPower = sp
     sc.forcing.ForcedSearch[:, 1 : nl + 1] *= 0.9
     months = sc.forcing.ForcedSearch.shape[0]
-    rng = np.random.default_rng(7)
+    rng = np.random.default_rng(7)  # multipliers differ month by month
     if link in ("vul", "both"):
         vul = np.ones((months, n, n))
-        vul[:, 1 : nl + 1, 1 : nl + 1] = rng.uniform(0.6, 1.6, (nl, nl))
+        vul[:, 1 : nl + 1, 1 : nl + 1] = rng.uniform(0.6, 1.6, (months, nl, nl))
         sc.forcing.ForcedVulLink = vul
     if link in ("search", "both"):
         srch = np.ones((months, n, n))
-        srch[:, 1 : nl + 1, 1 : nl + 1] = rng.uniform(0.5, 1.5, (nl, nl))
+        srch[:, 1 : nl + 1, 1 : nl + 1] = rng.uniform(0.5, 1.5, (months, nl, nl))
         srch[:, 1, 2] = 0.0  # one link switched off
         srch[:, 2, 3] = np.nan  # a NaN multiplier leaves its link alone
         sc.forcing.ForcedSearchLink = srch
