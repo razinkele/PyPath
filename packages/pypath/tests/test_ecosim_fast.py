@@ -130,6 +130,7 @@ def test_prey_switching_with_link_forcing_runs_compiled(rule, link, monkeypatch)
         srch = np.ones((months, n, n))
         srch[:, 1 : nl + 1, 1 : nl + 1] = rng.uniform(0.5, 1.5, (nl, nl))
         srch[:, 1, 2] = 0.0  # one link switched off
+        srch[:, 2, 3] = np.nan  # a NaN multiplier leaves its link alone
         sc.forcing.ForcedSearchLink = srch
     setup = _run_setup(sc, None)
     assert (

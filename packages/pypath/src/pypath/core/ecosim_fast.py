@@ -1915,7 +1915,7 @@ def _search_remap_links(VV0, QQb0, sl):
                 vv_new = 1.0 + (VV0[r, j] - 1.0) / s
                 QQb[r, j] = QQb0[r, j] * VV0[r, j] / vv_new
                 VV[r, j] = vv_new
-            else:
+            elif s <= 0:  # NaN leaves the link as it is, as in Python
                 QQb[r, j] = 0.0
     return VV, QQb
 
