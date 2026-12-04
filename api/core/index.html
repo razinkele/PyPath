@@ -24770,7 +24770,13 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
 <span class="normal">4389</span>
 <span class="normal">4390</span>
 <span class="normal">4391</span>
-<span class="normal">4392</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rsim_run</span><span class="p">(</span>
+<span class="normal">4392</span>
+<span class="normal">4393</span>
+<span class="normal">4394</span>
+<span class="normal">4395</span>
+<span class="normal">4396</span>
+<span class="normal">4397</span>
+<span class="normal">4398</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rsim_run</span><span class="p">(</span>
     <span class="n">scenario</span><span class="p">:</span> <span class="n">RsimScenario</span><span class="p">,</span>
     <span class="n">method</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"RK4"</span><span class="p">,</span>
     <span class="n">years</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">range</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -25325,15 +25331,21 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
                 <span class="n">_series</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">_series</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
                 <span class="n">forcing_dict</span><span class="p">[</span><span class="n">_key</span><span class="p">]</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">_series</span><span class="p">[</span><span class="nb">min</span><span class="p">(</span><span class="n">month</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">_series</span><span class="p">))</span> <span class="o">-</span> <span class="mi">1</span><span class="p">])</span>
             <span class="n">params_dict</span><span class="p">[</span><span class="s2">"_ibm_monthly"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="n">i</span><span class="p">:</span> <span class="kc">None</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">_ibm_run</span><span class="p">}</span>
-            <span class="n">_ibm_rates</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
-            <span class="k">with</span> <span class="n">_frozen_hden</span><span class="p">(</span><span class="n">params_dict</span><span class="p">):</span>
-                <span class="n">deriv_vector</span><span class="p">(</span>
-                    <span class="n">month_start_state</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span>
-                    <span class="n">params_dict</span><span class="p">,</span>
-                    <span class="n">forcing_dict</span><span class="p">,</span>
-                    <span class="n">fishing_dict</span><span class="p">,</span>
-                    <span class="n">rates</span><span class="o">=</span><span class="n">_ibm_rates</span><span class="p">,</span>
-                <span class="p">)</span>
+            <span class="n">_ibm_fast</span> <span class="o">=</span> <span class="n">_fast_rk4</span> <span class="k">if</span> <span class="n">_fast_rk4</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">_fast_ab</span>
+            <span class="k">if</span> <span class="n">_ibm_fast</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="c1"># the compiled derivative's consumption, as deriv_vector's</span>
+                <span class="n">_ibm_qq</span> <span class="o">=</span> <span class="n">_ibm_fast</span><span class="o">.</span><span class="n">consumption</span><span class="p">(</span><span class="n">month_start_state</span><span class="p">,</span> <span class="n">forcing_dict</span><span class="p">,</span> <span class="n">dt</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">_ibm_rates</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+                <span class="k">with</span> <span class="n">_frozen_hden</span><span class="p">(</span><span class="n">params_dict</span><span class="p">):</span>
+                    <span class="n">deriv_vector</span><span class="p">(</span>
+                        <span class="n">month_start_state</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span>
+                        <span class="n">params_dict</span><span class="p">,</span>
+                        <span class="n">forcing_dict</span><span class="p">,</span>
+                        <span class="n">fishing_dict</span><span class="p">,</span>
+                        <span class="n">rates</span><span class="o">=</span><span class="n">_ibm_rates</span><span class="p">,</span>
+                    <span class="p">)</span>
+                <span class="n">_ibm_qq</span> <span class="o">=</span> <span class="n">_ibm_rates</span><span class="p">[</span><span class="s2">"QQ"</span><span class="p">]</span>
             <span class="n">_ibm_immig</span> <span class="o">=</span> <span class="n">params_dict</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"Immigration"</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">_ibm_immig</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">forcing_dict</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ForcedImmig"</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">_ibm_immig</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">_ibm_immig</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span>
@@ -25341,7 +25353,7 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
                 <span class="p">)</span>
             <span class="n">_ibm_results</span> <span class="o">=</span> <span class="n">step_ibm_groups_month</span><span class="p">(</span>
                 <span class="n">_ibm_run</span><span class="p">,</span>
-                <span class="n">_ibm_rates</span><span class="p">[</span><span class="s2">"QQ"</span><span class="p">],</span>
+                <span class="n">_ibm_qq</span><span class="p">,</span>
                 <span class="n">month_start_state</span><span class="p">,</span>
                 <span class="n">forcing_dict</span><span class="p">,</span>
                 <span class="n">dt</span><span class="p">,</span>
