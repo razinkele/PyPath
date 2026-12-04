@@ -3521,15 +3521,21 @@ def rsim_run(
                 _series = np.asarray(_series, dtype=float)
                 forcing_dict[_key] = float(_series[min(month, len(_series)) - 1])
             params_dict["_ibm_monthly"] = {i: None for i in _ibm_run}
-            _ibm_rates: dict = {}
-            with _frozen_hden(params_dict):
-                deriv_vector(
-                    month_start_state.copy(),
-                    params_dict,
-                    forcing_dict,
-                    fishing_dict,
-                    rates=_ibm_rates,
-                )
+            _ibm_fast = _fast_rk4 if _fast_rk4 is not None else _fast_ab
+            if _ibm_fast is not None:
+                # the compiled derivative's consumption, as deriv_vector's
+                _ibm_qq = _ibm_fast.consumption(month_start_state, forcing_dict, dt)
+            else:
+                _ibm_rates: dict = {}
+                with _frozen_hden(params_dict):
+                    deriv_vector(
+                        month_start_state.copy(),
+                        params_dict,
+                        forcing_dict,
+                        fishing_dict,
+                        rates=_ibm_rates,
+                    )
+                _ibm_qq = _ibm_rates["QQ"]
             _ibm_immig = params_dict.get("Immigration")
             if _ibm_immig is not None and forcing_dict.get("ForcedImmig") is not None:
                 _ibm_immig = np.asarray(_ibm_immig, dtype=float) * np.asarray(
@@ -3537,7 +3543,7 @@ def rsim_run(
                 )
             _ibm_results = step_ibm_groups_month(
                 _ibm_run,
-                _ibm_rates["QQ"],
+                _ibm_qq,
                 month_start_state,
                 forcing_dict,
                 dt,
