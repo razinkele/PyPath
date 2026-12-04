@@ -113,9 +113,9 @@ def test_feeding_time_states_run_compiled(monkeypatch):
     np.testing.assert_allclose(out.out_Biomass, ref.out_Biomass, rtol=1e-7)
 
 
-def test_switching_with_link_forcing_stays_in_python(monkeypatch):
-    """Prey switching with link forcing keeps the Python evaluation (the
-    compiled step does not combine them), as on the RK4 path."""
+def test_switching_with_link_forcing_runs_compiled(monkeypatch):
+    """Prey switching with link forcing on the compiled evaluation: the
+    switched links, then the link forcing, as deriv_vector applies them."""
     sc = _scenario("Curonian_Lagoon", "rpath", 2)
     n = len(sc.params.B_BaseRef)
     nl = sc.params.NUM_LIVING
@@ -127,6 +127,6 @@ def test_switching_with_link_forcing_stays_in_python(monkeypatch):
     link[:, 1, 2] = 0.0  # one link switched off
     sc.forcing.ForcedSearchLink = link
     out, rhs = _rhs_of_run(sc, monkeypatch)
-    assert rhs._fast is not None and rhs._fast_packed is None
+    assert rhs._fast is not None and rhs._fast_packed is not None
     ref = _python_run(sc, monkeypatch)
-    assert np.array_equal(ref.out_Biomass, out.out_Biomass)
+    np.testing.assert_allclose(out.out_Biomass, ref.out_Biomass, rtol=1e-7)
