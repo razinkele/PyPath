@@ -1522,8 +1522,10 @@ CRASH_THRESHOLD = 1e-4
     T_FRATE,
     T_FCATCH,
     T_FREPL,
+    T_VLINK,
+    T_SLINK,
     T_N,
-) = range(13)
+) = range(15)
 
 # run flags (RF, int64)
 (
@@ -1550,8 +1552,10 @@ CRASH_THRESHOLD = 1e-4
     R_MO_UNSCALED,
     R_AB,
     R_CATCH_LOGMEAN,
+    R_VLINK,
+    R_SLINK,
     R_N,
-) = range(24)
+) = range(26)
 
 # run 1-D float arrays (RA)
 (
@@ -2148,7 +2152,34 @@ def _run_months(
                     s_has[i] = 0.0
         # the arena remapping of VV and QQbase by the prey's Ftime x forcing
         if has_arena:
-            _arena_remap(VV0, QQb0, ftime, fprey, VVw, QQbw)
+            if RF[R_VLINK] != 0:
+                # the prey's f x the month's link vulnerability forcing
+                fl = A2[B_FLINK]
+                vl = MT[T_VLINK]
+                for r in range(n):
+                    fr = ftime[r] * fprey[r] if r > 0 else 1.0
+                    for j in range(n):
+                        fl[r, j] = fr * vl[mi, r * n + j]
+                _arena_remap_links(VV0, QQb0, fl, VVw, QQbw)
+            else:
+                _arena_remap(VV0, QQb0, ftime, fprey, VVw, QQbw)
+        elif RF[R_SLINK] != 0:
+            for r in range(n):
+                for j in range(n):
+                    VVw[r, j] = VV0[r, j]
+                    QQbw[r, j] = QQb0[r, j]
+        if RF[R_SLINK] != 0:
+            # then the month's link search forcing
+            sl = A2[B_SLINK]
+            st = MT[T_SLINK]
+            for r in range(n):
+                for j in range(n):
+                    sl[r, j] = st[mi, r * n + j]
+            vs, qs = _search_remap_links(VVw, QQbw, sl)
+            for r in range(n):
+                for j in range(n):
+                    VVw[r, j] = vs[r, j]
+                    QQbw[r, j] = qs[r, j]
         # forced biomass replaces the state
         for i in range(n):
             if fbio[i] > 0:
@@ -2452,9 +2483,20 @@ class CompiledRun:
         NL = int(params.NUM_LIVING)
         if n != fast.n:
             raise _Unsupported("group count")
-        for key in ("ForcedSearchLink", "ForcedVulLink", "ForcedImmig"):
-            if getattr(forcing, key, None) is not None:
-                raise _Unsupported(key)
+        if getattr(forcing, "ForcedImmig", None) is not None:
+            raise _Unsupported("ForcedImmig")
+        # link forcing, one flattened (n x n) row a month
+        link_tables = {}
+        for key in ("ForcedVulLink", "ForcedSearchLink"):
+            arr = getattr(forcing, key, None)
+            if arr is None:
+                continue
+            arr = np.asarray(arr, dtype=float)
+            if arr.ndim != 3 or arr.shape[0] < n_months or arr.shape[1:] != (n, n):
+                raise _Unsupported(f"{key} layout")
+            link_tables[key] = arr[:n_months].reshape(n_months, n * n)
+        if "ForcedVulLink" in link_tables and not p.get("PREY_FTIME_ARENA", False):
+            del link_tables["ForcedVulLink"]  # deriv_vector ignores it then
         if not isinstance(setup.ftime, np.ndarray) or setup.ftime.dtype != np.float64:
             raise _Unsupported("Ftime")
 
@@ -2533,6 +2575,8 @@ class CompiledRun:
         mt[T_FRATE] = t_frate
         mt[T_FCATCH] = t_fcatch
         mt[T_FREPL] = t_frepl
+        mt[T_VLINK] = link_tables.get("ForcedVulLink", _D2)
+        mt[T_SLINK] = link_tables.get("ForcedSearchLink", _D2)
         self.mt = tuple(np.ascontiguousarray(a, dtype=np.float64) for a in mt)
 
         # ---- run flags and arrays -----------------------------------------------
@@ -2540,6 +2584,8 @@ class CompiledRun:
         rf[R_NMONTHS] = n_months
         rf[R_HAS_FMORT] = 1
         rf[R_HAS_ACT] = 1
+        rf[R_VLINK] = int("ForcedVulLink" in link_tables)
+        rf[R_SLINK] = int("ForcedSearchLink" in link_tables)
         mo_pred = p.get("MoPred", None)
         mo_arr = np.zeros(n)
         if mo_pred is not None:
@@ -2688,9 +2734,12 @@ class CompiledRun:
             vv0,
             qqb0,
             swa,
-            _D2,
-            _D2,
+            np.ones((n, n)) if rf[R_VLINK] else _D2,
+            np.ones((n, n)) if rf[R_SLINK] else _D2,
         )
+        # with prey switching the derivative applies the link forcing itself
+        iv[I_VLINK] = int(bool(iv[I_SWITCH]) and bool(rf[R_VLINK]))
+        iv[I_SLINK] = int(bool(iv[I_SWITCH]) and bool(rf[R_SLINK]))
         self.iv, self.fv, self.a1, self.a2 = iv, fv, a1, a2
         self.ai = fast.ai
         self.fast = fast
