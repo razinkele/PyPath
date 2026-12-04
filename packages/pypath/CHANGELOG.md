@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.33.3 (2026-12-04)
+
+### Performance Improvements
+
+- **ecosim**: Run IBM groups on the compiled step
+  ([`e165d7a`](https://github.com/razinkele/PyPath/commit/e165d7a7f20ac0693776d25e0a7c30f489987c58))
+
+
 ## v1.33.2 (2026-12-04)
 
 ### Performance Improvements

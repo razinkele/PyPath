@@ -1,4 +1,4 @@
-{% set version = "1.33.2" %}
+{% set version = "1.33.3" %}
 
 package:
   name: pypath-ewe
