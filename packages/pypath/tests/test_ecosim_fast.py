@@ -117,6 +117,82 @@ def test_on_month_runs_month_by_month(monkeypatch):
         _run(sc, True, monkeypatch, on_month=stop)
 
 
+def _with_var_pq(sc):
+    """UseVarPQ on every consumer, K spread over the groups."""
+    p = sc.params
+    nl = p.NUM_LIVING
+    qb = np.asarray(p.FtimeQBOpt, dtype=float)
+    pb = np.asarray(p.PBopt, dtype=float)
+    vbk = np.zeros(len(qb))
+    aeff = np.zeros(len(qb))
+    for i in range(1, nl + 1):
+        if qb[i] > 0 and pb[i] > 0:
+            vbk[i] = 0.2 + 0.05 * (i % 7)
+            aeff[i] = pb[i] / qb[i] * (pb[i] + 3 * vbk[i]) / pb[i]
+    p.VbK, p.AssimEff, p.UseVarPQ = vbk, aeff, True
+    sc.forcing.ForcedSearch[:, 1 : nl + 1] *= 0.9  # off the base: Z moves
+    return sc
+
+
+def _with_metabolic_model(sc):
+    """A Q10 metabolic model with groups at different temperatures, and a
+    seasonal activity-respiration forcing on top."""
+    from pypath.core.metabolism import MetabolicModel, TemperatureDependence
+
+    p = sc.params
+    n = p.NUM_GROUPS + 1
+    p.MetabolismModel = MetabolicModel(
+        base_metabolism=0.2,
+        mass_exponent=0.75,
+        reference_mass=1.0,
+        temperature_dependence=TemperatureDependence(
+            q10_coefficient=2.0, reference_temperature=10.0
+        ),
+        activity_budget=1.0,
+    )
+    p.MetabolicTemperature = 8.0 + np.arange(n) % 9
+    p.MetabolicBodyMass = 0.5 + np.arange(n) % 4
+    months = sc.forcing.ForcedActresp.shape[0]
+    season = 1.0 + 0.2 * np.sin(np.arange(months) * 2 * np.pi / 12)
+    sc.forcing.ForcedActresp[:] = season[:, None]
+    return sc
+
+
+@pytest.mark.parametrize("name", EXAMPLES)
+@pytest.mark.parametrize("option", ("var_pq", "metabolic"))
+@pytest.mark.parametrize("loop", ("compiled", "step"))
+def test_var_pq_and_metabolic_model_run_compiled(name, option, loop, monkeypatch):
+    """UseVarPQ and a metabolic model on the compiled path, in the compiled
+    month loop and in the compiled step inside rsim_run's loop."""
+    sc = example_ecosim_scenario(name, years=range(1, 4))
+    sc = _with_var_pq(sc) if option == "var_pq" else _with_metabolic_model(sc)
+    from pypath.core.ecosim import _run_setup
+
+    setup = _run_setup(sc, None)
+    assert (
+        ecosim_fast.unsupported_reason(
+            setup.params_dict, setup.fishing_dict, sc.forcing
+        )
+        is None
+    )
+    if loop == "step":
+        monkeypatch.setattr(
+            ecosim_fast.CompiledRun, "build", classmethod(lambda *a: None)
+        )
+    ref = _run(sc, False, monkeypatch)
+    out = _run(sc, True, monkeypatch)
+    # the option changes the run (else the test would prove nothing) ...
+    if option == "var_pq":
+        sc.params.UseVarPQ = False
+    else:
+        sc.params.MetabolismModel = None
+    plain = _run(sc, False, monkeypatch)  # same forcing, the option off
+    assert not np.allclose(ref.out_Biomass, plain.out_Biomass, rtol=1e-6)
+    # ... and the compiled path follows the Python step (bit for bit in the
+    # step; the compiled loop's stanza update rounds differently)
+    _assert_same(ref, out, 0 if loop == "step" else 1e-13)
+
+
 def test_unsupported_options_fall_back():
     sc = example_ecosim_scenario("Curonian_Lagoon", years=range(1, 3))
     from pypath.core.ecosim import _run_setup
@@ -126,12 +202,14 @@ def test_unsupported_options_fall_back():
     assert ecosim_fast.unsupported_reason(p, fd) is None
     for key, value in (
         ("_mediation", object()),
-        ("UseVarPQ", True),
+        ("UseVarPQ", True),  # with VbK too short (below)
         ("ibm_groups", {1: object()}),
         ("INSTRUMENT_GROUPS", [1]),
     ):
         q = dict(p)
         q[key] = value
+        if key == "UseVarPQ":
+            q["VbK"] = q["AssimEff"] = np.zeros(2)
         assert ecosim_fast.unsupported_reason(q, fd), key
 
 
