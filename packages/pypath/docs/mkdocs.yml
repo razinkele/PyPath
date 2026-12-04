@@ -56,9 +56,6 @@ nav:
   - Installation: installation.md
   - Getting Started: getting-started.md
   - What's New: whats-new.md
-  - Release Guides (legacy v0.5.3):
-      - Overview: guides/phase1b_readme.md
-      - Integration Workflows: guides/phase1b_integration.md
   - API Reference:
       - Core (Ecopath/Ecosim): api/core.md
       - I/O: api/io.md
@@ -66,6 +63,7 @@ nav:
       - IBM: api/ibm.md
       - Analysis: api/analysis.md
   - Guides:
+      - Parity with EwE 6, EwE-F and Rpath: guides/parity.md
       - IBM Parameterization: guides/ibm-parameterization.md
       - Autofix & Crash Repair: guides/autofix.md
       - Performance Benchmarks: guides/performance-benchmarks.md
