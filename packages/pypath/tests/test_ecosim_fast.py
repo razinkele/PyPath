@@ -104,7 +104,8 @@ def test_prey_switching_runs_compiled(name, monkeypatch):
 
 @pytest.mark.parametrize("rule", ("ewe", "rpath"))
 @pytest.mark.parametrize("link", ("vul", "search", "both"))
-def test_prey_switching_with_link_forcing_runs_compiled(rule, link, monkeypatch):
+@pytest.mark.parametrize("switching", (True, False))
+def test_link_forcing_runs_compiled(rule, link, switching, monkeypatch):
     """Prey switching with link forcing: the switched links, then the
     month's link vulnerability and search forcing, as deriv_vector applies
     them (link vulnerability needs the EwE arena, so it acts under 'ewe')."""
@@ -116,19 +117,20 @@ def test_prey_switching_with_link_forcing_runs_compiled(rule, link, monkeypatch)
     sc = rsim_scenario(rpath(params), params, years=range(1, 4), fast_group_rule=rule)
     n = len(sc.params.B_BaseRef)
     nl = sc.params.NUM_LIVING
-    sp = np.zeros(n)
-    sp[1 : nl + 1 : 2] = np.linspace(0.5, 2.0, len(range(1, nl + 1, 2)))
-    sc.params.SwitchPower = sp
+    if switching:
+        sp = np.zeros(n)
+        sp[1 : nl + 1 : 2] = np.linspace(0.5, 2.0, len(range(1, nl + 1, 2)))
+        sc.params.SwitchPower = sp
     sc.forcing.ForcedSearch[:, 1 : nl + 1] *= 0.9
     months = sc.forcing.ForcedSearch.shape[0]
-    rng = np.random.default_rng(7)
+    rng = np.random.default_rng(7)  # multipliers differ month by month
     if link in ("vul", "both"):
         vul = np.ones((months, n, n))
-        vul[:, 1 : nl + 1, 1 : nl + 1] = rng.uniform(0.6, 1.6, (nl, nl))
+        vul[:, 1 : nl + 1, 1 : nl + 1] = rng.uniform(0.6, 1.6, (months, nl, nl))
         sc.forcing.ForcedVulLink = vul
     if link in ("search", "both"):
         srch = np.ones((months, n, n))
-        srch[:, 1 : nl + 1, 1 : nl + 1] = rng.uniform(0.5, 1.5, (nl, nl))
+        srch[:, 1 : nl + 1, 1 : nl + 1] = rng.uniform(0.5, 1.5, (months, nl, nl))
         srch[:, 1, 2] = 0.0  # one link switched off
         srch[:, 2, 3] = np.nan  # a NaN multiplier leaves its link alone
         sc.forcing.ForcedSearchLink = srch
@@ -139,8 +141,19 @@ def test_prey_switching_with_link_forcing_runs_compiled(rule, link, monkeypatch)
         )
         is None
     )
+    # the whole month loop is compiled (CompiledRun), not just the step
+    built = []
+    build = ecosim_fast.CompiledRun.build.__func__
+
+    def spy(cls, *a, **k):
+        run = build(cls, *a, **k)
+        built.append(run)
+        return run
+
+    monkeypatch.setattr(ecosim_fast.CompiledRun, "build", classmethod(spy))
     ref = _run(sc, False, monkeypatch)
     out = _run(sc, True, monkeypatch)
+    assert built and built[-1] is not None
     _assert_same(ref, out, 1e-13)
 
 
