@@ -157,6 +157,95 @@ def test_link_forcing_runs_compiled(rule, link, switching, monkeypatch):
     _assert_same(ref, out, 1e-13)
 
 
+def _with_mediation(sc):
+    """EwE mediation: two shapes, group and fleet mediators, search-rate and
+    vulnerability links (two functions on one link), effort that changes."""
+    from tests.test_ewe_mediation import SHAPE_A, SHAPE_B, _mediation
+
+    p = sc.params
+    n = p.NUM_GROUPS + 1
+    nl = p.NUM_LIVING
+    g = int(p.NUM_GEARS)
+    w = np.zeros((2, n))
+    w[0, 1] = 1.0
+    w[0, 3] = 0.5
+    w[1, 2] = 1.0
+    fw = np.zeros((2, g + 1))
+    fw[1, 1] = 0.7  # the first gear mediates shape 1
+    links = [
+        (2, 1, 0, 1),  # search rate
+        (3, 4, 1, 2),  # vulnerability
+        (4, 5, 0, 2),
+        (4, 5, 1, 2),  # two functions on one link
+        (5, 6, 1, 1),
+    ]
+    p.EweMediation = _mediation(
+        np.vstack([SHAPE_A, SHAPE_B]), [300, 500], w, links, p.B_BaseRef, fw
+    )
+    eff = np.asarray(sc.fishing.ForcedEffort, dtype=float)
+    eff[12:, 1] *= 1.6
+    sc.fishing.ForcedEffort = eff
+    sc.forcing.ForcedSearch[:, 1 : nl + 1] *= 0.9
+    return sc
+
+
+@pytest.mark.parametrize("extra", ("none", "links", "switching"))
+@pytest.mark.parametrize("loop", ("compiled", "step"))
+def test_ewe_mediation_runs_compiled(extra, loop, monkeypatch):
+    """EwE mediation on the compiled path (EwE rule), alone, with link
+    forcing and with prey switching; the whole loop is compiled."""
+    from pypath.core.ecopath import rpath
+    from pypath.core.ecosim import _run_setup, rsim_scenario
+    from pypath.examples import load_example_model
+
+    params = load_example_model("Central_Baltic")
+    sc = rsim_scenario(rpath(params), params, years=range(1, 4), fast_group_rule="ewe")
+    sc = _with_mediation(sc)
+    n = len(sc.params.B_BaseRef)
+    nl = sc.params.NUM_LIVING
+    months = sc.forcing.ForcedSearch.shape[0]
+    rng = np.random.default_rng(3)
+    if extra == "links":
+        vul = np.ones((months, n, n))
+        vul[:, 1 : nl + 1, 1 : nl + 1] = rng.uniform(0.7, 1.4, (months, nl, nl))
+        sc.forcing.ForcedVulLink = vul
+        srch = np.ones((months, n, n))
+        srch[:, 1 : nl + 1, 1 : nl + 1] = rng.uniform(0.7, 1.3, (months, nl, nl))
+        sc.forcing.ForcedSearchLink = srch
+    elif extra == "switching":
+        sp = np.zeros(n)
+        sp[1 : nl + 1 : 2] = 1.5
+        sc.params.SwitchPower = sp
+    setup = _run_setup(sc, None)
+    assert (
+        ecosim_fast.unsupported_reason(
+            setup.params_dict, setup.fishing_dict, sc.forcing
+        )
+        is None
+    )
+    built = []
+    build = ecosim_fast.CompiledRun.build.__func__
+
+    def spy(cls, *a, **k):
+        run = None if loop == "step" else build(cls, *a, **k)
+        built.append(run)
+        return run
+
+    monkeypatch.setattr(ecosim_fast.CompiledRun, "build", classmethod(spy))
+    ref = _run(sc, False, monkeypatch)
+    out = _run(sc, True, monkeypatch)
+    if loop == "compiled":
+        assert built and built[-1] is not None
+    # mediation changes the run
+    sc.params.EweMediation = None
+    plain = _run(sc, False, monkeypatch)
+    assert not np.allclose(ref.out_Biomass, plain.out_Biomass, rtol=1e-6)
+    # bit for bit in the step, but switching's power (b ** s) and the loop's
+    # stanza update round differently in numba
+    exact = loop == "step" and extra != "switching"
+    _assert_same(ref, out, 0 if exact else 1e-13)
+
+
 def test_on_month_runs_month_by_month(monkeypatch):
     sc = example_ecosim_scenario("Central_Baltic", years=range(1, 3))
     seen = []
@@ -257,6 +346,7 @@ def test_unsupported_options_fall_back():
     assert ecosim_fast.unsupported_reason(p, fd) is None
     for key, value in (
         ("_mediation", object()),
+        ("MEDIATION_INTERPOLATE", True),
         ("UseVarPQ", True),  # with VbK too short (below)
         ("ibm_groups", {1: object()}),
         ("INSTRUMENT_GROUPS", [1]),
@@ -265,6 +355,8 @@ def test_unsupported_options_fall_back():
         q[key] = value
         if key == "UseVarPQ":
             q["VbK"] = q["AssimEff"] = np.zeros(2)
+        if key == "MEDIATION_INTERPOLATE":
+            q["EweMediation"] = object()
         assert ecosim_fast.unsupported_reason(q, fd), key
 
 

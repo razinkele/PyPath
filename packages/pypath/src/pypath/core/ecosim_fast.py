@@ -23,9 +23,10 @@ handling time (Hden), nutrient limitation, Rpath primary production,
 multi-stanza predator ratios, search-rate forcing, MoPred, other-mortality
 forcing and moTot, imported diet, migration, link-based detritus under both
 rules (DetritusOut, DetPassedProp, DF once, pass-on) and fast-equilibrium
-groups, prey switching, UseVarPQ and a metabolic model (its multiplier is
-computed once a month in Python). :func:`unsupported_reason` names anything
-else (mediation, IBM groups, Ecospace keys,
+groups, prey switching, UseVarPQ, a metabolic model (its multiplier is
+computed once a month in Python) and EwE mediation (EweMediation, with EwE's
+single-precision lookup). :func:`unsupported_reason` names anything else (the
+older mediation functions, interpolated mediation, IBM groups, Ecospace keys,
 instrumentation, ...); ``rsim_run`` then keeps
 the Python step. Adams-Bashforth uses the same derivative and loop
 (:func:`_ab_month`); ``PYPATH_FAST_AB=0`` keeps its Python step alone.
@@ -36,6 +37,7 @@ Setting the environment variable ``PYPATH_FAST_RK4=0`` (or ``false``,
 
 from __future__ import annotations
 
+import math
 import os
 from typing import Optional
 
@@ -152,8 +154,12 @@ else:  # pragma: no cover - the module is not used without numba
     I_VARPQ,
     I_VLINK,
     I_SLINK,
+    I_MED,
+    I_MEDV,
+    I_MEDS,
+    I_MED_NE,
     I_N,
-) = range(30)
+) = range(34)
 
 # float64 scalars (FV)
 (F_COUPLED, F_NUT_BASE, F_NUT_PROP, F_NUT_SHAPE, F_SORWT, F_DT, F_HTOL, F_N) = range(8)
@@ -204,8 +210,13 @@ else:  # pragma: no cover - the module is not used without numba
     A_SWB0,
     A_VBK,
     A_AEFF,
+    A_MIMB,
+    A_MXB,
+    A_MYB,
+    A_MUSED,
+    A_MEFF,
     A_N,
-) = range(45)
+) = range(50)
 
 # 2-D float64 arrays (A2)
 (
@@ -222,11 +233,26 @@ else:  # pragma: no cover - the module is not used without numba
     B_SWA,
     B_FLINK,
     B_SLINK,
+    B_MPTS,
+    B_MW,
+    B_MWF,
     B_N,
-) = range(14)
+) = range(17)
 
 # 1-D int64 arrays (AI)
-(J_LPREY, J_LPRED, J_DFROM, J_DTO, J_FFROM, J_FTO, J_N) = range(7)
+(
+    J_LPREY,
+    J_LPRED,
+    J_DFROM,
+    J_DTO,
+    J_FFROM,
+    J_FTO,
+    J_MPREY,
+    J_MPRED,
+    J_MSHAPE,
+    J_MAPP,
+    J_N,
+) = range(11)
 
 _D1 = np.zeros(1)
 _D2 = np.zeros((1, 1))
@@ -640,21 +666,52 @@ def _deriv(y, IV, FV, A1, A2, AI, out_rates):
     # the link matrices: prey switching at this biomass, then the arena
     VVc = A2[B_VV]
     QQc = A2[B_QQBASE]
-    if IV[I_SWITCH] != 0:
-        VVs, QQs = _switch(y, A2[B_VV0], A2[B_QQB0], A2[B_SWA], A1[A_SWPOW], A1[A_SWB0])
-        # then the month's link forcing, in deriv_vector's order
+    if IV[I_SWITCH] != 0 or IV[I_MED] != 0:
+        if IV[I_SWITCH] != 0:
+            VVs, QQs = _switch(
+                y, A2[B_VV0], A2[B_QQB0], A2[B_SWA], A1[A_SWPOW], A1[A_SWB0]
+            )
+        else:
+            VVs = A2[B_VV0]
+            QQs = A2[B_QQB0]
+        # EwE mediation at this biomass and the month's effort
+        if IV[I_MED] != 0:
+            mvals = _med_values(y, A1, A2, IV[I_MED_NE])
+            mv, ms = _med_links(mvals, AI, n, IV[I_MEDV] != 0, IV[I_MEDS] != 0)
+        # then the month's link forcing and the mediation, in deriv_vector's
+        # order: vulnerability with the arena, then search rate
+        two_d = IV[I_VLINK] != 0 or IV[I_MEDV] != 0
         if arena:
             VVc = np.empty_like(VVs)
             QQc = np.empty_like(QQs)
-            if IV[I_VLINK] != 0:
-                _arena_remap_links(VVs, QQs, A2[B_FLINK], VVc, QQc)
+            if two_d:
+                f2 = np.empty_like(VVs)
+                fl = A2[B_FLINK]
+                for r in range(n):
+                    fr = Ftime[r] * FPrey[r] if r > 0 else 1.0
+                    for j in range(n):
+                        t = fl[r, j] if IV[I_VLINK] != 0 else fr
+                        if IV[I_MEDV] != 0:
+                            t = t * mv[r, j]
+                        f2[r, j] = t
+                _arena_remap_links(VVs, QQs, f2, VVc, QQc)
             else:
                 _arena_remap(VVs, QQs, Ftime, FPrey, VVc, QQc)
         else:
             VVc = VVs
             QQc = QQs
-        if IV[I_SLINK] != 0:
-            VVc, QQc = _search_remap_links(VVc, QQc, A2[B_SLINK])
+        if IV[I_SLINK] != 0 or IV[I_MEDS] != 0:
+            if IV[I_SLINK] != 0 and IV[I_MEDS] != 0:
+                s2 = np.empty_like(VVc)
+                sl = A2[B_SLINK]
+                for r in range(n):
+                    for j in range(n):
+                        s2[r, j] = sl[r, j] * ms[r, j]
+            elif IV[I_SLINK] != 0:
+                s2 = A2[B_SLINK]
+            else:
+                s2 = ms
+            VVc, QQc = _search_remap_links(VVc, QQc, s2)
 
     # consumption (with EwE handling time: two passes around one Hden step;
     # on the continuous path Hden solved exactly at this state)
@@ -1060,7 +1117,6 @@ def _rk4_month(state, IV, FV, A1, A2, AI, first, last, cbio):
 
 _FALSY_PARAMS = (
     "_mediation",
-    "EweMediation",
     "_eat_eff",
     "_nut_base",
     "_KERNEL_VECTOR",
@@ -1093,6 +1149,17 @@ def unsupported_reason(
     for key in _FALSY_PARAMS:
         if params.get(key):
             return f"params[{key!r}] is set"
+    med = params.get("EweMediation")
+    if med is not None:
+        if params.get("MEDIATION_INTERPOLATE"):
+            return "interpolated mediation (MEDIATION_INTERPOLATE)"
+        if params.get("_mediation_density_scale", 1.0) != 1.0:
+            return "mediation density scale"
+        if getattr(med, "used", None) is None or getattr(med, "xbase", None) is None:
+            return "EweMediation is not set up"
+        n = int(params.get("NUM_GROUPS", -1)) + 1
+        if np.shape(med.weights) != (len(med.used), n):
+            return "EweMediation weights are not (shapes, groups)"
     if params.get("UseVarPQ"):
         need = int(params.get("NUM_LIVING", 0)) + 1
         for key in ("VbK", "AssimEff"):
@@ -1276,6 +1343,7 @@ class FastRK4:
             a1[A_SWB0] = _D1
         a1[A_VBK] = _f64(p["VbK"]) if varpq else _D1
         a1[A_AEFF] = _f64(p["AssimEff"]) if varpq else _D1
+        self._pack_mediation(p, n, iv, a1)
         self.a1 = a1
         self.sw_a = _f64(sw_a)
 
@@ -1300,10 +1368,49 @@ class FastRK4:
             np.ascontiguousarray(np.asarray(p["DetLinkTo"]).astype(np.int64)),
             np.ascontiguousarray(fish_from.astype(np.int64)),
             np.ascontiguousarray(fish_to.astype(np.int64)),
-        )
+        ) + self.med_links
         self.det_input = det_input
         self.first = np.zeros((5, n))
         self.last = np.zeros((5, n))
+
+    def _pack_mediation(self, p, n, iv, a1):
+        """EweMediation's shapes, weights and links as kernel arrays. EwE
+        mediation acts only with the EwE arena (deriv_vector skips it
+        otherwise)."""
+        med = p.get("EweMediation")
+        ints = np.zeros(0, dtype=np.int64)
+        self.med_links = (ints, ints, ints, ints)
+        self.a2_med = (_D2, _D2, _D2)
+        for k in (A_MIMB, A_MXB, A_MYB, A_MUSED, A_MEFF):
+            a1[k] = _D1
+        if med is None or not p.get("PREY_FTIME_ARENA", False) or not med.links:
+            return
+        n_shapes = len(med.used)
+        w = np.asarray(med.weights, dtype=np.float32).astype(np.float64)
+        if w.shape != (n_shapes, n):
+            raise ValueError("EweMediation weights are not (shapes, groups)")
+        fw = med.fleet_weights
+        fw = (
+            _D2
+            if fw is None
+            else _f64(np.asarray(fw, dtype=np.float32).astype(np.float64))
+        )
+        if fw is not _D2 and fw.shape[0] != n_shapes:
+            raise ValueError("EweMediation fleet weights are not (shapes, gears)")
+        links = np.asarray(med.links, dtype=np.int64).reshape(-1, 4)
+        self.med_links = tuple(np.ascontiguousarray(links[:, k]) for k in range(4))
+        self.a2_med = (
+            _f64(np.asarray(med.points, dtype=np.float32).astype(np.float64)),
+            _f64(w),
+            fw,
+        )
+        a1[A_MIMB] = _f64(np.asarray(med.imedbase, dtype=np.float64))
+        a1[A_MXB] = _f64(np.asarray(med.xbase, dtype=np.float32).astype(np.float64))
+        a1[A_MYB] = _f64(np.asarray(med.ybase, dtype=np.float32).astype(np.float64))
+        a1[A_MUSED] = _f64(np.asarray(med.used, dtype=np.float64))
+        iv[I_MED] = 1
+        iv[I_MEDS] = int(np.any(links[:, 3] == 1))
+        iv[I_MEDV] = int(np.any(links[:, 3] == 2))
 
     def month(self, forcing: dict, fish_mort, link_fish_rate, n_steps, dt):
         """Pack the month's inputs (the same arithmetic as deriv_vector)."""
@@ -1349,20 +1456,42 @@ class FastRK4:
             vul_link = forcing.get("ForcedVulLink")
             if vul_link is not None:
                 f_arena = f_arena[:, None] * np.asarray(vul_link, dtype=float)
-                if iv[I_SWITCH]:
+                if iv[I_SWITCH] or iv[I_MED]:
                     flink = _f64(f_arena)
                     iv[I_VLINK] = 1
             VV, QQbase = ewe_prey_multiplier_arena(VV, QQbase, f_arena)
         search_link = forcing.get("ForcedSearchLink")
         if search_link is not None:
             VV, QQbase = ewe_link_search_arena(VV, QQbase, search_link)
-            if iv[I_SWITCH]:
+            if iv[I_SWITCH] or iv[I_MED]:
                 slink = _f64(search_link)
                 iv[I_SLINK] = 1
         VV = _f64(VV)
         QQbase = _f64(QQbase)
         dd, ss, hs, ppw, prpw, hsw, vv0, qqb0, swa = self.a2_fixed
-        a2 = (VV, dd, QQbase, ss, hs, ppw, prpw, hsw, vv0, qqb0, swa, flink, slink)
+        a2 = (
+            VV,
+            dd,
+            QQbase,
+            ss,
+            hs,
+            ppw,
+            prpw,
+            hsw,
+            vv0,
+            qqb0,
+            swa,
+            flink,
+            slink,
+        ) + self.a2_med
+        if iv[I_MED]:
+            eff = forcing.get("MediationEffort", forcing.get("ForcedEffort"))
+            if eff is None:
+                iv[I_MED_NE] = 0
+                a1[A_MEFF] = _D1
+            else:
+                a1[A_MEFF] = _f64(np.asarray(eff, dtype=float).reshape(-1))
+                iv[I_MED_NE] = len(a1[A_MEFF])
 
         a1[A_FBIO] = _f64(forcing.get("ForcedBio", np.zeros(n)))
         a1[A_FMORT] = _f64(fish_mort)
@@ -1524,8 +1653,9 @@ CRASH_THRESHOLD = 1e-4
     T_FREPL,
     T_VLINK,
     T_SLINK,
+    T_MEFF,
     T_N,
-) = range(15)
+) = range(16)
 
 # run flags (RF, int64)
 (
@@ -1883,6 +2013,63 @@ def _arena_remap(VV0, QQb0, ftime, fprey, VV, QQb):
 
 
 @_njit
+def _med_values(y, A1, A2, ne):
+    """EweMediation.values (EwE's single-precision lookup) at biomass y and
+    the month's effort A1[A_MEFF] (its first ``ne`` gears; the rest at the
+    base effort, 1)."""
+    pts = A2[B_MPTS]
+    W = A2[B_MW]
+    WF = A2[B_MWF]
+    imb = A1[A_MIMB]
+    xb = A1[A_MXB]
+    yb = A1[A_MYB]
+    used = A1[A_MUSED]
+    eff = A1[A_MEFF]
+    n_shapes = pts.shape[0]
+    n_pts = pts.shape[1]
+    fleets = WF.shape[0] == n_shapes
+    out = np.ones(n_shapes)
+    for s in range(n_shapes):
+        if used[s] == 0.0:
+            continue
+        x = np.float32(1e-10)
+        for j in range(W.shape[1]):
+            w = np.float32(W[s, j])
+            if w > 0:
+                x = np.float32(x + np.float32(y[j]) * w)
+        if fleets:
+            for g in range(WF.shape[1]):
+                wf = np.float32(WF[s, g])
+                if wf > 0:
+                    e = np.float32(eff[g]) if g < ne else np.float32(1.0)
+                    x = np.float32(x + e * wf)
+        ratio = np.float32(np.float32(imb[s]) * x)
+        ratio = np.float32(ratio / np.float32(xb[s]))
+        ip = int(math.trunc(np.float64(ratio) + 0.01))
+        ip = max(1, min(n_pts, ip))
+        out[s] = np.float64(np.float32(pts[s, ip - 1]) / np.float32(yb[s]))
+    return out
+
+
+@_njit
+def _med_links(vals, AI, n, want_v, want_s):
+    """EweMediation.link_factors from the shapes' values: the search-rate
+    and vulnerability multipliers by link, products in link order."""
+    mv = np.ones((n, n) if want_v else (1, 1))
+    ms = np.ones((n, n) if want_s else (1, 1))
+    prey = AI[J_MPREY]
+    pred = AI[J_MPRED]
+    shp = AI[J_MSHAPE]
+    app = AI[J_MAPP]
+    for k in range(len(prey)):
+        if app[k] == 1:
+            ms[prey[k], pred[k]] *= vals[shp[k]]
+        elif app[k] == 2:
+            mv[prey[k], pred[k]] *= vals[shp[k]]
+    return mv, ms
+
+
+@_njit
 def _arena_remap_links(VV0, QQb0, f, VV, QQb):
     """ewe_prey_multiplier_arena for a (prey, predator) f: the prey's
     f x ForcedVulLink."""
@@ -2151,6 +2338,10 @@ def _run_months(
                 else:
                     s_has[i] = 0.0
         # the arena remapping of VV and QQbase by the prey's Ftime x forcing
+        if IV[I_MED] != 0:
+            meff = A1[A_MEFF]
+            for g in range(len(meff)):
+                meff[g] = MT[T_MEFF][mi, g]
         if has_arena:
             if RF[R_VLINK] != 0:
                 # the prey's f x the month's link vulnerability forcing
@@ -2527,8 +2718,14 @@ class CompiledRun:
         n_fl = len(fd.get("FishFrom", [0]))
         lfr_gear = np.zeros((n_months, n_fl))
         cache = {}
+        meff = np.ones((n_months, n_gears + 1))  # the month's effort row
         for mi in range(n_months):
             e = eff[mi] if mi < len(eff) else np.ones(n_gears + 1)
+            if fast.iv[I_MED]:
+                e_row = np.asarray(e, dtype=float).reshape(-1)
+                if e_row.size != n_gears + 1:
+                    raise _Unsupported("ForcedEffort width")
+                meff[mi] = e_row
             key = np.asarray(e, dtype=float).tobytes()
             if key not in cache:
                 cache[key] = fishing_mortality(p, {"ForcedEffort": e}, fd)
@@ -2577,6 +2774,7 @@ class CompiledRun:
         mt[T_FREPL] = t_frepl
         mt[T_VLINK] = link_tables.get("ForcedVulLink", _D2)
         mt[T_SLINK] = link_tables.get("ForcedSearchLink", _D2)
+        mt[T_MEFF] = meff if fast.iv[I_MED] else _D2
         self.mt = tuple(np.ascontiguousarray(a, dtype=np.float64) for a in mt)
 
         # ---- run flags and arrays -----------------------------------------------
@@ -2679,6 +2877,9 @@ class CompiledRun:
         fv[F_NUT_SHAPE] = 1.0
         a1 = list(fast.a1)
         a1[A_FTIME] = setup.ftime
+        if iv[I_MED]:
+            a1[A_MEFF] = np.ones(int(params.NUM_GEARS) + 1)  # filled monthly
+            iv[I_MED_NE] = int(params.NUM_GEARS) + 1
         for k in (
             A_FPREY,
             A_FBIO,
@@ -2736,10 +2937,12 @@ class CompiledRun:
             swa,
             np.ones((n, n)) if rf[R_VLINK] else _D2,
             np.ones((n, n)) if rf[R_SLINK] else _D2,
-        )
-        # with prey switching the derivative applies the link forcing itself
-        iv[I_VLINK] = int(bool(iv[I_SWITCH]) and bool(rf[R_VLINK]))
-        iv[I_SLINK] = int(bool(iv[I_SWITCH]) and bool(rf[R_SLINK]))
+        ) + fast.a2_med
+        # with prey switching or mediation the derivative applies the link
+        # forcing itself
+        per_deriv = bool(iv[I_SWITCH]) or bool(iv[I_MED])
+        iv[I_VLINK] = int(per_deriv and bool(rf[R_VLINK]))
+        iv[I_SLINK] = int(per_deriv and bool(rf[R_SLINK]))
         self.iv, self.fv, self.a1, self.a2 = iv, fv, a1, a2
         self.ai = fast.ai
         self.fast = fast
