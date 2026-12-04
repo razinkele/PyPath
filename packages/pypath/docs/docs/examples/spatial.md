@@ -5,12 +5,12 @@ from grid creation through to spatially explicit results.
 
 ## Prerequisites
 
-Ecospace requires the core `pypath-ewe` package and optionally `pyogrio`
-for shapefile-based grids:
+Ecospace needs the core `pypath-ewe` package; maps and GIS grids need
+`geopandas`, `shapely` and `folium`, and shapefile-based grids `pyogrio`
+(see [Installation](../installation.md)):
 
 ```bash
-pip install pypath-ewe
-pip install pyogrio  # optional, for GIS grid creation
+micromamba install -c razinka -c conda-forge pypath-ewe numba geopandas shapely folium pyogrio
 ```
 
 ## Step 1: Create a Balanced Ecopath Model

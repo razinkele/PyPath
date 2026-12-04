@@ -37,7 +37,7 @@ smelt = SmeltIBM(
 
 # 4. Initialize population from Ecopath biomass
 smelt.initialize_from_ecosim(
-    biomass=scenario.params.BB[3],
+    biomass=scenario.start_state.Biomass[3],
     params={},
     n_super_individuals=500,
 )
@@ -97,10 +97,10 @@ Multiple species can be IBM-managed simultaneously:
 
 ```python
 smelt = SmeltIBM(group_index=3, n_groups=ng, params=SmeltParams.baltic_defaults())
-smelt.initialize_from_ecosim(scenario.params.BB[3], {}, 500)
+smelt.initialize_from_ecosim(scenario.start_state.Biomass[3], {}, 500)
 
 herring = SmeltIBM(group_index=4, n_groups=ng, params=SmeltParams.baltic_defaults())
-herring.initialize_from_ecosim(scenario.params.BB[4], {}, 300)
+herring.initialize_from_ecosim(scenario.start_state.Biomass[4], {}, 300)
 
 scenario.params.ibm_groups = {3: smelt, 4: herring}
 output = rsim_run(scenario)
@@ -130,7 +130,7 @@ sp.bioenerg = BioenergParams(
     t_ref=15.0,
     sda_fraction=0.15,
     unassimilated_fraction=0.22,
-    a_length=0.48,
+    a_length=4.8,   # length (cm) = a_length x weight (g) ** b_length
     b_length=0.333,
     energy_density=6.0,
     reproduction_fraction=0.25,
@@ -142,6 +142,67 @@ sp.max_age = 12.0          # longer-lived
 
 ibm = SmeltIBM(group_index=3, n_groups=ng, params=sp)
 ```
+
+## Temperature and Appetite
+
+Under the monthly coupling, each month's temperature reaches the IBM through
+`scenario.params.ibm_forcing`, one value per month of the run:
+
+```python
+import numpy as np
+
+lagoon_temperature = np.array([...])           # 12 monthly means, degrees C
+years = 50
+scenario.params.ibm_forcing = {"temperature": np.tile(lagoon_temperature, years)}
+```
+
+Without it the IBM assumes 10 °C; it says so only once, at DEBUG log level, so check that the series is set.
+
+`SmeltParams.adult_appetite_temperature` scales adults' maximum consumption
+with a `TemperatureResponse`, a Thornton–Lessem curve set to 1 at its
+reference temperature `t_ref`. Following Fish Bioenergetics 4.0, the curve is
+evaluated at every temperature, so appetite falls off below `CQ` and above
+`CTL` but never drops straight to zero. `SmeltParams.baltic_defaults()` uses
+adult rainbow smelt values (Lantry & Stewart, 1993):
+
+```python
+from pypath.ibm.bioenergetics import TemperatureResponse
+
+sp = SmeltParams.baltic_defaults()
+sp.adult_appetite_temperature                  # CQ 3, CTO 10, CTM 12, CTL 18 °C
+sp.adult_appetite_temperature.factor(15.0)     # appetite at 15 °C relative to 10 °C
+
+# another species' curve, or None for weight-only appetite
+sp.adult_appetite_temperature = TemperatureResponse(
+    CQ=4.0, CTO=16.0, CTM=20.0, CTL=26.0, CK1=0.4, CK4=0.01, t_ref=16.0)
+```
+
+A `TemperatureResponse` is frozen: to change it, make a new one.
+
+## Visiting Stocks
+
+`VisitorSmeltIBM` models a stock that visits the system: adults arrive, feed,
+are eaten and leave, and none spawn there. Its population is made of
+arrivals only. Each month's arrivals are the group's Ecopath immigration
+times that month's immigration forcing (`ForcedImmig`), and every
+super-individual leaves at the group's Ecopath emigration rate:
+
+```python
+from pypath.ibm import VisitorSmeltIBM
+
+visitor = VisitorSmeltIBM(
+    group_index=3, n_groups=ng, params=SmeltParams.baltic_defaults(),
+    arrival_ages=(2.0, 4.0),        # ages (years) of arriving fish
+    cohorts_per_arrival=8,          # super-individuals per month's arrivals
+)
+visitor.initialize_from_ecosim(scenario.start_state.Biomass[3], {}, 200)
+scenario.params.ibm_groups = {3: visitor}
+output = rsim_run(scenario)
+```
+
+The group needs an immigration and an emigration rate in Ecopath. To have
+the visitors arrive in some months only, force immigration with a monthly
+series.
 
 ## Creating a Custom IBM Species
 
@@ -222,3 +283,10 @@ The PyPath Shiny app provides a dedicated IBM page with:
 - **Spatial distribution**: Patch-level biomass map (Ecospace mode)
 
 Launch the app and navigate to Advanced > Individual-Based Model.
+
+## References
+
+Lantry, B. F., & Stewart, D. J. (1993). Ecological energetics of rainbow
+smelt in the Laurentian Great Lakes: an interlake comparison. *Transactions
+of the American Fisheries Society*, 122, 951–976.
+[doi:10.1577/1548-8659(1993)122<0951:EEORSI>2.3.CO;2](https://doi.org/10.1577/1548-8659(1993)122%3C0951:eeorsi%3E2.3.co;2)

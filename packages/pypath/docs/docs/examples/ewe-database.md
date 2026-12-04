@@ -9,7 +9,9 @@ when working with existing EwE models.
 Loading EwE databases requires a Microsoft Access ODBC driver:
 
 - **Windows**: Usually pre-installed (Microsoft Access Database Engine)
-- **Linux/macOS**: Install `mdbtools` (`apt install mdbtools` or `brew install mdbtools`)
+- **Linux/macOS**: Install `mdbtools` (`conda install -c conda-forge mdbtools`, `apt install mdbtools` or `brew install mdbtools`)
+
+A model converted to SQLite needs neither (see [EwE databases in SQLite](#ewe-databases-in-sqlite)).
 
 ## Quick Start: One-Line Scenario Loading
 
@@ -236,6 +238,26 @@ scenario = rsim_scenario(model, params, years=range(1, 51))
 
 write_ewemdb(params, "with_ecosim.eweaccdb", scenarios=[scenario])
 ```
+
+## EwE databases in SQLite
+
+The EwE repository's `mdb2sqlite` tool copies an Access database into SQLite
+with mdb-tools. `access_to_sqlite` runs the same commands; it needs mdb-tools
+once, for the conversion (1.0.1 or later also copies the primary keys and
+indexes):
+
+```python
+from pypath.io import access_to_sqlite, read_ewemdb
+
+path = access_to_sqlite("model.eweaccdb")   # writes model.sqlite beside it
+params = read_ewemdb(path)
+```
+
+Every EwE reader in `pypath.io.ewemdb` (`read_ewemdb`,
+`ecosim_scenario_from_ewemdb` and the others) recognises a SQLite file by its
+header and reads it as it reads the Access original, with no mdb-tools or
+ODBC driver. `list_sqlite_tables` and `read_sqlite_table` read single
+tables.
 
 ## Common EwE Database Tables
 

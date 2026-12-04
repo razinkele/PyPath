@@ -4,7 +4,7 @@
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![PyPI](https://img.shields.io/pypi/v/pypath-ewe)](https://pypi.org/project/pypath-ewe/)
+[![Conda](https://img.shields.io/conda/vn/razinka/pypath-ewe?label=conda%20razinka)](https://anaconda.org/razinka/pypath-ewe)
 
 PyPath provides a complete Python implementation of the EwE framework,
 with an Ecosim engine matching the
@@ -12,18 +12,18 @@ with an Ecosim engine matching the
 
 ## Installation
 
-```bash
-pip install pypath-ewe
-```
-
-### Optional Extras
+PyPath is installed from conda (the PyPI packages are frozen at an early
+0.3.0 build):
 
 ```bash
-pip install pypath-ewe[spatial]      # Ecospace spatial modeling
-pip install pypath-ewe[interactive]  # Plotly interactive plots
-pip install pypath-ewe[biodata]      # Species data from WoRMS/OBIS/FishBase
-pip install pypath-ewe[all]          # Everything
+micromamba create -n pypath -c razinka -c conda-forge python=3.12 pypath-ewe
+micromamba activate pypath
 ```
+
+Conda packages have no extras: add `numba` for the compiled engine, and
+`geopandas`, `plotly` and others for maps, interactive plots and species data.
+[Installation](installation.md) lists them, with the web app and installing
+from source.
 
 ## Quick Example
 
@@ -45,16 +45,19 @@ scenario = rsim_scenario(model, params, years=range(1, 51))
 output = rsim_run(scenario, method="AB")
 ```
 
-## Phase 1C / v1.0.0 Highlights
+## Recent developments
 
-Recent development milestones now available in PyPath include:
+The current release is listed on [anaconda.org](https://anaconda.org/razinka/pypath-ewe).
+Since 1.0, PyPath has gained:
 
-- **Coupled Ecosim-Ecospace runtime** with unified state-vector helpers (`pypath.spatial.coupling`) and spatial integration state I/O.
-- **Scenario optimization API** for risk-aware, multi-objective management ranking (`pypath.analysis.scenario_optimizer`).
-- **Expanded Ecosim extensions** including recruitment models, metabolism scaling, fishing-management utilities, and sensitivity/uncertainty helpers.
-- **Deterministic performance benchmark gating** with configurable CI thresholds and benchmark regression reporting.
+- **EwE parity by model origin:** EwE's or Rpath's rules, chosen from where the model came from (`compat`, `fast_group_rule`), with EwE 6 options, multi-stanza dynamics, migration and mediation.
+- **Continuous solvers and a compiled engine:** `lsoda`, `dop853`, `radau` and `bdf` beside RK4 and Adams-Bashforth, with numba-compiled Ecosim and Ecospace loops.
+- **Ecospace linked to hydrodynamic models:** SHYFEM meshes and box models, water transport, monthly habitat capacity.
+- **EwE databases in SQLite and EwE-F models:** read without Access or ODBC, and Fortran EwE cases as examples.
+- **Individual-based models coupled monthly,** including visiting stocks and temperature-dependent appetite.
+- **New analyses:** keystoneness (Libralato et al., 2006) and a link to SESPy.
 
-See [Getting Started](getting-started.md) and [API Reference](api/core.md) for usage details.
+See [What's new since 1.0](whats-new.md) for the full summary.
 
 ### Loading EwE Database Models
 
@@ -72,20 +75,20 @@ output = rsim_run(scenario, method="AB")
 | Feature | Description |
 |---------|-------------|
 | **Ecopath** | Mass-balance food web modeling with multi-stanza support |
-| **Ecosim** | Dynamic simulation using foraging arena theory (RK4 + Adams-Bashforth) |
-| **Ecospace** | Spatially-explicit modeling with regular, hexagonal, and irregular grids |
-| **IBM** | Individual-based model coupling (Wisconsin bioenergetics, size-structured predation, spatial movement) |
+| **Ecosim** | Dynamic simulation using foraging arena theory (RK4, Adams-Bashforth and continuous solvers; numba-compiled when numba is installed, except for options such as mediation and IBM groups) |
+| **Ecospace** | Spatially-explicit modeling on regular, hexagonal, irregular and SHYFEM mesh grids, with EwE's movement and habitat rules and water transport |
+| **IBM** | Individual-based groups coupled to Ecosim monthly (Wisconsin bioenergetics, temperature-dependent appetite, size-structured predation, visiting stocks) |
 | **Autofix** | Automatic crash diagnostics and parameter repair for simulation stability |
 | **State-Variable Forcing** | Data assimilation and prescribed scenarios |
 | **Diet Rewiring** | Adaptive foraging and prey switching |
 | **Optimization** | Parameter calibration with differential evolution |
-| **Data Import/Export** | Native EwE 6.6+ databases (.eweaccdb) read & write, EcoBase, CSV, WoRMS/OBIS/FishBase, EMODnet |
+| **Data Import/Export** | Native EwE 6.6+ databases (.eweaccdb) read & write, EwE databases in SQLite, EwE-F models, EcoBase, CSV, WoRMS/OBIS/FishBase/SeaLifeBase, EMODnet, SHYFEM |
 | **Time Series & Calibration** | SS fitting against observed biomass, catch, effort, fishing mortality |
 | **Mediation Functions** | Trophic mediation: modify vulnerability based on third-party group biomass |
 | **Monte Carlo / Pedigree** | Pedigree-based uncertainty analysis with Morris and Sobol sensitivity |
 | **Contaminant tracer** | Simplified contaminant tracking through the food web, coupled to Ecosim dynamics (not a port of EwE's Ecotracer) |
 | **Fleet Dynamics** | Profit-driven effort allocation, quota management, MSE framework |
-| **Ecological Indicators** | Ascendency, Finn Cycling Index, transfer efficiency, system maturity |
+| **Ecological Indicators** | Ascendency, Finn Cycling Index, transfer efficiency, system maturity, keystoneness |
 | **Value Chain Economics** | Round-trip I/O for all 21 EwE value chain tables |
 
 ## Ecosim Engine
@@ -113,14 +116,11 @@ This library is part of the PyPath monorepo:
 
 ## Web Frontend
 
-Install the Shiny dashboard for a graphical interface:
+The Shiny app is the conda package `pypath-shiny`, which brings `pypath-ewe`
+with it:
 
 ```bash
-pip install pypath-shiny
-pypath-shiny  # Launches at http://localhost:8000
+micromamba create -n pypath -c razinka -c conda-forge python=3.12 pypath-shiny
+micromamba activate pypath
+pypath-shiny  # serves http://localhost:8000
 ```
-
-
-
-
-
