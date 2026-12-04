@@ -11,9 +11,11 @@ from source, as PyPI has only 0.3.0: see [Installation](../installation.md#from-
 The compiled month covers the EwE and Rpath rules' usual options (foraging
 arena, handling time, prey switching, nutrient limitation, multi-stanza groups,
 forcing, link forcing, migration, detritus, fast-equilibrium groups, UseVarPQ,
-a metabolic model). A run that uses mediation or IBM groups keeps the Python
-step even with numba installed (`pypath.core.ecosim_fast.unsupported_reason`
-names the cause), and so takes the pre-1.26.2 time. The figures below are for
+a metabolic model, EwE mediation). A run that uses IBM groups or the older
+`rsim_run(mediation=...)` functions keeps the Python step even with numba
+installed (`pypath.core.ecosim_fast.unsupported_reason` names the cause), and so
+takes the pre-1.26.2 time. The continuous solvers interpolate EwE mediation and
+keep it in Python. The figures below are for
 runs on the compiled path, after the first run of the process.
 
 Measured on 2026-11-30 with pypath-ewe 1.26.3, `scripts/benchmark_engines.py`,

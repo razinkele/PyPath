@@ -82,6 +82,11 @@ def test_the_continuous_path_interpolates_mediation(monkeypatch):
     assert seen and all(seen)
     assert "mediation interpolated" in out.solver_info["corrections"]
     seen.clear()
+    # the Python RK4 step keeps EwE's truncating lookup (the compiled step,
+    # which ports that lookup, does not call link_factors)
+    from pypath.core import ecosim_fast
+
+    monkeypatch.setattr(ecosim_fast, "ENABLED", False)
     _run(_mediated_scenario(), "RK4")
     assert seen and not any(seen)
 
