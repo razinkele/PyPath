@@ -6,6 +6,28 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.33.1 (2026-12-04)
+
+### Bug Fixes
+
+- **ecosim**: A NaN link search multiplier leaves the link alone, as in Python
+  ([`c92fd5f`](https://github.com/razinkele/PyPath/commit/c92fd5f16bcd7befc8317685586ea9ad1c25c689))
+
+- **ecosim**: Keep short VbK/AssimEff off the compiled path; isolate the feature in its test
+  ([`7d213c0`](https://github.com/razinkele/PyPath/commit/7d213c041f00daa7148e134420f6132b51c83b5d))
+
+### Performance Improvements
+
+- **ecosim**: Run link forcing in the compiled month loop
+  ([`90978ed`](https://github.com/razinkele/PyPath/commit/90978ed6b9603cd152b0a82c2b5ac795f01ad6dc))
+
+- **ecosim**: Run prey switching with link forcing on the compiled step
+  ([`f6b2c69`](https://github.com/razinkele/PyPath/commit/f6b2c699c037e472623fcd4193d2e2359dac7514))
+
+- **ecosim**: Run UseVarPQ and metabolic models on the compiled path
+  ([`5a802fc`](https://github.com/razinkele/PyPath/commit/5a802fc0633633a47af169a63e907171bbf85e60))
+
+
 ### Documentation
 
 - **docs**: The documentation site follows 1.33: conda-based installation, a What's New page,
