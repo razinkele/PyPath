@@ -1084,6 +1084,12 @@ def unsupported_reason(
     for key in _FALSY_PARAMS:
         if params.get(key):
             return f"params[{key!r}] is set"
+    if params.get("UseVarPQ"):
+        need = int(params.get("NUM_LIVING", 0)) + 1
+        for key in ("VbK", "AssimEff"):
+            arr = params.get(key)
+            if arr is not None and np.asarray(arr).reshape(-1).size < need:
+                return f"params[{key!r}] is shorter than NUM_LIVING + 1"
     if (
         scenario_forcing is not None
         and getattr(scenario_forcing, "ForcedImmig", None) is not None

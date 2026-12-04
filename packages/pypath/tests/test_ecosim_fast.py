@@ -182,7 +182,11 @@ def test_var_pq_and_metabolic_model_run_compiled(name, option, loop, monkeypatch
     ref = _run(sc, False, monkeypatch)
     out = _run(sc, True, monkeypatch)
     # the option changes the run (else the test would prove nothing) ...
-    plain = _run(example_ecosim_scenario(name, years=range(1, 4)), False, monkeypatch)
+    if option == "var_pq":
+        sc.params.UseVarPQ = False
+    else:
+        sc.params.MetabolismModel = None
+    plain = _run(sc, False, monkeypatch)  # same forcing, the option off
     assert not np.allclose(ref.out_Biomass, plain.out_Biomass, rtol=1e-6)
     # ... and the compiled path follows the Python step (bit for bit in the
     # step; the compiled loop's stanza update rounds differently)
@@ -198,11 +202,14 @@ def test_unsupported_options_fall_back():
     assert ecosim_fast.unsupported_reason(p, fd) is None
     for key, value in (
         ("_mediation", object()),
+        ("UseVarPQ", True),  # with VbK too short (below)
         ("ibm_groups", {1: object()}),
         ("INSTRUMENT_GROUPS", [1]),
     ):
         q = dict(p)
         q[key] = value
+        if key == "UseVarPQ":
+            q["VbK"] = q["AssimEff"] = np.zeros(2)
         assert ecosim_fast.unsupported_reason(q, fd), key
 
 
