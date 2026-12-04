@@ -480,3 +480,41 @@ def test_ibm_groups_run_on_the_compiled_step(name, migration, monkeypatch):
         warnings.simplefilter("ignore")
         plain = _run(sc3, True, monkeypatch)
     assert not np.allclose(plain.out_Biomass, out.out_Biomass)
+
+
+@pytest.mark.parametrize("extra", ["none", "switching", "mediation"])
+def test_compiled_consumption_is_deriv_vectors(extra):
+    """FastRK4.consumption (the IBM step's month-start QQ) is deriv_vector's
+    rates["QQ"] bit for bit (to 1e-13 under switching), Hden held."""
+    from pypath.core.ecosim import _frozen_hden, _month_forcing, _run_setup
+    from pypath.core.ecosim_deriv import deriv_vector
+
+    sc = example_ecosim_scenario("Central_Baltic", years=range(1, 3))
+    if extra == "mediation":
+        sc = _with_mediation(sc)
+    g = list(sc.params.spname).index("Mysids")
+    stub = _FeedingIBM(g, sc.params.NUM_GROUPS)
+    stub.initialize_from_ecosim(float(sc.start_state.Biomass[g]), None)
+    sc.params.ibm_groups = {g: stub}
+    setup = _run_setup(sc, None)
+    p, fd = setup.params_dict, setup.fishing_dict
+    if extra == "switching":
+        p["SwitchPower"] = np.where(np.arange(len(p["PB"])) <= p["NUM_LIVING"], 1.5, 0)
+    p["_dt"] = 1 / 12
+    p["_ibm_monthly"] = {g: None}
+    assert ecosim_fast.unsupported_reason(p, fd) is None
+    fast = ecosim_fast.FastRK4(p, fd)
+    forcing = _month_forcing(sc, setup, 1, setup.ftime)
+    state = np.asarray(sc.start_state.Biomass, dtype=float) * 1.1
+    hden = None if p.get("_hden") is None else p["_hden"].copy()
+    rates = {}
+    with _frozen_hden(p):
+        deriv_vector(state.copy(), p, forcing, fd, rates=rates)
+    qq = fast.consumption(state, forcing, 1 / 12)
+    if extra == "switching":  # numba's b**s differs at the last bit
+        np.testing.assert_allclose(qq, rates["QQ"], rtol=1e-13, atol=1e-300)
+    else:
+        assert np.array_equal(qq, rates["QQ"])
+    assert np.any(qq[:, g] > 0)  # Ecosim's own consumption, before the IBM's
+    if hden is not None:
+        assert np.array_equal(p["_hden"], hden)  # held

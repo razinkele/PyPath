@@ -13,7 +13,7 @@ arena, handling time, prey switching, nutrient limitation, multi-stanza groups,
 forcing, link forcing, migration, detritus, fast-equilibrium groups, UseVarPQ,
 a metabolic model, EwE mediation). A run with IBM groups uses the compiled
 step, but its month loop stays in Python, because the IBM itself steps in Python
-once a month: such a run is about 2 times faster, not 20. A run that uses the older
+once a month: such a run is about 2.5 times faster, not 20. A run that uses the older
 `rsim_run(mediation=...)` functions keeps the Python step even with numba
 installed (`pypath.core.ecosim_fast.unsupported_reason` names the cause), and so
 takes the pre-1.26.2 time. The continuous solvers interpolate EwE mediation and

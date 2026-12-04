@@ -161,8 +161,9 @@ else:  # pragma: no cover - the module is not used without numba
     I_MEDS,
     I_MED_NE,
     I_IBM,
+    I_QQOUT,
     I_N,
-) = range(35)
+) = range(36)
 
 # float64 scalars (FV)
 (F_COUPLED, F_NUT_BASE, F_NUT_PROP, F_NUT_SHAPE, F_SORWT, F_DT, F_HTOL, F_N) = range(8)
@@ -240,8 +241,9 @@ else:  # pragma: no cover - the module is not used without numba
     B_MW,
     B_MWF,
     B_IBMQ,
+    B_QQOUT,
     B_N,
-) = range(18)
+) = range(19)
 
 # 1-D int64 arrays (AI)
 (
@@ -809,6 +811,14 @@ def _deriv(y, IV, FV, A1, A2, AI, out_rates):
     for i in range(1, NL + 1):
         if suns[i] != 0.0:
             pp[i] = QQ[0, i] * ppf[i]
+
+    # the consumption matrix as Ecosim computes it, before the IBM columns
+    # (rsim_run's month-start QQ for the IBM step)
+    if IV[I_QQOUT] != 0:
+        qout = A2[B_QQOUT]
+        for r in range(n):
+            for j in range(n):
+                qout[r, j] = QQ[r, j]
 
     # IBM groups (monthly coupling): the column holds the IBM's own
     # consumption over the month as a constant rate, in place of Ecosim's
@@ -1388,6 +1398,7 @@ class FastRK4:
             self.sw_a,
         )
         fish_from = np.asarray(fishing.get("FishFrom", np.array([0])))
+        self.n_lfr = len(fish_from)
         fish_to = np.asarray(p.get("FishTo", np.zeros(len(fish_from))))
         self.ai = (
             lp,
@@ -1535,9 +1546,9 @@ class FastRK4:
                     m = min(len(cons), n - 1)
                     ibmq[1 : m + 1, i] = cons[:m] / ibm_dt
             iv[I_IBM] = 1
-            a2 = a2 + (ibmq,)
+            a2 = a2 + (ibmq, _D2)
         else:
-            a2 = a2 + (_D2,)
+            a2 = a2 + (_D2, _D2)
         if iv[I_MED]:
             eff = forcing.get("MediationEffort", forcing.get("ForcedEffort"))
             if eff is None:
@@ -1627,6 +1638,22 @@ class FastRK4:
         rates = np.zeros((7, self.n))
         d = _deriv(np.asarray(state, dtype=np.float64), iv, fv, a1, a2, ai, rates)
         return d, rates
+
+    def consumption(self, state, forcing, dt):
+        """The consumption matrix QQ (n, n) at ``state`` with the month's
+        ``forcing``, Hden held, as deriv_vector's ``rates["QQ"]`` gives it
+        (before the IBM columns). Fishing does not enter it."""
+        iv, fv, a1, a2, ai = self.month(
+            forcing, np.zeros(self.n), np.zeros(self.n_lfr), 1, dt
+        )
+        iv = iv.copy()
+        iv[I_HDEN_FROZEN] = 1
+        iv[I_QQOUT] = 1
+        qq = np.zeros((self.n, self.n))
+        a2 = a2[:B_QQOUT] + (qq,) + a2[B_QQOUT + 1 :]
+        rates = np.zeros((5, self.n))
+        _deriv(np.asarray(state, dtype=np.float64), iv, fv, a1, a2, ai, rates)
+        return qq
 
     def budget(self, state, packed):
         """deriv_vector at ``state`` with the rates the continuous path's
@@ -2994,7 +3021,7 @@ class CompiledRun:
                 np.ones((n, n)) if rf[R_SLINK] else _D2,
             )
             + fast.a2_med
-            + (_D2,)
+            + (_D2, _D2)
         )
         # with prey switching or mediation the derivative applies the link
         # forcing itself
