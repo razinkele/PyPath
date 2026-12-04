@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+### Documentation
+
+- **docs**: The documentation site follows 1.33: conda-based installation, a What's New page,
+  EwE databases in SQLite, keystoneness and SESPy links, and the IBM's temperature-driven appetite
+  and visiting stocks ([#214](https://github.com/razinkele/PyPath/pull/214))
+- **docs**: New guide "Parity with EwE 6, EwE-F and Rpath"; the legacy v0.5.3 release guides,
+  whose examples no longer ran, are removed ([#215](https://github.com/razinkele/PyPath/pull/215))
+
 ## v1.33.0 (2026-12-03)
 
 ### Bug Fixes
