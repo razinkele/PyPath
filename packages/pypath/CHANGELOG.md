@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.33.2 (2026-12-04)
+
+### Performance Improvements
+
+- **ecosim**: Run EwE mediation on the compiled path
+  ([`e8cb49b`](https://github.com/razinkele/PyPath/commit/e8cb49b3b635407b2eae32465df32fc4be500cc6))
+
+
 ## v1.33.1 (2026-12-04)
 
 ### Bug Fixes
