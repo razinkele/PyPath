@@ -66,8 +66,11 @@ for `mixed_trophic_impact()` and `summarize_ecosim_output()`.
 
 Press interventions and loop strengths on an Ecopath model through
 [SESPy](https://github.com/razinkele/SESPy). SESPy is not a dependency of
-PyPath: each function imports it when called and, when it is missing, raises
-an `ImportError` with the install command. The results are impact indices,
+PyPath and is imported only when a calculation needs it: `sespy_available()`
+tells whether it is installed, and a function that needs it raises an
+`ImportError` with the install command when it is missing
+(`press_intervention` on a network without direct impacts returns zeros
+without it). The results are impact indices,
 not predicted changes in biomass.
 
 ::: pypath.analysis.sespy_link

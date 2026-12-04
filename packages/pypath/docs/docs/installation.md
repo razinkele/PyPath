@@ -65,7 +65,7 @@ the packages for the features you use, all from conda-forge:
 | Interactive plots and food-web networks | `interactive` | `plotly networkx` |
 | Species data from WoRMS, OBIS, FishBase and SeaLifeBase | `biodata` | `pyworms pyobis requests pyarrow` |
 | Reading EwE Access databases (`.ewemdb`, `.eweaccdb`) on Linux and macOS | — | `mdbtools` |
-| Reading and writing EwE Access databases through ODBC (Windows) | `ewedb` | `pyodbc` |
+| Reading and writing EwE Access databases through ODBC (Windows; also needs the Microsoft Access Database Engine driver, installed separately) | `ewedb` | `pyodbc` |
 
 For example, a full analysis environment:
 

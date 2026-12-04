@@ -37,7 +37,7 @@ smelt = SmeltIBM(
 
 # 4. Initialize population from Ecopath biomass
 smelt.initialize_from_ecosim(
-    biomass=scenario.params.BB[3],
+    biomass=scenario.start_state.Biomass[3],
     params={},
     n_super_individuals=500,
 )
@@ -97,10 +97,10 @@ Multiple species can be IBM-managed simultaneously:
 
 ```python
 smelt = SmeltIBM(group_index=3, n_groups=ng, params=SmeltParams.baltic_defaults())
-smelt.initialize_from_ecosim(scenario.params.BB[3], {}, 500)
+smelt.initialize_from_ecosim(scenario.start_state.Biomass[3], {}, 500)
 
 herring = SmeltIBM(group_index=4, n_groups=ng, params=SmeltParams.baltic_defaults())
-herring.initialize_from_ecosim(scenario.params.BB[4], {}, 300)
+herring.initialize_from_ecosim(scenario.start_state.Biomass[4], {}, 300)
 
 scenario.params.ibm_groups = {3: smelt, 4: herring}
 output = rsim_run(scenario)
@@ -156,7 +156,7 @@ years = 50
 scenario.params.ibm_forcing = {"temperature": np.tile(lagoon_temperature, years)}
 ```
 
-Without it the IBM assumes 10 °C and warns once.
+Without it the IBM assumes 10 °C; it says so only once, at DEBUG log level, so check that the series is set.
 
 `SmeltParams.adult_appetite_temperature` scales adults' maximum consumption
 with a `TemperatureResponse`, a Thornton–Lessem curve set to 1 at its
@@ -195,7 +195,7 @@ visitor = VisitorSmeltIBM(
     arrival_ages=(2.0, 4.0),        # ages (years) of arriving fish
     cohorts_per_arrival=8,          # super-individuals per month's arrivals
 )
-visitor.initialize_from_ecosim(scenario.params.BB[3], {}, 200)
+visitor.initialize_from_ecosim(scenario.start_state.Biomass[3], {}, 200)
 scenario.params.ibm_groups = {3: visitor}
 output = rsim_run(scenario)
 ```

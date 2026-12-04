@@ -40,8 +40,10 @@ To install the current version, see [Installation](installation.md).
   `rsim_run_spatial` has the same hook (1.13).
 - **Compiled loops (1.9–1.26):** with [numba](https://numba.pydata.org/)
   installed, Ecosim's months (RK4 and AB), the continuous solvers' right-hand
-  side and Ecospace's cells and months run compiled. The results are
-  identical to the Python path. See
+  side and Ecospace's cells and months run compiled. The results match
+  the Python path, exactly in most cases and otherwise to round-off or the
+  solver's tolerance; options such as mediation and IBM groups keep the
+  Python step. See
   [Performance Benchmarks](guides/performance-benchmarks.md).
 - **Parallel work:** Monte Carlo, sensitivity analysis (`n_jobs`),
   `fit_to_timeseries(..., workers=)` and Ecospace runs
