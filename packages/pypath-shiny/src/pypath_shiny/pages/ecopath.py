@@ -43,6 +43,12 @@ from pypath_shiny.services.notifications import (
     notify_warning,
 )
 from pypath_shiny.services.page_theme import page_themed
+from pypath_shiny.services.pedigree_view import (
+    has_ewe_pedigree,
+    pedigree_cv_table,
+    pedigree_index_table,
+    pedigree_summary,
+)
 from pypath_shiny.services.plotly_viz import (  # noqa: E402
     build_ee_figure,
     build_tl_bar_figure,
@@ -612,6 +618,19 @@ def ecopath_ui():
                     ui.output_data_frame("stanza_indiv_table"),
                 ),
                 ui.nav_panel(
+                    "Pedigree",
+                    ui.h4("Data Pedigree", class_="mt-3"),
+                    ui.p(
+                        "Where each input came from, as classified in EwE. "
+                        "The index value rates the data (0-1, higher is "
+                        "better); the CV is the uncertainty Monte Carlo "
+                        "samples with.",
+                        class_="text-muted",
+                    ),
+                    ui.output_ui("pedigree_status"),
+                    ui.output_ui("pedigree_tables"),
+                ),
+                ui.nav_panel(
                     "Diagnostics",
                     ui.h4("Model Diagnostics", class_="mt-3"),
                     ui.output_ui("diagnostics_output"),
@@ -1008,6 +1027,121 @@ def ecopath_server(
         )
 
     # === Multi-Stanza Functions ===
+
+    @render.ui
+    def pedigree_status():
+        """Model pedigree index and measure of fit, or why there is none."""
+        cell_edits.get()  # a grid edit changes the model in place
+        p = params.get()
+        if p is None:
+            return ui.div(
+                ui.tags.i(class_="bi bi-info-circle me-2"),
+                "Load a model to see its pedigree.",
+                class_="alert alert-info",
+            )
+        if not has_ewe_pedigree(p):
+            return ui.div(
+                ui.tags.i(class_="bi bi-info-circle me-2"),
+                "This model has no EwE pedigree. Pedigree is read from EwE "
+                "database files (.ewemdb, .eweaccdb) whose inputs were "
+                "classified in EwE (Ecopath > Input > Tools > Pedigree).",
+                class_="alert alert-info",
+            )
+        res = pedigree_summary(p)
+        if res is None:
+            return ui.div()
+
+        def _fmt(v, digits):
+            return "–" if v is None else f"{v:.{digits}f}"
+
+        def _card(title, value, note):
+            return ui.div(
+                ui.div(title, class_="text-muted small"),
+                ui.div(value, class_="fs-4 fw-semibold"),
+                ui.div(note, class_="text-muted small"),
+                class_="border rounded p-2",
+            )
+
+        return ui.div(
+            ui.layout_columns(
+                _card("Pedigree index", _fmt(res.index, 3), "as EwE reports it"),
+                _card("Measure of fit, t*", _fmt(res.t_star, 3), "from that index"),
+                _card(
+                    "Mean index value",
+                    _fmt(res.mean_index, 3),
+                    f"t* {_fmt(res.mean_t_star, 3)}",
+                ),
+                _card(
+                    "Inputs rated",
+                    str(res.n_inputs),
+                    f"{res.n_unassigned} without an index value (count as 0)",
+                ),
+                col_widths=[3, 3, 3, 3],
+            ),
+            ui.p(
+                "EwE 6.7 adds the index values into a whole-number total, "
+                "so the pedigree index it shows can differ from the plain "
+                "mean; both are given. Detritus, producers' P/B and Q/B, and "
+                "the catch of groups without catch are not rated.",
+                class_="text-muted small mt-2",
+            ),
+        )
+
+    @render.ui
+    def pedigree_tables():
+        """The pedigree index values and sampling CVs, by group and input."""
+        cell_edits.get()  # a grid edit changes the model in place
+        p = params.get()
+        if p is None or not has_ewe_pedigree(p):
+            return ui.div()
+        return ui.div(
+            ui.h5("Index values (data quality)", class_="mt-3"),
+            ui.output_data_frame("pedigree_index_grid"),
+            ui.p(
+                "Shading: the darker a cell, the better the data; blank = no index "
+                "value (no level, or a level without one).",
+                class_="text-muted small mt-1",
+            ),
+            ui.h5("Sampling CV (Monte Carlo)", class_="mt-3"),
+            ui.output_data_frame("pedigree_cv_grid"),
+            ui.p(
+                "CV = the level's confidence range / 200 (EwE samples within "
+                "mean ± 2 CV). Inputs without a level keep the default CV of "
+                "1.0; blank = not sampled for that group. Catch is shown as "
+                "EwE classifies it; PyPath's Monte Carlo does not sample "
+                "catches. Shading: the darker a cell, the larger the "
+                "uncertainty.",
+                class_="text-muted small mt-1",
+            ),
+        )
+
+    @render.data_frame
+    def pedigree_index_grid():
+        cell_edits.get()  # a grid edit changes the model in place
+        p = params.get()
+        if p is None or not has_ewe_pedigree(p):
+            return render.DataGrid(pd.DataFrame())
+        df = pedigree_index_table(p).round(2)
+        cols = {c: SHADE_DIET for c in df.columns if c != "Group"}
+        return render.DataGrid(
+            df,
+            filters=False,
+            styles=value_shading_styles(df, cols, scale_max=1.0),
+        )
+
+    @render.data_frame
+    def pedigree_cv_grid():
+        cell_edits.get()  # a grid edit changes the model in place
+        p = params.get()
+        if p is None or not has_ewe_pedigree(p):
+            return render.DataGrid(pd.DataFrame())
+        df = pedigree_cv_table(p).round(3)
+        cols = {c: SHADE_DISCARDS for c in df.columns if c != "Group"}
+        return render.DataGrid(
+            df,
+            filters=False,
+            styles=value_shading_styles(df, cols, scale_max=1.0),
+        )
 
     @render.ui
     def stanza_status():
