@@ -6,6 +6,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.29.0 (2026-12-05)
+
+### Bug Fixes
+
+- **app**: Pedigree tab refreshes after grid edits and follows the sampler's rules
+  ([#228](https://github.com/razinkele/PyPath/pull/228),
+  [`c9f06df`](https://github.com/razinkele/PyPath/commit/c9f06df9b17135ba3810182538b662db24db9c20))
+
+- **app**: Pedigree tab says 'no index value', not 'no level'
+  ([#228](https://github.com/razinkele/PyPath/pull/228),
+  [`c9f06df`](https://github.com/razinkele/PyPath/commit/c9f06df9b17135ba3810182538b662db24db9c20))
+
+### Features
+
+- **app**: Pedigree tab on the Ecopath page ([#228](https://github.com/razinkele/PyPath/pull/228),
+  [`c9f06df`](https://github.com/razinkele/PyPath/commit/c9f06df9b17135ba3810182538b662db24db9c20))
+
+
 ## v1.28.0 (2026-12-02)
 
 ### Bug Fixes
