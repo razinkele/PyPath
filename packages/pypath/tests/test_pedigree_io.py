@@ -278,3 +278,19 @@ class TestModelPedigreeIndex:
         assert iv.loc["Zoo", "PB"] == pytest.approx(0.8)
         assert iv.loc["Zoo", "Catch"] == pytest.approx(0.1)
         assert pd.isna(iv.loc["Zoo", "Biomass"])
+
+
+def test_apply_sample_keeps_pedigree_index_values_and_emig_flag():
+    from pypath.core.params import create_rpath_params
+    from pypath.core.pedigree import apply_sample, model_pedigree_index
+
+    params = create_rpath_params(["A", "B", "C", "Detritus"], [0, 0, 1, 2])
+    params.model["Biomass"] = [1.0, 2.0, 3.0, 10.0]
+    params.emig_rate_in_ecosim = True
+    params.pedigree_index_values = pd.DataFrame(
+        {"Group": ["A", "B", "C", "Detritus"], "Biomass": [1.0, 0.5, 0.4, np.nan]}
+    )
+    sampled = apply_sample(params, {})
+    assert sampled.emig_rate_in_ecosim is True
+    assert sampled.pedigree_index_values is params.pedigree_index_values
+    assert model_pedigree_index(sampled) == model_pedigree_index(params)

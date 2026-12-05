@@ -449,6 +449,8 @@ def apply_sample(params: "RpathParams", sample: dict) -> "RpathParams":
         remarks=params.remarks,
         ecosim=params.ecosim,
         compat=params.compat,
+        emig_rate_in_ecosim=params.emig_rate_in_ecosim,
+        pedigree_index_values=params.pedigree_index_values,
     )
 
 
