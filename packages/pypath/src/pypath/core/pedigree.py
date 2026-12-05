@@ -95,10 +95,18 @@ class PedigreeIndex:
     Attributes
     ----------
     index : float
-        Mean pedigree index value of the included inputs, in [0, 1].
+        The pedigree index as EwE 6.7.144 reports it: the included inputs'
+        index values are added into an integer total, which rounds the
+        running sum at every step, and divided by their number.
     t_star : float or None
+        EwE's measure of fit from ``index``:
         ``index * sqrt(n_living - 2) / sqrt(1 - index**2)``; None when it is
         undefined (index 1, or fewer than three living groups).
+    mean_index : float
+        The plain mean of the included inputs' index values (what the
+        formula intends; EwE's rounding makes ``index`` differ from it).
+    mean_t_star : float or None
+        The measure of fit from ``mean_index``.
     n_inputs : int
         Number of inputs averaged (unassigned inputs count as 0).
     n_unassigned : int
@@ -109,6 +117,8 @@ class PedigreeIndex:
 
     index: float
     t_star: float | None
+    mean_index: float
+    mean_t_star: float | None
     n_inputs: int
     n_unassigned: int
     n_living: int
@@ -128,9 +138,12 @@ def model_pedigree_index(params: "RpathParams") -> PedigreeIndex | None:
     counts as 0.  The measure of fit is
     ``t* = P * sqrt(n_living - 2) / sqrt(1 - P**2)``.
 
-    EwE 6.7 adds the index values into an integer total, which rounds the
-    running sum at every step; this function takes the plain mean (the
-    formula's intent).  See deviations.md.
+    EwE 6.7.144 adds the index values into an ``Integer`` total (under
+    ``Option Strict Off``), so the running sum is rounded (half to even) at
+    every step; ``index`` and ``t_star`` reproduce that, which is what EwE
+    displays (checked on the Windows oracle: LT2022 0.8627 / 7.819).
+    ``mean_index`` and ``mean_t_star`` give the plain mean (0.701 / 4.50 for
+    LT2022).  See deviations.md (Ped-index).
 
     Parameters
     ----------
@@ -156,6 +169,7 @@ def model_pedigree_index(params: "RpathParams") -> PedigreeIndex | None:
     ]
 
     total = 0.0
+    ewe_total = 0  # EwE's Integer accumulator (rounded at every step)
     n_inputs = 0
     n_unassigned = 0
     n_living = 0
@@ -182,17 +196,26 @@ def model_pedigree_index(params: "RpathParams") -> PedigreeIndex | None:
                 n_unassigned += 1
                 v = 0.0
             total += float(v)
+            # Integer + Single in VB: Single arithmetic, then CInt (half to
+            # even, as Python's round).
+            ewe_total = int(round(float(np.float32(ewe_total) + np.float32(v))))
             n_inputs += 1
 
     if n_inputs == 0:
         return None
-    index = total / n_inputs
-    t_star = None
-    if n_living > 2 and index < 1.0:
-        t_star = index * math.sqrt(n_living - 2) / math.sqrt(1.0 - index**2)
+
+    def _t_star(p: float) -> float | None:
+        if n_living > 2 and p < 1.0:
+            return p * math.sqrt(n_living - 2) / math.sqrt(1.0 - p**2)
+        return None
+
+    index = ewe_total / n_inputs
+    mean_index = total / n_inputs
     return PedigreeIndex(
         index=index,
-        t_star=t_star,
+        t_star=_t_star(index),
+        mean_index=mean_index,
+        mean_t_star=_t_star(mean_index),
         n_inputs=n_inputs,
         n_unassigned=n_unassigned,
         n_living=n_living,

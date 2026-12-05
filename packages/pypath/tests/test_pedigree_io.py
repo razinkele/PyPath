@@ -235,8 +235,13 @@ class TestModelPedigreeIndex:
         assert res.n_inputs == len(values) == 15
         assert res.n_unassigned == 1
         assert res.n_living == 4
-        assert res.index == pytest.approx(p)
-        assert res.t_star == pytest.approx(p * math.sqrt(2) / math.sqrt(1 - p * p))
+        assert res.mean_index == pytest.approx(p)
+        assert res.mean_t_star == pytest.approx(p * math.sqrt(2) / math.sqrt(1 - p * p))
+        # EwE 6.7.144 rounds its Integer running total at every step (half to
+        # even), in model order: 1, 1.5->2, 2.5->2, 3, 3.7->4, 4.7->5, 5.2->5,
+        # 5.2->5, 5, 5.4->5, 5.2->5, then 5.6->6, 6.6->7, 7.6->8, 8.6->9.
+        assert res.index == pytest.approx(9 / 15)
+        assert res.t_star == pytest.approx(0.6 * math.sqrt(2) / math.sqrt(1 - 0.36))
 
     def test_none_without_ewe_pedigree(self):
         from pypath.core.params import create_rpath_params
