@@ -39,7 +39,7 @@ def has_ewe_pedigree(params) -> bool:
 
 
 def pedigree_index_table(params) -> pd.DataFrame:
-    """Group x input table of pedigree index values (blank = no level).
+    """Group x input table of pedigree index values (blank = no index value).
 
     Fleets are left out; detritus rows are kept (EwE lets a level be set for
     them, though the model index skips them).

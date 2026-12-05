@@ -1074,7 +1074,7 @@ def ecopath_server(
                 _card(
                     "Inputs rated",
                     str(res.n_inputs),
-                    f"{res.n_unassigned} without a level (count as 0)",
+                    f"{res.n_unassigned} without an index value (count as 0)",
                 ),
                 col_widths=[3, 3, 3, 3],
             ),
@@ -1098,8 +1098,8 @@ def ecopath_server(
             ui.h5("Index values (data quality)", class_="mt-3"),
             ui.output_data_frame("pedigree_index_grid"),
             ui.p(
-                "Shading: the darker a cell, the better the data; blank = no "
-                "level assigned.",
+                "Shading: the darker a cell, the better the data; blank = no index "
+                "value (no level, or a level without one).",
                 class_="text-muted small mt-1",
             ),
             ui.h5("Sampling CV (Monte Carlo)", class_="mt-3"),
