@@ -2186,6 +2186,10 @@ def read_ewemdb(
                 ecosim_meta["scenarios"].append(scen)
         params.ecosim = ecosim_meta
 
+    n_ped = _apply_ewe_pedigree(params, filepath, groups_df, name_col)
+    if n_ped:
+        logger.debug("Set %d pedigree CVs from the database", n_ped)
+
     params.compat = "ewe"  # an EwE model (roadmap decision D1)
     return params
 
@@ -5240,6 +5244,14 @@ def read_mediation(db_path: str) -> "MediationCollection":
 def read_pedigree(db_path: str) -> tuple:
     """Read pedigree tables from an EwE database.
 
+    EwE's ``Pedigree`` table defines, for each input variable (``VarName``),
+    a set of levels.  Each level has an ``IndexValue`` (the data-quality
+    index, 0-1, higher is better: it feeds EwE's pedigree index) and a
+    ``Confidence`` (a +/- confidence interval in percent).  EwE's Monte Carlo
+    samples between ``mean +/- 2 * CV * mean`` (EwE User Guide, Monte Carlo),
+    so the +/- Confidence range corresponds to ``CV = Confidence / 200``
+    (e.g. a guesstimate at +/-70% gives CV 0.35).
+
     Parameters
     ----------
     db_path : str
@@ -5250,58 +5262,127 @@ def read_pedigree(db_path: str) -> tuple:
     tuple[PedigreeConfig, pd.DataFrame]
         (config, group_pedigree) where:
         - config: PedigreeConfig with level_to_cv mapping
-        - group_pedigree: DataFrame with columns [GroupID, VarName, CV]
+        - group_pedigree: DataFrame with columns [GroupID, VarName, CV];
+          assignments whose level has no confidence are left out
     """
     from pypath.core.pedigree import PedigreeConfig
 
+    empty = pd.DataFrame(columns=["GroupID", "VarName", "CV"])
     try:
         tables = list_ewemdb_tables(db_path)
-    except Exception:
-        return PedigreeConfig(), pd.DataFrame(columns=["GroupID", "VarName", "CV"])
+    except (
+        EwEDatabaseError,
+        FileNotFoundError,
+        OSError,
+        ValueError,
+        subprocess.TimeoutExpired,
+    ) as e:
+        logger.debug("Could not list tables for pedigree: %s", e)
+        return PedigreeConfig(), empty
 
     config = PedigreeConfig()
 
-    # Read Pedigree level definitions
+    # Level definitions: (VarName, LevelID) -> Confidence / 100
     if "Pedigree" in tables:
         try:
             ped_df = read_ewemdb_table(db_path, "Pedigree")
-            for _, row in ped_df.iterrows():
-                var_name = str(row.get("VarName", ""))
-                level_id = int(row.get("LevelID", 0))
-                index_val = float(row.get("IndexValue", 0.0))
-                if var_name not in config.level_to_cv:
-                    config.level_to_cv[var_name] = {}
-                config.level_to_cv[var_name][level_id] = index_val
-        except Exception:
-            pass
+        except (
+            EwEDatabaseError,
+            OSError,
+            ValueError,
+            KeyError,
+            subprocess.TimeoutExpired,
+        ) as e:
+            logger.debug("Could not read Pedigree table: %s", e)
+            ped_df = pd.DataFrame()
+        for _, row in ped_df.iterrows():
+            level_id = _int_or_none(row.get("LevelID"))
+            conf = pd.to_numeric(row.get("Confidence"), errors="coerce")
+            if level_id is None or pd.isna(conf):
+                continue
+            var_name = str(row.get("VarName", ""))
+            config.level_to_cv.setdefault(var_name, {})[level_id] = float(conf) / 200.0
 
-    # Read per-group pedigree assignments
+    # Per-group assignments
     group_records = []
     if "EcopathGroupPedigree" in tables:
         try:
             gp_df = read_ewemdb_table(db_path, "EcopathGroupPedigree")
-            for _, row in gp_df.iterrows():
-                group_id = int(row.get("GroupID", 0))
-                var_name = str(row.get("VarName", ""))
-                level_id = int(row.get("LevelID", 0))
-                # Look up CV from pedigree levels
-                cv = config.level_to_cv.get(var_name, {}).get(level_id, 0.0)
-                group_records.append(
-                    {
-                        "GroupID": group_id,
-                        "VarName": var_name,
-                        "CV": cv,
-                    }
+        except (
+            EwEDatabaseError,
+            OSError,
+            ValueError,
+            KeyError,
+            subprocess.TimeoutExpired,
+        ) as e:
+            logger.debug("Could not read EcopathGroupPedigree table: %s", e)
+            gp_df = pd.DataFrame()
+        for _, row in gp_df.iterrows():
+            group_id = _int_or_none(row.get("GroupID"))
+            level_id = _int_or_none(row.get("LevelID"))
+            var_name = str(row.get("VarName", ""))
+            cv = config.level_to_cv.get(var_name, {}).get(level_id)
+            if group_id is None or cv is None:
+                logger.debug(
+                    "Pedigree assignment skipped: group %s, %s, level %s",
+                    group_id,
+                    var_name,
+                    level_id,
                 )
-        except Exception:
-            pass
+                continue
+            group_records.append({"GroupID": group_id, "VarName": var_name, "CV": cv})
 
-    group_pedigree = pd.DataFrame(
-        group_records if group_records else [],
-        columns=["GroupID", "VarName", "CV"],
-    )
+    if not group_records:
+        return config, empty
+    return config, pd.DataFrame(group_records, columns=["GroupID", "VarName", "CV"])
 
-    return config, group_pedigree
+
+#: EwE pedigree variable -> column of ``RpathParams.pedigree``.
+_PEDIGREE_VAR_TO_COLUMN = {
+    "BiomassAreaInput": "Biomass",
+    "PBInput": "PB",
+    "QBInput": "QB",
+    "DietComp": "Diet",
+}
+
+
+def _apply_ewe_pedigree(
+    params: RpathParams, filepath, groups_df: pd.DataFrame, name_col: str
+) -> int:
+    """Put the database's pedigree CVs into ``params.pedigree``.
+
+    Entries the database does not assign keep their default.  The catch
+    pedigree (``TCatchInput``) goes into every fleet column of the group's
+    row.  Returns the number of entries set.
+    """
+    if params.pedigree is None:
+        return 0
+    _, group_ped = read_pedigree(filepath)
+    if group_ped.empty:
+        return 0
+    id_to_name = _ecopath_group_id_to_name(groups_df, groups_df[name_col].tolist())
+    ped = params.pedigree
+    row_of = {str(g): i for i, g in enumerate(ped["Group"].tolist())}
+    fleet_cols = [
+        c
+        for c in ped.columns
+        if c not in ("Group", "Biomass", "PB", "QB", "EE", "Diet")
+    ]
+    n_set = 0
+    for gid, var, cv in group_ped.itertuples(index=False):
+        row = row_of.get(id_to_name.get(int(gid), ""))
+        if row is None:
+            logger.debug("Pedigree for unknown GroupID %s skipped", gid)
+            continue
+        if var == "TCatchInput":
+            cols = fleet_cols
+        else:
+            col = _PEDIGREE_VAR_TO_COLUMN.get(var)
+            cols = [col] if col in ped.columns else []
+        for col in cols:
+            ped.loc[row, col] = float(cv)
+            n_set += 1
+    return n_set
 
 
 def read_ecotracer(db_path: str, n_groups: int) -> "EcotracerParams":
