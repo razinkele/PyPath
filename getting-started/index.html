@@ -1531,7 +1531,7 @@
 <div class="highlight"><pre><span></span><code>micromamba<span class="w"> </span>create<span class="w"> </span>-n<span class="w"> </span>pypath<span class="w"> </span>-c<span class="w"> </span>razinka<span class="w"> </span>-c<span class="w"> </span>conda-forge<span class="w"> </span><span class="nv">python</span><span class="o">=</span><span class="m">3</span>.12<span class="w"> </span>pypath-ewe<span class="w"> </span>numba
 micromamba<span class="w"> </span>activate<span class="w"> </span>pypath
 </code></pre></div>
-<p><code>numba</code> is optional; with it most Ecosim runs are compiled (some options, such as mediation, keep the Python step). Do not use
+<p><code>numba</code> is optional; with it Ecosim runs are compiled (a few options still use the Python step, such as immigration forcing (<code>ForcedImmig</code>) and the older <code>rsim_run(mediation=...)</code> functions; runs with IBM groups compile the step but not the month loop). Do not use
 <code>pip install pypath-ewe</code>: PyPI only has an early 0.3.0 build. See
 <a href="../installation/">Installation</a> for the optional packages, the web app and
 installing from source.</p>

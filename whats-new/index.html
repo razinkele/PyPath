@@ -1279,9 +1279,18 @@ To install the current version, see <a href="../installation/">Installation</a>.
   installed, Ecosim's months (RK4 and AB), the continuous solvers' right-hand
   side and Ecospace's cells and months run compiled. The results match
   the Python path, exactly in most cases and otherwise to round-off or the
-  solver's tolerance; options such as mediation and IBM groups keep the
-  Python step. See
+  solver's tolerance. See
   <a href="../guides/performance-benchmarks/">Performance Benchmarks</a>.</li>
+<li><strong>More options compiled (1.33.1–1.33.4):</strong> UseVarPQ, a metabolic
+  model, prey switching with link forcing, link forcing in the compiled month
+  loop, EwE mediation (RK4 and AB; the continuous solvers interpolate it in
+  Python) and IBM groups no longer fall back to the Python step. A 10-year
+  Central Baltic run with UseVarPQ, the metabolic model, prey switching with
+  link forcing or EwE mediation takes 17 to 26 times less time than on the
+  Python step; with a stub IBM group, whose month loop stays in Python, about
+  2.6 times less (a real IBM adds its own Python time). A few options still
+  use the Python step, such as immigration forcing (<code>ForcedImmig</code>) and the
+  older <code>rsim_run(mediation=...)</code> functions.</li>
 <li><strong>Parallel work:</strong> Monte Carlo, sensitivity analysis (<code>n_jobs</code>),
   <code>fit_to_timeseries(..., workers=)</code> and Ecospace runs
   (<code>rsim_run_spatial(..., n_jobs=)</code>) can use several processes.</li>

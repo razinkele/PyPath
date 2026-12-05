@@ -783,6 +783,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#options-compiled-in-133" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Options compiled in 1.33
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#switching-the-compiled-code-off" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1148,6 +1159,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#options-compiled-in-133" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Options compiled in 1.33
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#switching-the-compiled-code-off" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1261,7 +1283,8 @@ arena, handling time, prey switching, nutrient limitation, multi-stanza groups,
 forcing, link forcing, migration, detritus, fast-equilibrium groups, UseVarPQ,
 a metabolic model, EwE mediation). A run with IBM groups uses the compiled
 step, but its month loop stays in Python, because the IBM itself steps in Python
-once a month: such a run is about 2.5 times faster, not 20. A run that uses the older
+once a month: such a run is about 2.6 times faster, not 20 (see
+<a href="#options-compiled-in-133">Options compiled in 1.33</a>). A run that uses the older
 <code>rsim_run(mediation=...)</code> functions keeps the Python step even with numba
 installed (<code>pypath.core.ecosim_fast.unsupported_reason</code> names the cause), and so
 takes the pre-1.26.2 time. The continuous solvers interpolate EwE mediation and
@@ -1354,8 +1377,77 @@ LSODA (30 s in Python), 3.7 s with BDF (12 s), 3.8 s with Radau (14 s) and
 (the Rpath rule) the results are those of the Python path; with it handling
 time is solved by another algorithm to the same tolerance, so they agree to
 about the solver's tolerance.</p>
+<h3 id="options-compiled-in-133">Options compiled in 1.33<a class="headerlink" href="#options-compiled-in-133" title="Permanent link">&para;</a></h3>
+<p>Before pypath-ewe 1.33.1 the options below sent a run back to the Python step
+(the pre-1.26.2 time). Measured on 2026-12-05 on the Intel i9-10940X above,
+pypath-ewe 1.33.3 with the IBM month-start consumption compiled (#222), one
+thread: a 10-year Central Baltic run with RK4, the best of three after a
+warm-up run, the whole <code>rsim_run</code> included.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Since</th>
+<th style="text-align: right;">Python step</th>
+<th style="text-align: right;">Compiled</th>
+<th style="text-align: right;">Ratio</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>none (for reference)</td>
+<td>1.26.2</td>
+<td style="text-align: right;">0.285 s</td>
+<td style="text-align: right;">0.012 s</td>
+<td style="text-align: right;">24 x</td>
+</tr>
+<tr>
+<td>UseVarPQ</td>
+<td>1.33.1</td>
+<td style="text-align: right;">0.328 s</td>
+<td style="text-align: right;">0.013 s</td>
+<td style="text-align: right;">26 x</td>
+</tr>
+<tr>
+<td>Metabolic model</td>
+<td>1.33.1</td>
+<td style="text-align: right;">0.329 s</td>
+<td style="text-align: right;">0.020 s</td>
+<td style="text-align: right;">17 x</td>
+</tr>
+<tr>
+<td>Prey switching with link forcing</td>
+<td>1.33.1</td>
+<td style="text-align: right;">0.420 s</td>
+<td style="text-align: right;">0.017 s</td>
+<td style="text-align: right;">25 x</td>
+</tr>
+<tr>
+<td>EwE mediation (EweMediation)</td>
+<td>1.33.2</td>
+<td style="text-align: right;">0.309 s</td>
+<td style="text-align: right;">0.013 s</td>
+<td style="text-align: right;">23 x</td>
+</tr>
+<tr>
+<td>One IBM group (a stub IBM)</td>
+<td>1.33.3</td>
+<td style="text-align: right;">0.340 s</td>
+<td style="text-align: right;">0.129 s</td>
+<td style="text-align: right;">2.6 x</td>
+</tr>
+</tbody>
+</table>
+<p>The compiled runs match the Python step to round-off: Central Baltic has
+multi-stanza groups (see <code>PYPATH_FAST_RK4</code> below), and with prey switching
+they agree to about 1e-15 (numba's power function), as before 1.33. The
+metabolic model's multiplier is computed once a month in Python. The IBM row
+times a stub IBM that eats a share of what Ecosim offers it; a real IBM such
+as <code>SmeltIBM</code> adds its own time, which stays in Python.</p>
 <p>What is not faster:</p>
 <ul>
+<li><strong>The older mediation functions</strong> (<code>rsim_run(mediation=...)</code>) keep the
+  Python step.</li>
 <li><strong>Continuous runs with forcing interpolated within the month</strong> keep the
   Python evaluation. Runs with feeding-time adjustment are compiled but
   repack the month's inputs at each evaluation, so they gain less (LT2022:
