@@ -107,11 +107,12 @@ class RpathParams:
     diet: pd.DataFrame
     stanzas: RpathStanzaParams = field(default_factory=RpathStanzaParams)
     pedigree: Optional[pd.DataFrame] = None
-    pedigree_index_values: Optional[pd.DataFrame] = None
     remarks: Optional[pd.DataFrame] = None
     ecosim: Optional[Dict[str, Any]] = None
     compat: str = "rpath"
     emig_rate_in_ecosim: bool = False
+    # Last, so existing positional constructor calls keep their mapping.
+    pedigree_index_values: Optional[pd.DataFrame] = None
 
     def __repr__(self) -> str:
         n_groups = len(self.model)
