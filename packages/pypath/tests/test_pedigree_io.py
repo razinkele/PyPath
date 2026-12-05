@@ -89,12 +89,13 @@ class TestReadPedigree:
             ):
                 config, group_ped = read_pedigree("fake.eweaccdb")
 
-        # The CV is the level's Confidence (percent), not its IndexValue
-        # (the data-quality index, higher = better data).
-        assert config.level_to_cv["PBInput"][6] == pytest.approx(0.7)
-        assert config.level_to_cv["PBInput"][7] == pytest.approx(0.6)
+        # The CV comes from the level's Confidence (+/- percent; EwE's MC
+        # limits are mean +/- 2 CV mean, so CV = Confidence / 200), not its
+        # IndexValue (the data-quality index, higher = better data).
+        assert config.level_to_cv["PBInput"][6] == pytest.approx(0.35)
+        assert config.level_to_cv["PBInput"][7] == pytest.approx(0.3)
         assert len(group_ped) == 1
-        assert group_ped.iloc[0]["CV"] == pytest.approx(0.7)
+        assert group_ped.iloc[0]["CV"] == pytest.approx(0.35)
 
     def test_missing_tables_returns_empty(self):
         from pypath.io.ewemdb import read_pedigree

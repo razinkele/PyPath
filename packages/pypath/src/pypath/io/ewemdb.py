@@ -5247,9 +5247,10 @@ def read_pedigree(db_path: str) -> tuple:
     EwE's ``Pedigree`` table defines, for each input variable (``VarName``),
     a set of levels.  Each level has an ``IndexValue`` (the data-quality
     index, 0-1, higher is better: it feeds EwE's pedigree index) and a
-    ``Confidence`` (the +/- range in percent, which EwE's Monte Carlo uses as
-    the coefficient of variation).  The CV returned here is
-    ``Confidence / 100``.
+    ``Confidence`` (a +/- confidence interval in percent).  EwE's Monte Carlo
+    samples between ``mean +/- 2 * CV * mean`` (EwE User Guide, Monte Carlo),
+    so the +/- Confidence range corresponds to ``CV = Confidence / 200``
+    (e.g. a guesstimate at +/-70% gives CV 0.35).
 
     Parameters
     ----------
@@ -5300,7 +5301,7 @@ def read_pedigree(db_path: str) -> tuple:
             if level_id is None or pd.isna(conf):
                 continue
             var_name = str(row.get("VarName", ""))
-            config.level_to_cv.setdefault(var_name, {})[level_id] = float(conf) / 100.0
+            config.level_to_cv.setdefault(var_name, {})[level_id] = float(conf) / 200.0
 
     # Per-group assignments
     group_records = []
