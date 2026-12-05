@@ -5288,7 +5288,7 @@ def read_pedigree(db_path: str) -> tuple:
             ped_df = read_ewemdb_table(db_path, "Pedigree")
         except (
             EwEDatabaseError,
-            FileNotFoundError,
+            OSError,
             ValueError,
             KeyError,
             subprocess.TimeoutExpired,
@@ -5310,7 +5310,7 @@ def read_pedigree(db_path: str) -> tuple:
             gp_df = read_ewemdb_table(db_path, "EcopathGroupPedigree")
         except (
             EwEDatabaseError,
-            FileNotFoundError,
+            OSError,
             ValueError,
             KeyError,
             subprocess.TimeoutExpired,
