@@ -6327,24 +6327,24 @@ and simulation settings.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>pypath/io/ewemdb.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">5581</span>
-<span class="normal">5582</span>
-<span class="normal">5583</span>
-<span class="normal">5584</span>
-<span class="normal">5585</span>
-<span class="normal">5586</span>
-<span class="normal">5587</span>
-<span class="normal">5588</span>
-<span class="normal">5589</span>
-<span class="normal">5590</span>
-<span class="normal">5591</span>
-<span class="normal">5592</span>
-<span class="normal">5593</span>
-<span class="normal">5594</span>
-<span class="normal">5595</span>
-<span class="normal">5596</span>
-<span class="normal">5597</span>
-<span class="normal">5598</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">5613</span>
+<span class="normal">5614</span>
+<span class="normal">5615</span>
+<span class="normal">5616</span>
+<span class="normal">5617</span>
+<span class="normal">5618</span>
+<span class="normal">5619</span>
+<span class="normal">5620</span>
+<span class="normal">5621</span>
+<span class="normal">5622</span>
+<span class="normal">5623</span>
+<span class="normal">5624</span>
+<span class="normal">5625</span>
+<span class="normal">5626</span>
+<span class="normal">5627</span>
+<span class="normal">5628</span>
+<span class="normal">5629</span>
+<span class="normal">5630</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">EcospaceReadResult</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Result of reading Ecospace configuration from an EwE database."""</span>
 
@@ -8149,39 +8149,7 @@ than <code>max_cells</code> cells.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/io/ewemdb.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">5615</span>
-<span class="normal">5616</span>
-<span class="normal">5617</span>
-<span class="normal">5618</span>
-<span class="normal">5619</span>
-<span class="normal">5620</span>
-<span class="normal">5621</span>
-<span class="normal">5622</span>
-<span class="normal">5623</span>
-<span class="normal">5624</span>
-<span class="normal">5625</span>
-<span class="normal">5626</span>
-<span class="normal">5627</span>
-<span class="normal">5628</span>
-<span class="normal">5629</span>
-<span class="normal">5630</span>
-<span class="normal">5631</span>
-<span class="normal">5632</span>
-<span class="normal">5633</span>
-<span class="normal">5634</span>
-<span class="normal">5635</span>
-<span class="normal">5636</span>
-<span class="normal">5637</span>
-<span class="normal">5638</span>
-<span class="normal">5639</span>
-<span class="normal">5640</span>
-<span class="normal">5641</span>
-<span class="normal">5642</span>
-<span class="normal">5643</span>
-<span class="normal">5644</span>
-<span class="normal">5645</span>
-<span class="normal">5646</span>
-<span class="normal">5647</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">5647</span>
 <span class="normal">5648</span>
 <span class="normal">5649</span>
 <span class="normal">5650</span>
@@ -8558,7 +8526,39 @@ than <code>max_cells</code> cells.</p>
 <span class="normal">6021</span>
 <span class="normal">6022</span>
 <span class="normal">6023</span>
-<span class="normal">6024</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">read_ecospace</span><span class="p">(</span>
+<span class="normal">6024</span>
+<span class="normal">6025</span>
+<span class="normal">6026</span>
+<span class="normal">6027</span>
+<span class="normal">6028</span>
+<span class="normal">6029</span>
+<span class="normal">6030</span>
+<span class="normal">6031</span>
+<span class="normal">6032</span>
+<span class="normal">6033</span>
+<span class="normal">6034</span>
+<span class="normal">6035</span>
+<span class="normal">6036</span>
+<span class="normal">6037</span>
+<span class="normal">6038</span>
+<span class="normal">6039</span>
+<span class="normal">6040</span>
+<span class="normal">6041</span>
+<span class="normal">6042</span>
+<span class="normal">6043</span>
+<span class="normal">6044</span>
+<span class="normal">6045</span>
+<span class="normal">6046</span>
+<span class="normal">6047</span>
+<span class="normal">6048</span>
+<span class="normal">6049</span>
+<span class="normal">6050</span>
+<span class="normal">6051</span>
+<span class="normal">6052</span>
+<span class="normal">6053</span>
+<span class="normal">6054</span>
+<span class="normal">6055</span>
+<span class="normal">6056</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">read_ecospace</span><span class="p">(</span>
     <span class="n">db_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">n_groups</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">scenario_id</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
@@ -9068,39 +9068,7 @@ Returns default params if tables are missing/empty.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/io/ewemdb.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">5388</span>
-<span class="normal">5389</span>
-<span class="normal">5390</span>
-<span class="normal">5391</span>
-<span class="normal">5392</span>
-<span class="normal">5393</span>
-<span class="normal">5394</span>
-<span class="normal">5395</span>
-<span class="normal">5396</span>
-<span class="normal">5397</span>
-<span class="normal">5398</span>
-<span class="normal">5399</span>
-<span class="normal">5400</span>
-<span class="normal">5401</span>
-<span class="normal">5402</span>
-<span class="normal">5403</span>
-<span class="normal">5404</span>
-<span class="normal">5405</span>
-<span class="normal">5406</span>
-<span class="normal">5407</span>
-<span class="normal">5408</span>
-<span class="normal">5409</span>
-<span class="normal">5410</span>
-<span class="normal">5411</span>
-<span class="normal">5412</span>
-<span class="normal">5413</span>
-<span class="normal">5414</span>
-<span class="normal">5415</span>
-<span class="normal">5416</span>
-<span class="normal">5417</span>
-<span class="normal">5418</span>
-<span class="normal">5419</span>
-<span class="normal">5420</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">5420</span>
 <span class="normal">5421</span>
 <span class="normal">5422</span>
 <span class="normal">5423</span>
@@ -9134,7 +9102,39 @@ Returns default params if tables are missing/empty.</p>
 <span class="normal">5451</span>
 <span class="normal">5452</span>
 <span class="normal">5453</span>
-<span class="normal">5454</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">read_ecotracer</span><span class="p">(</span><span class="n">db_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">n_groups</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"EcotracerParams"</span><span class="p">:</span>
+<span class="normal">5454</span>
+<span class="normal">5455</span>
+<span class="normal">5456</span>
+<span class="normal">5457</span>
+<span class="normal">5458</span>
+<span class="normal">5459</span>
+<span class="normal">5460</span>
+<span class="normal">5461</span>
+<span class="normal">5462</span>
+<span class="normal">5463</span>
+<span class="normal">5464</span>
+<span class="normal">5465</span>
+<span class="normal">5466</span>
+<span class="normal">5467</span>
+<span class="normal">5468</span>
+<span class="normal">5469</span>
+<span class="normal">5470</span>
+<span class="normal">5471</span>
+<span class="normal">5472</span>
+<span class="normal">5473</span>
+<span class="normal">5474</span>
+<span class="normal">5475</span>
+<span class="normal">5476</span>
+<span class="normal">5477</span>
+<span class="normal">5478</span>
+<span class="normal">5479</span>
+<span class="normal">5480</span>
+<span class="normal">5481</span>
+<span class="normal">5482</span>
+<span class="normal">5483</span>
+<span class="normal">5484</span>
+<span class="normal">5485</span>
+<span class="normal">5486</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">read_ecotracer</span><span class="p">(</span><span class="n">db_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">n_groups</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"EcotracerParams"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Read Ecotracer parameters from an EwE database.</span>
 
 <span class="sd">    Parameters</span>
@@ -9345,39 +9345,7 @@ If sample_id is None, returns a dict mapping SampleID → SampleContainer.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/io/ewemdb.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">7029</span>
-<span class="normal">7030</span>
-<span class="normal">7031</span>
-<span class="normal">7032</span>
-<span class="normal">7033</span>
-<span class="normal">7034</span>
-<span class="normal">7035</span>
-<span class="normal">7036</span>
-<span class="normal">7037</span>
-<span class="normal">7038</span>
-<span class="normal">7039</span>
-<span class="normal">7040</span>
-<span class="normal">7041</span>
-<span class="normal">7042</span>
-<span class="normal">7043</span>
-<span class="normal">7044</span>
-<span class="normal">7045</span>
-<span class="normal">7046</span>
-<span class="normal">7047</span>
-<span class="normal">7048</span>
-<span class="normal">7049</span>
-<span class="normal">7050</span>
-<span class="normal">7051</span>
-<span class="normal">7052</span>
-<span class="normal">7053</span>
-<span class="normal">7054</span>
-<span class="normal">7055</span>
-<span class="normal">7056</span>
-<span class="normal">7057</span>
-<span class="normal">7058</span>
-<span class="normal">7059</span>
-<span class="normal">7060</span>
-<span class="normal">7061</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">7061</span>
 <span class="normal">7062</span>
 <span class="normal">7063</span>
 <span class="normal">7064</span>
@@ -9561,7 +9529,39 @@ If sample_id is None, returns a dict mapping SampleID → SampleContainer.</p>
 <span class="normal">7242</span>
 <span class="normal">7243</span>
 <span class="normal">7244</span>
-<span class="normal">7245</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">read_ewe_samples</span><span class="p">(</span>
+<span class="normal">7245</span>
+<span class="normal">7246</span>
+<span class="normal">7247</span>
+<span class="normal">7248</span>
+<span class="normal">7249</span>
+<span class="normal">7250</span>
+<span class="normal">7251</span>
+<span class="normal">7252</span>
+<span class="normal">7253</span>
+<span class="normal">7254</span>
+<span class="normal">7255</span>
+<span class="normal">7256</span>
+<span class="normal">7257</span>
+<span class="normal">7258</span>
+<span class="normal">7259</span>
+<span class="normal">7260</span>
+<span class="normal">7261</span>
+<span class="normal">7262</span>
+<span class="normal">7263</span>
+<span class="normal">7264</span>
+<span class="normal">7265</span>
+<span class="normal">7266</span>
+<span class="normal">7267</span>
+<span class="normal">7268</span>
+<span class="normal">7269</span>
+<span class="normal">7270</span>
+<span class="normal">7271</span>
+<span class="normal">7272</span>
+<span class="normal">7273</span>
+<span class="normal">7274</span>
+<span class="normal">7275</span>
+<span class="normal">7276</span>
+<span class="normal">7277</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">read_ewe_samples</span><span class="p">(</span>
     <span class="n">filepath</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span>
     <span class="n">sample_id</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Union</span><span class="p">[</span><span class="n">SampleContainer</span><span class="p">,</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="n">SampleContainer</span><span class="p">]]:</span>
@@ -13067,39 +13067,7 @@ print(groups.columns)</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/io/ewemdb.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">5457</span>
-<span class="normal">5458</span>
-<span class="normal">5459</span>
-<span class="normal">5460</span>
-<span class="normal">5461</span>
-<span class="normal">5462</span>
-<span class="normal">5463</span>
-<span class="normal">5464</span>
-<span class="normal">5465</span>
-<span class="normal">5466</span>
-<span class="normal">5467</span>
-<span class="normal">5468</span>
-<span class="normal">5469</span>
-<span class="normal">5470</span>
-<span class="normal">5471</span>
-<span class="normal">5472</span>
-<span class="normal">5473</span>
-<span class="normal">5474</span>
-<span class="normal">5475</span>
-<span class="normal">5476</span>
-<span class="normal">5477</span>
-<span class="normal">5478</span>
-<span class="normal">5479</span>
-<span class="normal">5480</span>
-<span class="normal">5481</span>
-<span class="normal">5482</span>
-<span class="normal">5483</span>
-<span class="normal">5484</span>
-<span class="normal">5485</span>
-<span class="normal">5486</span>
-<span class="normal">5487</span>
-<span class="normal">5488</span>
-<span class="normal">5489</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">5489</span>
 <span class="normal">5490</span>
 <span class="normal">5491</span>
 <span class="normal">5492</span>
@@ -13188,7 +13156,39 @@ print(groups.columns)</p>
 <span class="normal">5575</span>
 <span class="normal">5576</span>
 <span class="normal">5577</span>
-<span class="normal">5578</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">read_fleet_dynamics</span><span class="p">(</span>
+<span class="normal">5578</span>
+<span class="normal">5579</span>
+<span class="normal">5580</span>
+<span class="normal">5581</span>
+<span class="normal">5582</span>
+<span class="normal">5583</span>
+<span class="normal">5584</span>
+<span class="normal">5585</span>
+<span class="normal">5586</span>
+<span class="normal">5587</span>
+<span class="normal">5588</span>
+<span class="normal">5589</span>
+<span class="normal">5590</span>
+<span class="normal">5591</span>
+<span class="normal">5592</span>
+<span class="normal">5593</span>
+<span class="normal">5594</span>
+<span class="normal">5595</span>
+<span class="normal">5596</span>
+<span class="normal">5597</span>
+<span class="normal">5598</span>
+<span class="normal">5599</span>
+<span class="normal">5600</span>
+<span class="normal">5601</span>
+<span class="normal">5602</span>
+<span class="normal">5603</span>
+<span class="normal">5604</span>
+<span class="normal">5605</span>
+<span class="normal">5606</span>
+<span class="normal">5607</span>
+<span class="normal">5608</span>
+<span class="normal">5609</span>
+<span class="normal">5610</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">read_fleet_dynamics</span><span class="p">(</span>
     <span class="n">db_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">n_fleets</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">n_links</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
@@ -13810,39 +13810,7 @@ print(groups.columns)</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/io/ewemdb.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">6723</span>
-<span class="normal">6724</span>
-<span class="normal">6725</span>
-<span class="normal">6726</span>
-<span class="normal">6727</span>
-<span class="normal">6728</span>
-<span class="normal">6729</span>
-<span class="normal">6730</span>
-<span class="normal">6731</span>
-<span class="normal">6732</span>
-<span class="normal">6733</span>
-<span class="normal">6734</span>
-<span class="normal">6735</span>
-<span class="normal">6736</span>
-<span class="normal">6737</span>
-<span class="normal">6738</span>
-<span class="normal">6739</span>
-<span class="normal">6740</span>
-<span class="normal">6741</span>
-<span class="normal">6742</span>
-<span class="normal">6743</span>
-<span class="normal">6744</span>
-<span class="normal">6745</span>
-<span class="normal">6746</span>
-<span class="normal">6747</span>
-<span class="normal">6748</span>
-<span class="normal">6749</span>
-<span class="normal">6750</span>
-<span class="normal">6751</span>
-<span class="normal">6752</span>
-<span class="normal">6753</span>
-<span class="normal">6754</span>
-<span class="normal">6755</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">6755</span>
 <span class="normal">6756</span>
 <span class="normal">6757</span>
 <span class="normal">6758</span>
@@ -13916,7 +13884,39 @@ print(groups.columns)</p>
 <span class="normal">6826</span>
 <span class="normal">6827</span>
 <span class="normal">6828</span>
-<span class="normal">6829</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">read_mpa_config</span><span class="p">(</span>
+<span class="normal">6829</span>
+<span class="normal">6830</span>
+<span class="normal">6831</span>
+<span class="normal">6832</span>
+<span class="normal">6833</span>
+<span class="normal">6834</span>
+<span class="normal">6835</span>
+<span class="normal">6836</span>
+<span class="normal">6837</span>
+<span class="normal">6838</span>
+<span class="normal">6839</span>
+<span class="normal">6840</span>
+<span class="normal">6841</span>
+<span class="normal">6842</span>
+<span class="normal">6843</span>
+<span class="normal">6844</span>
+<span class="normal">6845</span>
+<span class="normal">6846</span>
+<span class="normal">6847</span>
+<span class="normal">6848</span>
+<span class="normal">6849</span>
+<span class="normal">6850</span>
+<span class="normal">6851</span>
+<span class="normal">6852</span>
+<span class="normal">6853</span>
+<span class="normal">6854</span>
+<span class="normal">6855</span>
+<span class="normal">6856</span>
+<span class="normal">6857</span>
+<span class="normal">6858</span>
+<span class="normal">6859</span>
+<span class="normal">6860</span>
+<span class="normal">6861</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">read_mpa_config</span><span class="p">(</span>
     <span class="n">db_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">n_patches</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">fleet_ids</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">],</span>
@@ -14100,8 +14100,10 @@ so the +/- Confidence range corresponds to <code>CV = Confidence / 200</code>
               <div class="doc-md-description">
                 <p>(config, group_pedigree) where:
 - config: PedigreeConfig with level_to_cv mapping
-- group_pedigree: DataFrame with columns [GroupID, VarName, CV];
-  assignments whose level has no confidence are left out</p>
+- group_pedigree: DataFrame with columns [GroupID, VarName, CV,
+  IndexValue] (IndexValue: the level's pedigree index value, for the
+  model pedigree index); assignments whose level has no confidence
+  are left out</p>
               </div>
             </td>
           </tr>
@@ -14204,7 +14206,26 @@ so the +/- Confidence range corresponds to <code>CV = Confidence / 200</code>
 <span class="normal">5334</span>
 <span class="normal">5335</span>
 <span class="normal">5336</span>
-<span class="normal">5337</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">read_pedigree</span><span class="p">(</span><span class="n">db_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">:</span>
+<span class="normal">5337</span>
+<span class="normal">5338</span>
+<span class="normal">5339</span>
+<span class="normal">5340</span>
+<span class="normal">5341</span>
+<span class="normal">5342</span>
+<span class="normal">5343</span>
+<span class="normal">5344</span>
+<span class="normal">5345</span>
+<span class="normal">5346</span>
+<span class="normal">5347</span>
+<span class="normal">5348</span>
+<span class="normal">5349</span>
+<span class="normal">5350</span>
+<span class="normal">5351</span>
+<span class="normal">5352</span>
+<span class="normal">5353</span>
+<span class="normal">5354</span>
+<span class="normal">5355</span>
+<span class="normal">5356</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">read_pedigree</span><span class="p">(</span><span class="n">db_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Read pedigree tables from an EwE database.</span>
 
 <span class="sd">    EwE's ``Pedigree`` table defines, for each input variable (``VarName``),</span>
@@ -14225,8 +14246,10 @@ so the +/- Confidence range corresponds to <code>CV = Confidence / 200</code>
 <span class="sd">    tuple[PedigreeConfig, pd.DataFrame]</span>
 <span class="sd">        (config, group_pedigree) where:</span>
 <span class="sd">        - config: PedigreeConfig with level_to_cv mapping</span>
-<span class="sd">        - group_pedigree: DataFrame with columns [GroupID, VarName, CV];</span>
-<span class="sd">          assignments whose level has no confidence are left out</span>
+<span class="sd">        - group_pedigree: DataFrame with columns [GroupID, VarName, CV,</span>
+<span class="sd">          IndexValue] (IndexValue: the level's pedigree index value, for the</span>
+<span class="sd">          model pedigree index); assignments whose level has no confidence</span>
+<span class="sd">          are left out</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">pypath.core.pedigree</span><span class="w"> </span><span class="kn">import</span> <span class="n">PedigreeConfig</span>
 
@@ -14260,10 +14283,17 @@ so the +/- Confidence range corresponds to <code>CV = Confidence / 200</code>
             <span class="n">ped_df</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">()</span>
         <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">ped_df</span><span class="o">.</span><span class="n">iterrows</span><span class="p">():</span>
             <span class="n">level_id</span> <span class="o">=</span> <span class="n">_int_or_none</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"LevelID"</span><span class="p">))</span>
-            <span class="n">conf</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">to_numeric</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"Confidence"</span><span class="p">),</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"coerce"</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">level_id</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">pd</span><span class="o">.</span><span class="n">isna</span><span class="p">(</span><span class="n">conf</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">level_id</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="k">continue</span>
             <span class="n">var_name</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"VarName"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
+            <span class="n">index_val</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">to_numeric</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"IndexValue"</span><span class="p">),</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"coerce"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">pd</span><span class="o">.</span><span class="n">isna</span><span class="p">(</span><span class="n">index_val</span><span class="p">):</span>
+                <span class="n">config</span><span class="o">.</span><span class="n">level_to_index</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">var_name</span><span class="p">,</span> <span class="p">{})[</span><span class="n">level_id</span><span class="p">]</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span>
+                    <span class="n">index_val</span>
+                <span class="p">)</span>
+            <span class="n">conf</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">to_numeric</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"Confidence"</span><span class="p">),</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"coerce"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">pd</span><span class="o">.</span><span class="n">isna</span><span class="p">(</span><span class="n">conf</span><span class="p">):</span>
+                <span class="k">continue</span>
             <span class="n">config</span><span class="o">.</span><span class="n">level_to_cv</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">var_name</span><span class="p">,</span> <span class="p">{})[</span><span class="n">level_id</span><span class="p">]</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">conf</span><span class="p">)</span> <span class="o">/</span> <span class="mf">200.0</span>
 
     <span class="c1"># Per-group assignments</span>
@@ -14285,6 +14315,7 @@ so the +/- Confidence range corresponds to <code>CV = Confidence / 200</code>
             <span class="n">level_id</span> <span class="o">=</span> <span class="n">_int_or_none</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"LevelID"</span><span class="p">))</span>
             <span class="n">var_name</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"VarName"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
             <span class="n">cv</span> <span class="o">=</span> <span class="n">config</span><span class="o">.</span><span class="n">level_to_cv</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">var_name</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">level_id</span><span class="p">)</span>
+            <span class="n">index_val</span> <span class="o">=</span> <span class="n">config</span><span class="o">.</span><span class="n">level_to_index</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">var_name</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">level_id</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">group_id</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">cv</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span>
                     <span class="s2">"Pedigree assignment skipped: group </span><span class="si">%s</span><span class="s2">, </span><span class="si">%s</span><span class="s2">, level </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span>
@@ -14293,11 +14324,20 @@ so the +/- Confidence range corresponds to <code>CV = Confidence / 200</code>
                     <span class="n">level_id</span><span class="p">,</span>
                 <span class="p">)</span>
                 <span class="k">continue</span>
-            <span class="n">group_records</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"GroupID"</span><span class="p">:</span> <span class="n">group_id</span><span class="p">,</span> <span class="s2">"VarName"</span><span class="p">:</span> <span class="n">var_name</span><span class="p">,</span> <span class="s2">"CV"</span><span class="p">:</span> <span class="n">cv</span><span class="p">})</span>
+            <span class="n">group_records</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="p">{</span>
+                    <span class="s2">"GroupID"</span><span class="p">:</span> <span class="n">group_id</span><span class="p">,</span>
+                    <span class="s2">"VarName"</span><span class="p">:</span> <span class="n">var_name</span><span class="p">,</span>
+                    <span class="s2">"CV"</span><span class="p">:</span> <span class="n">cv</span><span class="p">,</span>
+                    <span class="s2">"IndexValue"</span><span class="p">:</span> <span class="n">index_val</span><span class="p">,</span>
+                <span class="p">}</span>
+            <span class="p">)</span>
 
     <span class="k">if</span> <span class="ow">not</span> <span class="n">group_records</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">config</span><span class="p">,</span> <span class="n">empty</span>
-    <span class="k">return</span> <span class="n">config</span><span class="p">,</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">group_records</span><span class="p">,</span> <span class="n">columns</span><span class="o">=</span><span class="p">[</span><span class="s2">"GroupID"</span><span class="p">,</span> <span class="s2">"VarName"</span><span class="p">,</span> <span class="s2">"CV"</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">config</span><span class="p">,</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span>
+        <span class="n">group_records</span><span class="p">,</span> <span class="n">columns</span><span class="o">=</span><span class="p">[</span><span class="s2">"GroupID"</span><span class="p">,</span> <span class="s2">"VarName"</span><span class="p">,</span> <span class="s2">"CV"</span><span class="p">,</span> <span class="s2">"IndexValue"</span><span class="p">]</span>
+    <span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -14382,39 +14422,7 @@ Empty defaults if tables are missing.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/io/ewemdb.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">6885</span>
-<span class="normal">6886</span>
-<span class="normal">6887</span>
-<span class="normal">6888</span>
-<span class="normal">6889</span>
-<span class="normal">6890</span>
-<span class="normal">6891</span>
-<span class="normal">6892</span>
-<span class="normal">6893</span>
-<span class="normal">6894</span>
-<span class="normal">6895</span>
-<span class="normal">6896</span>
-<span class="normal">6897</span>
-<span class="normal">6898</span>
-<span class="normal">6899</span>
-<span class="normal">6900</span>
-<span class="normal">6901</span>
-<span class="normal">6902</span>
-<span class="normal">6903</span>
-<span class="normal">6904</span>
-<span class="normal">6905</span>
-<span class="normal">6906</span>
-<span class="normal">6907</span>
-<span class="normal">6908</span>
-<span class="normal">6909</span>
-<span class="normal">6910</span>
-<span class="normal">6911</span>
-<span class="normal">6912</span>
-<span class="normal">6913</span>
-<span class="normal">6914</span>
-<span class="normal">6915</span>
-<span class="normal">6916</span>
-<span class="normal">6917</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">6917</span>
 <span class="normal">6918</span>
 <span class="normal">6919</span>
 <span class="normal">6920</span>
@@ -14480,7 +14488,39 @@ Empty defaults if tables are missing.</p>
 <span class="normal">6980</span>
 <span class="normal">6981</span>
 <span class="normal">6982</span>
-<span class="normal">6983</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">read_taxonomy</span><span class="p">(</span><span class="n">db_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">TaxonomyData</span><span class="p">:</span>
+<span class="normal">6983</span>
+<span class="normal">6984</span>
+<span class="normal">6985</span>
+<span class="normal">6986</span>
+<span class="normal">6987</span>
+<span class="normal">6988</span>
+<span class="normal">6989</span>
+<span class="normal">6990</span>
+<span class="normal">6991</span>
+<span class="normal">6992</span>
+<span class="normal">6993</span>
+<span class="normal">6994</span>
+<span class="normal">6995</span>
+<span class="normal">6996</span>
+<span class="normal">6997</span>
+<span class="normal">6998</span>
+<span class="normal">6999</span>
+<span class="normal">7000</span>
+<span class="normal">7001</span>
+<span class="normal">7002</span>
+<span class="normal">7003</span>
+<span class="normal">7004</span>
+<span class="normal">7005</span>
+<span class="normal">7006</span>
+<span class="normal">7007</span>
+<span class="normal">7008</span>
+<span class="normal">7009</span>
+<span class="normal">7010</span>
+<span class="normal">7011</span>
+<span class="normal">7012</span>
+<span class="normal">7013</span>
+<span class="normal">7014</span>
+<span class="normal">7015</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">read_taxonomy</span><span class="p">(</span><span class="n">db_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">TaxonomyData</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Read taxonomy tables from an EwE database.</span>
 
 <span class="sd">    Parameters</span>
@@ -15239,39 +15279,7 @@ None reads every series.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/io/ewemdb.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">6986</span>
-<span class="normal">6987</span>
-<span class="normal">6988</span>
-<span class="normal">6989</span>
-<span class="normal">6990</span>
-<span class="normal">6991</span>
-<span class="normal">6992</span>
-<span class="normal">6993</span>
-<span class="normal">6994</span>
-<span class="normal">6995</span>
-<span class="normal">6996</span>
-<span class="normal">6997</span>
-<span class="normal">6998</span>
-<span class="normal">6999</span>
-<span class="normal">7000</span>
-<span class="normal">7001</span>
-<span class="normal">7002</span>
-<span class="normal">7003</span>
-<span class="normal">7004</span>
-<span class="normal">7005</span>
-<span class="normal">7006</span>
-<span class="normal">7007</span>
-<span class="normal">7008</span>
-<span class="normal">7009</span>
-<span class="normal">7010</span>
-<span class="normal">7011</span>
-<span class="normal">7012</span>
-<span class="normal">7013</span>
-<span class="normal">7014</span>
-<span class="normal">7015</span>
-<span class="normal">7016</span>
-<span class="normal">7017</span>
-<span class="normal">7018</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">7018</span>
 <span class="normal">7019</span>
 <span class="normal">7020</span>
 <span class="normal">7021</span>
@@ -15279,7 +15287,39 @@ None reads every series.</p>
 <span class="normal">7023</span>
 <span class="normal">7024</span>
 <span class="normal">7025</span>
-<span class="normal">7026</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">read_value_chain</span><span class="p">(</span><span class="n">db_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ValueChainData</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">7026</span>
+<span class="normal">7027</span>
+<span class="normal">7028</span>
+<span class="normal">7029</span>
+<span class="normal">7030</span>
+<span class="normal">7031</span>
+<span class="normal">7032</span>
+<span class="normal">7033</span>
+<span class="normal">7034</span>
+<span class="normal">7035</span>
+<span class="normal">7036</span>
+<span class="normal">7037</span>
+<span class="normal">7038</span>
+<span class="normal">7039</span>
+<span class="normal">7040</span>
+<span class="normal">7041</span>
+<span class="normal">7042</span>
+<span class="normal">7043</span>
+<span class="normal">7044</span>
+<span class="normal">7045</span>
+<span class="normal">7046</span>
+<span class="normal">7047</span>
+<span class="normal">7048</span>
+<span class="normal">7049</span>
+<span class="normal">7050</span>
+<span class="normal">7051</span>
+<span class="normal">7052</span>
+<span class="normal">7053</span>
+<span class="normal">7054</span>
+<span class="normal">7055</span>
+<span class="normal">7056</span>
+<span class="normal">7057</span>
+<span class="normal">7058</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">read_value_chain</span><span class="p">(</span><span class="n">db_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ValueChainData</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Read value chain economics tables from an EwE database.</span>
 
 <span class="sd">    Parameters</span>
