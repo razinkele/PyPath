@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.33.4 (2026-12-05)
+
+### Performance Improvements
+
+- **ecosim**: Compute the IBM month-start consumption on the compiled step
+  ([`d6360a2`](https://github.com/razinkele/PyPath/commit/d6360a2d20cc614516ebb590593a446f1f1fa4b7))
+
+
 ## v1.33.3 (2026-12-04)
 
 ### Performance Improvements
