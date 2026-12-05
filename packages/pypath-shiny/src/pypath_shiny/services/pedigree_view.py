@@ -27,12 +27,15 @@ PEDIGREE_INPUTS = (
 
 
 def has_ewe_pedigree(params) -> bool:
-    """True when the model carries EwE pedigree levels (read from a database)."""
+    """True when the model carries EwE pedigree assignments (read from a
+    database).
+
+    ``read_ewemdb`` sets ``pedigree_index_values`` whenever the database
+    assigns any level, also when no level has an index value (its CVs are
+    then in ``params.pedigree``), so the frame itself is the signal.
+    """
     values = getattr(params, "pedigree_index_values", None)
-    if values is None or len(values) == 0:
-        return False
-    cols = [c for _, _, c in PEDIGREE_INPUTS if c in values.columns]
-    return bool(cols) and bool(values[cols].notna().to_numpy().any())
+    return values is not None and len(values) > 0
 
 
 def pedigree_index_table(params) -> pd.DataFrame:
@@ -55,8 +58,11 @@ def pedigree_index_table(params) -> pd.DataFrame:
 def pedigree_cv_table(params) -> pd.DataFrame:
     """Group x input table of the sampling CVs Monte Carlo uses.
 
-    Blank where Monte Carlo samples nothing (``build_distributions``): P/B
-    and Q/B of detritus, Q/B of producers, the diet of non-consumers. The
+    Blank where Monte Carlo samples nothing, by ``build_distributions``'s
+    rules: P/B and Q/B of detritus, Q/B of producers, the diet of
+    non-consumers and of consumers without diet entries, a CV that is not
+    positive, and a B, P/B or Q/B without a positive entered value (an
+    input Ecopath estimates). The
     catch CV is the one put in the group's fleet columns (all fleets get the
     same value from EwE's catch pedigree), shown only for groups with catch.
     """
@@ -74,17 +80,33 @@ def pedigree_cv_table(params) -> pd.DataFrame:
         if t == 3 and str(g) in ped.columns
     ]
     types = dict(zip(params.model["Group"].astype(str), params.model["Type"]))
+    model = params.model.assign(Group=params.model["Group"].astype(str)).set_index(
+        "Group"
+    )
     catch = _group_catch(params)
     for label, cv_col, _ in PEDIGREE_INPUTS:
         col = cv_col if cv_col is not None else (fleets[0] if fleets else None)
         if col is None or col not in ped.columns:
             out[label] = np.nan
             continue
-        out[label] = [
-            _num(ped, g, col) if _sampled(label, float(types[g]), catch[g]) else np.nan
-            for g in living
-        ]
+        vals = []
+        for g in living:
+            cv = _num(ped, g, col)
+            ok = _sampled(label, float(types[g]), catch[g]) and cv > 0
+            if ok and cv_col in ("Biomass", "PB", "QB"):
+                ok = _num(model, g, cv_col) > 0
+            if ok and label == "Diet":
+                ok = _diet_total(params, g) > 0
+            vals.append(cv if ok else np.nan)
+        out[label] = vals
     return out
+
+
+def _diet_total(params, group: str) -> float:
+    diet = params.diet
+    if diet is None or group not in diet.columns:
+        return 0.0
+    return float(np.nansum(pd.to_numeric(diet[group], errors="coerce").to_numpy()))
 
 
 def _sampled(label: str, gtype: float, catch: float) -> bool:

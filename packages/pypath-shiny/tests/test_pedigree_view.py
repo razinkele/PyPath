@@ -16,6 +16,10 @@ from pypath_shiny.services.pedigree_view import (
 def _model():
     params = create_rpath_params(["Fish", "Phyto", "Detritus", "Trawl"], [0, 1, 2, 3])
     params.model["Trawl"] = [1.0, 0.0, 0.0, np.nan]
+    params.model["Biomass"] = [2.0, 10.0, 50.0, np.nan]
+    params.model["PB"] = [0.8, 100.0, np.nan, np.nan]
+    params.model["QB"] = [3.0, np.nan, np.nan, np.nan]
+    params.diet.loc[params.diet["Group"] == "Phyto", "Fish"] = 1.0
     params.pedigree.loc[0, ["Biomass", "PB", "Trawl"]] = [0.15, 0.1, 0.25]
     params.pedigree_index_values = pd.DataFrame(
         {
@@ -34,10 +38,12 @@ def test_has_ewe_pedigree():
     assert has_ewe_pedigree(_model())
     plain = create_rpath_params(["Fish", "Detritus"], [0, 2])
     assert not has_ewe_pedigree(plain)
+    # assignments whose levels have no index value still count (their CVs
+    # are in params.pedigree)
     plain.pedigree_index_values = pd.DataFrame(
         {"Group": ["Fish", "Detritus"], "Biomass": [np.nan, np.nan]}
     )
-    assert not has_ewe_pedigree(plain)
+    assert has_ewe_pedigree(plain)
 
 
 def test_index_table_leaves_out_fleets():
@@ -71,3 +77,15 @@ def test_summary_is_the_model_pedigree_index():
     assert res.n_unassigned == 2
     assert res.mean_index == pytest.approx((1.0 + 0.8 + 0.2 + 0.5 + 0.4) / 7)
     assert pedigree_summary(create_rpath_params(["Fish", "Detritus"], [0, 2])) is None
+
+
+def test_cv_table_follows_the_sampler_rules():
+    params = _model()
+    params.model.loc[0, "QB"] = np.nan  # Q/B estimated by Ecopath
+    params.diet["Fish"] = 0.0  # no diet entries
+    params.pedigree.loc[0, "Biomass"] = 0.0  # CV not positive
+    df = pedigree_cv_table(params)
+    assert np.isnan(df.loc[0, "Q/B"])
+    assert np.isnan(df.loc[0, "Diet"])
+    assert np.isnan(df.loc[0, "B"])
+    assert df.loc[0, "P/B"] == pytest.approx(0.1)

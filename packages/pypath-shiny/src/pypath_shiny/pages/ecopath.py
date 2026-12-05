@@ -1031,6 +1031,7 @@ def ecopath_server(
     @render.ui
     def pedigree_status():
         """Model pedigree index and measure of fit, or why there is none."""
+        cell_edits.get()  # a grid edit changes the model in place
         p = params.get()
         if p is None:
             return ui.div(
@@ -1089,6 +1090,7 @@ def ecopath_server(
     @render.ui
     def pedigree_tables():
         """The pedigree index values and sampling CVs, by group and input."""
+        cell_edits.get()  # a grid edit changes the model in place
         p = params.get()
         if p is None or not has_ewe_pedigree(p):
             return ui.div()
@@ -1115,6 +1117,7 @@ def ecopath_server(
 
     @render.data_frame
     def pedigree_index_grid():
+        cell_edits.get()  # a grid edit changes the model in place
         p = params.get()
         if p is None or not has_ewe_pedigree(p):
             return render.DataGrid(pd.DataFrame())
@@ -1128,6 +1131,7 @@ def ecopath_server(
 
     @render.data_frame
     def pedigree_cv_grid():
+        cell_edits.get()  # a grid edit changes the model in place
         p = params.get()
         if p is None or not has_ewe_pedigree(p):
             return render.DataGrid(pd.DataFrame())
