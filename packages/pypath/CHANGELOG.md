@@ -6,6 +6,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.33.5 (2026-12-05)
+
+### Bug Fixes
+
+- **io**: Any OSError from mdb-tools in the pedigree read keeps the defaults
+  ([`c47bc5d`](https://github.com/razinkele/PyPath/commit/c47bc5d101ab5417750c8f3ed9cc53a350e646af))
+
+- **io**: Keep an mdb-tools timeout in the pedigree read from aborting the import
+  ([`02a7731`](https://github.com/razinkele/PyPath/commit/02a773165db23a1468164ebcd223c38f0eaabf18))
+
+- **io**: Pedigree CV is Confidence / 200 (EwE MC limits are mean +/- 2 CV mean)
+  ([`1bc2ac0`](https://github.com/razinkele/PyPath/commit/1bc2ac0ccf12586a608162aeb0aeedc28fef3b5c))
+
+- **io**: Read EwE pedigree confidence as the CV and apply it on import
+  ([`3892d7f`](https://github.com/razinkele/PyPath/commit/3892d7f5deffbe7215c749ae9236804ef3dee6ff))
+
+
 ## v1.33.4 (2026-12-05)
 
 ### Performance Improvements
