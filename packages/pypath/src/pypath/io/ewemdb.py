@@ -5262,8 +5262,10 @@ def read_pedigree(db_path: str) -> tuple:
     tuple[PedigreeConfig, pd.DataFrame]
         (config, group_pedigree) where:
         - config: PedigreeConfig with level_to_cv mapping
-        - group_pedigree: DataFrame with columns [GroupID, VarName, CV];
-          assignments whose level has no confidence are left out
+        - group_pedigree: DataFrame with columns [GroupID, VarName, CV,
+          IndexValue] (IndexValue: the level's pedigree index value, for the
+          model pedigree index); assignments whose level has no confidence
+          are left out
     """
     from pypath.core.pedigree import PedigreeConfig
 
@@ -5297,10 +5299,17 @@ def read_pedigree(db_path: str) -> tuple:
             ped_df = pd.DataFrame()
         for _, row in ped_df.iterrows():
             level_id = _int_or_none(row.get("LevelID"))
-            conf = pd.to_numeric(row.get("Confidence"), errors="coerce")
-            if level_id is None or pd.isna(conf):
+            if level_id is None:
                 continue
             var_name = str(row.get("VarName", ""))
+            index_val = pd.to_numeric(row.get("IndexValue"), errors="coerce")
+            if not pd.isna(index_val):
+                config.level_to_index.setdefault(var_name, {})[level_id] = float(
+                    index_val
+                )
+            conf = pd.to_numeric(row.get("Confidence"), errors="coerce")
+            if pd.isna(conf):
+                continue
             config.level_to_cv.setdefault(var_name, {})[level_id] = float(conf) / 200.0
 
     # Per-group assignments
@@ -5322,6 +5331,7 @@ def read_pedigree(db_path: str) -> tuple:
             level_id = _int_or_none(row.get("LevelID"))
             var_name = str(row.get("VarName", ""))
             cv = config.level_to_cv.get(var_name, {}).get(level_id)
+            index_val = config.level_to_index.get(var_name, {}).get(level_id)
             if group_id is None or cv is None:
                 logger.debug(
                     "Pedigree assignment skipped: group %s, %s, level %s",
@@ -5330,11 +5340,20 @@ def read_pedigree(db_path: str) -> tuple:
                     level_id,
                 )
                 continue
-            group_records.append({"GroupID": group_id, "VarName": var_name, "CV": cv})
+            group_records.append(
+                {
+                    "GroupID": group_id,
+                    "VarName": var_name,
+                    "CV": cv,
+                    "IndexValue": index_val,
+                }
+            )
 
     if not group_records:
         return config, empty
-    return config, pd.DataFrame(group_records, columns=["GroupID", "VarName", "CV"])
+    return config, pd.DataFrame(
+        group_records, columns=["GroupID", "VarName", "CV", "IndexValue"]
+    )
 
 
 #: EwE pedigree variable -> column of ``RpathParams.pedigree``.
@@ -5353,7 +5372,9 @@ def _apply_ewe_pedigree(
 
     Entries the database does not assign keep their default.  The catch
     pedigree (``TCatchInput``) goes into every fleet column of the group's
-    row.  Returns the number of entries set.
+    row.  Also stores the levels' pedigree index values in
+    ``params.pedigree_index_values`` (for ``model_pedigree_index``).
+    Returns the number of CV entries set.
     """
     if params.pedigree is None:
         return 0
@@ -5369,11 +5390,21 @@ def _apply_ewe_pedigree(
         if c not in ("Group", "Biomass", "PB", "QB", "EE", "Diet")
     ]
     n_set = 0
-    for gid, var, cv in group_ped.itertuples(index=False):
+    index_cols = {**_PEDIGREE_VAR_TO_COLUMN, "TCatchInput": "Catch"}
+    index_values = pd.DataFrame(
+        {"Group": ped["Group"].tolist()},
+    )
+    for col in index_cols.values():
+        index_values[col] = np.nan
+    for rec in group_ped.itertuples(index=False):
+        gid, var, cv = rec.GroupID, rec.VarName, rec.CV
         row = row_of.get(id_to_name.get(int(gid), ""))
         if row is None:
             logger.debug("Pedigree for unknown GroupID %s skipped", gid)
             continue
+        index_val = getattr(rec, "IndexValue", None)
+        if var in index_cols and index_val is not None and not pd.isna(index_val):
+            index_values.loc[row, index_cols[var]] = float(index_val)
         if var == "TCatchInput":
             cols = fleet_cols
         else:
@@ -5382,6 +5413,7 @@ def _apply_ewe_pedigree(
         for col in cols:
             ped.loc[row, col] = float(cv)
             n_set += 1
+    params.pedigree_index_values = index_values
     return n_set
 
 

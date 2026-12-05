@@ -70,6 +70,12 @@ class RpathParams:
     pedigree : pd.DataFrame
         Data quality/pedigree information for parameters.
 
+    pedigree_index_values : pd.DataFrame, optional
+        EwE pedigree index values [0, 1] (data quality, higher = better) per
+        group: columns Group, Biomass, PB, QB, Diet, Catch; NaN where no
+        level is assigned.  ``read_ewemdb`` sets it when the database has
+        pedigree; :func:`pypath.core.pedigree.model_pedigree_index` uses it.
+
     remarks : pd.DataFrame
         Comments/remarks for parameter values. Has same structure as model
         with string values containing remarks for each cell.
@@ -101,6 +107,7 @@ class RpathParams:
     diet: pd.DataFrame
     stanzas: RpathStanzaParams = field(default_factory=RpathStanzaParams)
     pedigree: Optional[pd.DataFrame] = None
+    pedigree_index_values: Optional[pd.DataFrame] = None
     remarks: Optional[pd.DataFrame] = None
     ecosim: Optional[Dict[str, Any]] = None
     compat: str = "rpath"
