@@ -79,8 +79,9 @@ warm-up run, the whole `rsim_run` included.
 | EwE mediation (EweMediation) | 1.33.2 | 0.309 s | 0.013 s | 23 x |
 | One IBM group (a stub IBM) | 1.33.3 | 0.340 s | 0.129 s | 2.6 x |
 
-The compiled runs match the Python step exactly, except with prey switching,
-where they agree to about 1e-15 (numba's power function), as before 1.33. The
+The compiled runs match the Python step to round-off: Central Baltic has
+multi-stanza groups (see `PYPATH_FAST_RK4` below), and with prey switching
+they agree to about 1e-15 (numba's power function), as before 1.33. The
 metabolic model's multiplier is computed once a month in Python. The IBM row
 times a stub IBM that eats a share of what Ecosim offers it; a real IBM such
 as `SmeltIBM` adds its own time, which stays in Python.
