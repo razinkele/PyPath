@@ -6,6 +6,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.34.0 (2026-12-05)
+
+### Bug Fixes
+
+- **params**: Put pedigree_index_values last so positional RpathParams calls keep their mapping
+  ([`656337e`](https://github.com/razinkele/PyPath/commit/656337e29746dd38a77bc8986c2a4af6095025c3))
+
+- **pedigree**: Sampled copies keep pedigree_index_values and emig_rate_in_ecosim
+  ([`f4e9f06`](https://github.com/razinkele/PyPath/commit/f4e9f067941a0875c94092d87394d3cda7fda9bf))
+
+### Features
+
+- **pedigree**: EwE model pedigree index and measure of fit
+  ([`1334304`](https://github.com/razinkele/PyPath/commit/133430445c9d46ff883e6d89d656e3dce94eb077))
+
+- **pedigree**: Report the index as EwE 6.7.144 does, keep the plain mean
+  ([`15f0436`](https://github.com/razinkele/PyPath/commit/15f0436304981d44acb6f4fa6bcfbb6629b7d3e2))
+
+
 ## v1.33.5 (2026-12-05)
 
 ### Bug Fixes
