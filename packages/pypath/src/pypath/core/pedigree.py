@@ -83,6 +83,143 @@ class PedigreeConfig:
     """
 
     level_to_cv: dict[str, dict[int, float]] = field(default_factory=dict)
+    #: (VarName, LevelID) -> the level's pedigree index value [0, 1]
+    level_to_index: dict[str, dict[int, float]] = field(default_factory=dict)
+
+
+@dataclass
+class PedigreeIndex:
+    """A model's overall pedigree index and measure of fit (EwE's Ecopath
+    statistics "Pedigree index" and "Measure of fit, t*").
+
+    Attributes
+    ----------
+    index : float
+        The pedigree index as EwE 6.7.144 reports it: the included inputs'
+        index values are added into an integer total, which rounds the
+        running sum at every step, and divided by their number.
+    t_star : float or None
+        EwE's measure of fit from ``index``:
+        ``index * sqrt(n_living - 2) / sqrt(1 - index**2)``; None when it is
+        undefined (index 1, or fewer than three living groups).
+    mean_index : float
+        The plain mean of the included inputs' index values (what the
+        formula intends; EwE's rounding makes ``index`` differ from it).
+    mean_t_star : float or None
+        The measure of fit from ``mean_index``.
+    n_inputs : int
+        Number of inputs averaged (unassigned inputs count as 0).
+    n_unassigned : int
+        How many of those had no pedigree level.
+    n_living : int
+        Number of living groups (consumers and producers).
+    """
+
+    index: float
+    t_star: float | None
+    mean_index: float
+    mean_t_star: float | None
+    n_inputs: int
+    n_unassigned: int
+    n_living: int
+
+
+#: Pedigree inputs, in EwE's order (cEcopathDataStructures.PedigreeVariables).
+_PEDIGREE_INDEX_COLUMNS = ("Biomass", "PB", "QB", "Diet", "Catch")
+
+
+def model_pedigree_index(params: "RpathParams") -> PedigreeIndex | None:
+    """Overall pedigree index and measure of fit of a model, as EwE computes
+    them (``cEcopathDataStructures.ComputePedigree``, EwE 6.7).
+
+    The index is the mean pedigree index value over every input of every
+    living group, skipping detritus groups, P/B and Q/B of producers, and
+    the catch of groups without catch.  An input with no level assigned
+    counts as 0.  The measure of fit is
+    ``t* = P * sqrt(n_living - 2) / sqrt(1 - P**2)``.
+
+    EwE 6.7.144 adds the index values into an ``Integer`` total (under
+    ``Option Strict Off``), so the running sum is rounded (half to even) at
+    every step; ``index`` and ``t_star`` reproduce that, which is what EwE
+    displays (checked on the Windows oracle: LT2022 0.8627 / 7.819).
+    ``mean_index`` and ``mean_t_star`` give the plain mean (0.701 / 4.50 for
+    LT2022).  See deviations.md (Ped-index).
+
+    Parameters
+    ----------
+    params : RpathParams
+        Parameters with ``pedigree_index_values`` (set by ``read_ewemdb``
+        from a database with pedigree).
+
+    Returns
+    -------
+    PedigreeIndex or None
+        None when the model has no pedigree index values (not read from an
+        EwE database with pedigree) or no input to average.
+    """
+    values = params.pedigree_index_values
+    if values is None or len(values) == 0:
+        return None
+    model = params.model
+    vals_by_group = values.set_index("Group")
+
+    fleets = [str(g) for g, t in zip(model["Group"], model["Type"]) if t == 3]
+    catch_cols = [
+        c for c in model.columns if c in fleets or c in {f"{f}.disc" for f in fleets}
+    ]
+
+    total = 0.0
+    ewe_total = 0  # EwE's Integer accumulator (rounded at every step)
+    n_inputs = 0
+    n_unassigned = 0
+    n_living = 0
+    for _, row in model.iterrows():
+        gtype = float(row["Type"])
+        if gtype >= 2:  # detritus (2) and fleets (3)
+            continue
+        n_living += 1
+        group = row["Group"]
+        catch = (
+            float(np.nansum(pd.to_numeric(row[catch_cols], errors="coerce").to_numpy()))
+            if catch_cols
+            else 0.0
+        )
+        for col in _PEDIGREE_INDEX_COLUMNS:
+            if gtype == 1 and col in ("PB", "QB"):
+                continue
+            if col == "Catch" and catch == 0:
+                continue
+            v = np.nan
+            if group in vals_by_group.index and col in vals_by_group.columns:
+                v = vals_by_group.loc[group, col]
+            if pd.isna(v):
+                n_unassigned += 1
+                v = 0.0
+            total += float(v)
+            # Integer + Single in VB: Single arithmetic, then CInt (half to
+            # even, as Python's round).
+            ewe_total = int(round(float(np.float32(ewe_total) + np.float32(v))))
+            n_inputs += 1
+
+    if n_inputs == 0:
+        return None
+
+    def _t_star(p: float) -> float | None:
+        if n_living > 2 and p < 1.0:
+            return p * math.sqrt(n_living - 2) / math.sqrt(1.0 - p**2)
+        return None
+
+    index = ewe_total / n_inputs
+    mean_index = total / n_inputs
+    return PedigreeIndex(
+        index=index,
+        t_star=_t_star(index),
+        mean_index=mean_index,
+        mean_t_star=_t_star(mean_index),
+        n_inputs=n_inputs,
+        n_unassigned=n_unassigned,
+        n_living=n_living,
+    )
 
 
 def build_distributions(
@@ -312,6 +449,8 @@ def apply_sample(params: "RpathParams", sample: dict) -> "RpathParams":
         remarks=params.remarks,
         ecosim=params.ecosim,
         compat=params.compat,
+        emig_rate_in_ecosim=params.emig_rate_in_ecosim,
+        pedigree_index_values=params.pedigree_index_values,
     )
 
 

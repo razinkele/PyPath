@@ -2,6 +2,7 @@
 
 from unittest.mock import patch
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -96,6 +97,8 @@ class TestReadPedigree:
         assert config.level_to_cv["PBInput"][7] == pytest.approx(0.3)
         assert len(group_ped) == 1
         assert group_ped.iloc[0]["CV"] == pytest.approx(0.35)
+        assert config.level_to_index["PBInput"][6] == pytest.approx(0.1)
+        assert group_ped.iloc[0]["IndexValue"] == pytest.approx(0.1)
 
     def test_missing_tables_returns_empty(self):
         from pypath.io.ewemdb import read_pedigree
@@ -189,3 +192,105 @@ class TestPedigreeOnImport:
             )
         assert n == 0
         pd.testing.assert_frame_equal(params.pedigree, before)
+
+
+class TestModelPedigreeIndex:
+    """EwE's model pedigree index and measure of fit (ComputePedigree)."""
+
+    @staticmethod
+    def _params():
+        from pypath.core.params import create_rpath_params
+
+        params = create_rpath_params(
+            ["Fish", "Zoo", "Phyto", "Mixo", "Detritus", "Fleet"],
+            [0, 0, 1, 0.5, 2, 3],
+        )
+        params.model["Fleet"] = [1.0, 0.0, 0.0, 0.0, 0.0, np.nan]
+        nan = np.nan
+        params.pedigree_index_values = pd.DataFrame(
+            {
+                "Group": ["Fish", "Zoo", "Phyto", "Mixo", "Detritus", "Fleet"],
+                "Biomass": [1.0, 0.7, 0.4, 0.6, 1.0, nan],
+                "PB": [0.5, 0.2, 1.0, 0.6, nan, nan],
+                "QB": [0.5, 0.2, 1.0, 0.6, nan, nan],
+                "Diet": [1.0, nan, 0.2, 0.6, nan, nan],
+                "Catch": [0.7, 1.0, nan, nan, nan, nan],
+            }
+        )
+        return params
+
+    def test_index_and_measure_of_fit(self):
+        import math
+
+        from pypath.core.pedigree import model_pedigree_index
+
+        res = model_pedigree_index(self._params())
+        # Fish: B, PB, QB, Diet, Catch (has catch) = 1, .5, .5, 1, .7
+        # Zoo: B, PB, QB, Diet (unassigned -> 0); no catch, so Catch skipped
+        # Phyto (producer): B, Diet only = .4, .2
+        # Mixo (0 < Type < 1, living): B, PB, QB, Diet = .6 x 4
+        # Detritus and the fleet are skipped.
+        values = [1, 0.5, 0.5, 1, 0.7, 0.7, 0.2, 0.2, 0, 0.4, 0.2] + [0.6] * 4
+        p = sum(values) / len(values)
+        assert res.n_inputs == len(values) == 15
+        assert res.n_unassigned == 1
+        assert res.n_living == 4
+        assert res.mean_index == pytest.approx(p)
+        assert res.mean_t_star == pytest.approx(p * math.sqrt(2) / math.sqrt(1 - p * p))
+        # EwE 6.7.144 rounds its Integer running total at every step (half to
+        # even), in model order: 1, 1.5->2, 2.5->2, 3, 3.7->4, 4.7->5, 5.2->5,
+        # 5.2->5, 5, 5.4->5, 5.2->5, then 5.6->6, 6.6->7, 7.6->8, 8.6->9.
+        assert res.index == pytest.approx(9 / 15)
+        assert res.t_star == pytest.approx(0.6 * math.sqrt(2) / math.sqrt(1 - 0.36))
+
+    def test_none_without_ewe_pedigree(self):
+        from pypath.core.params import create_rpath_params
+        from pypath.core.pedigree import model_pedigree_index
+
+        params = create_rpath_params(["Zoo", "Detritus"], [0, 2])
+        assert model_pedigree_index(params) is None
+
+    def test_t_star_undefined_for_perfect_index(self):
+        from pypath.core.pedigree import model_pedigree_index
+
+        params = self._params()
+        cols = ["Biomass", "PB", "QB", "Diet", "Catch"]
+        params.pedigree_index_values[cols] = 1.0
+        res = model_pedigree_index(params)
+        assert res.index == pytest.approx(1.0)
+        assert res.t_star is None
+
+    def test_import_stores_index_values(self):
+        from pypath.core.params import create_rpath_params
+        from pypath.io.ewemdb import _apply_ewe_pedigree
+
+        params = create_rpath_params(["Zoo", "Detritus", "Fleet"], [0, 2, 3])
+        groups_df = pd.DataFrame({"GroupID": [1, 2], "GroupName": ["Zoo", "Detritus"]})
+        group_ped = pd.DataFrame(
+            [
+                {"GroupID": 1, "VarName": "PBInput", "CV": 0.1, "IndexValue": 0.8},
+                {"GroupID": 1, "VarName": "TCatchInput", "CV": 0.35, "IndexValue": 0.1},
+            ]
+        )
+        with patch("pypath.io.ewemdb.read_pedigree", return_value=(None, group_ped)):
+            _apply_ewe_pedigree(params, "fake.eweaccdb", groups_df, "GroupName")
+        iv = params.pedigree_index_values.set_index("Group")
+        assert iv.loc["Zoo", "PB"] == pytest.approx(0.8)
+        assert iv.loc["Zoo", "Catch"] == pytest.approx(0.1)
+        assert pd.isna(iv.loc["Zoo", "Biomass"])
+
+
+def test_apply_sample_keeps_pedigree_index_values_and_emig_flag():
+    from pypath.core.params import create_rpath_params
+    from pypath.core.pedigree import apply_sample, model_pedigree_index
+
+    params = create_rpath_params(["A", "B", "C", "Detritus"], [0, 0, 1, 2])
+    params.model["Biomass"] = [1.0, 2.0, 3.0, 10.0]
+    params.emig_rate_in_ecosim = True
+    params.pedigree_index_values = pd.DataFrame(
+        {"Group": ["A", "B", "C", "Detritus"], "Biomass": [1.0, 0.5, 0.4, np.nan]}
+    )
+    sampled = apply_sample(params, {})
+    assert sampled.emig_rate_in_ecosim is True
+    assert sampled.pedigree_index_values is params.pedigree_index_values
+    assert model_pedigree_index(sampled) == model_pedigree_index(params)
