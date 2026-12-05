@@ -119,6 +119,25 @@ class TestReadPedigree:
         assert len(group_ped) == 0
 
 
+class TestPedigreeTimeout:
+    def test_mdb_timeout_returns_empty(self):
+        import subprocess
+
+        from pypath.io.ewemdb import read_pedigree
+
+        with patch(
+            "pypath.io.ewemdb.list_ewemdb_tables",
+            return_value=["Pedigree", "EcopathGroupPedigree"],
+        ):
+            with patch(
+                "pypath.io.ewemdb.read_ewemdb_table",
+                side_effect=subprocess.TimeoutExpired("mdb-export", 60),
+            ):
+                config, group_ped = read_pedigree("fake.eweaccdb")
+        assert config.level_to_cv == {}
+        assert len(group_ped) == 0
+
+
 class TestPedigreeOnImport:
     def test_database_pedigree_fills_params(self):
         from pypath.core.params import create_rpath_params

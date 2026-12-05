@@ -5269,7 +5269,13 @@ def read_pedigree(db_path: str) -> tuple:
     empty = pd.DataFrame(columns=["GroupID", "VarName", "CV"])
     try:
         tables = list_ewemdb_tables(db_path)
-    except (EwEDatabaseError, FileNotFoundError, OSError, ValueError) as e:
+    except (
+        EwEDatabaseError,
+        FileNotFoundError,
+        OSError,
+        ValueError,
+        subprocess.TimeoutExpired,
+    ) as e:
         logger.debug("Could not list tables for pedigree: %s", e)
         return PedigreeConfig(), empty
 
@@ -5279,7 +5285,13 @@ def read_pedigree(db_path: str) -> tuple:
     if "Pedigree" in tables:
         try:
             ped_df = read_ewemdb_table(db_path, "Pedigree")
-        except (EwEDatabaseError, FileNotFoundError, ValueError, KeyError) as e:
+        except (
+            EwEDatabaseError,
+            FileNotFoundError,
+            ValueError,
+            KeyError,
+            subprocess.TimeoutExpired,
+        ) as e:
             logger.debug("Could not read Pedigree table: %s", e)
             ped_df = pd.DataFrame()
         for _, row in ped_df.iterrows():
@@ -5295,7 +5307,13 @@ def read_pedigree(db_path: str) -> tuple:
     if "EcopathGroupPedigree" in tables:
         try:
             gp_df = read_ewemdb_table(db_path, "EcopathGroupPedigree")
-        except (EwEDatabaseError, FileNotFoundError, ValueError, KeyError) as e:
+        except (
+            EwEDatabaseError,
+            FileNotFoundError,
+            ValueError,
+            KeyError,
+            subprocess.TimeoutExpired,
+        ) as e:
             logger.debug("Could not read EcopathGroupPedigree table: %s", e)
             gp_df = pd.DataFrame()
         for _, row in gp_df.iterrows():
