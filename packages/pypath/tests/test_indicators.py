@@ -598,6 +598,30 @@ class TestRealModel:
         assert 0.0 <= fa.finn_cycling_index <= 1.0
         assert np.all(np.isfinite(fa.transfer_efficiency))
 
+    def test_flow_analysis_is_the_matrix_indices_of_the_model(self, model):
+        """flow_analysis(model) = _flow_analysis_from_matrix of its flow
+        matrix, plus transfer efficiency from the model."""
+        from pypath.core.indicators import (
+            _build_flow_matrix,
+            _flow_analysis_from_matrix,
+        )
+
+        fa = flow_analysis(model)
+        fm = _flow_analysis_from_matrix(*_build_flow_matrix(model))
+        for field in (
+            "total_system_throughput",
+            "ascendency",
+            "capacity",
+            "overhead",
+            "relative_ascendency",
+            "finn_cycling_index",
+        ):
+            assert getattr(fa, field) == getattr(fm, field), field
+        assert fm.transfer_efficiency.size == 0
+        np.testing.assert_array_equal(
+            fa.transfer_efficiency, transfer_efficiency(model)
+        )
+
     def test_flow_matrix_covers_every_internal_group(self, model):
         """Group 0 is a real group, not an unused padding slot."""
         from pypath.core.indicators import _build_flow_matrix
@@ -685,3 +709,55 @@ class TestRealModel:
         assert fish_tl != pytest.approx(model.TL[1])  # the value discriminates
         assert (ts["shannon_diversity"] > 0).all()
         assert (ts["catch_biomass_ratio"] > 0).all()
+
+
+class TestFlowAnalysisFromMatrix:
+    """Input checks and edge cases of _flow_analysis_from_matrix."""
+
+    @staticmethod
+    def _fa(T, n):
+        from pypath.core.indicators import _flow_analysis_from_matrix
+
+        return _flow_analysis_from_matrix(T, n)
+
+    def test_two_compartment_cycle(self):
+        """A <-> B with an import into A and a sink from B: hand-checked
+        throughput and capacity."""
+        # rows/cols: A, B, sink, import
+        T = np.zeros((4, 4))
+        T[1, 0] = 10.0  # A -> B
+        T[0, 1] = 5.0  # B -> A
+        T[2, 1] = 5.0  # B -> sink
+        T[0, 3] = 5.0  # import -> A
+        fa = self._fa(T, 2)
+        assert fa.total_system_throughput == pytest.approx(25.0)
+        expected_capacity = -(10 * np.log2(10 / 25) + 3 * 5 * np.log2(5 / 25))
+        assert fa.capacity == pytest.approx(expected_capacity)
+        assert fa.overhead == pytest.approx(fa.capacity - fa.ascendency)
+        assert fa.finn_cycling_index > 0
+        assert fa.transfer_efficiency.size == 0
+
+    def test_empty_matrix_gives_zeros(self):
+        fa = self._fa(np.zeros((3, 3)), 1)
+        assert fa.total_system_throughput == 0.0
+        assert fa.capacity == 0.0
+        assert fa.finn_cycling_index == 0.0
+
+    def test_accepts_nested_lists(self):
+        fa = self._fa([[0.0, 1.0], [1.0, 0.0]], 2)
+        assert fa.total_system_throughput == pytest.approx(2.0)
+
+    @pytest.mark.parametrize(
+        "T, n",
+        [
+            (np.zeros((2, 3)), 1),
+            (np.zeros(4), 1),
+            (np.zeros((3, 3)), 4),
+            (np.zeros((3, 3)), -1),
+            (np.array([[0.0, -1.0], [1.0, 0.0]]), 2),
+        ],
+        ids=["not-square", "1d", "n-too-large", "n-negative", "negative-flow"],
+    )
+    def test_rejects_bad_input(self, T, n):
+        with pytest.raises(ValueError):
+            self._fa(T, n)

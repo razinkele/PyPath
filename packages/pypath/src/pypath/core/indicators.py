@@ -8,7 +8,7 @@ Marine Trophic Index, Shannon diversity, Kempton Q, gross efficiency).
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -135,6 +135,9 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
 def flow_analysis(rpath: Rpath) -> FlowAnalysis:
     """Compute Ulanowicz flow analysis for a balanced Ecopath model.
 
+    Builds the model's flow matrix and computes the indices from it;
+    transfer efficiency comes from the model's trophic levels and diets.
+
     Parameters
     ----------
     rpath : Rpath
@@ -147,6 +150,59 @@ def flow_analysis(rpath: Rpath) -> FlowAnalysis:
         Finn cycling index, and per-level transfer efficiency.
     """
     T, n_internal = _build_flow_matrix(rpath)
+    result = _flow_analysis_from_matrix(T, n_internal)
+    if result.total_system_throughput == 0:
+        return result
+    return replace(result, transfer_efficiency=_transfer_efficiency_from_rpath(rpath))
+
+
+def _flow_analysis_from_matrix(T: np.ndarray, n_internal: int) -> FlowAnalysis:
+    """Compute Ulanowicz flow indices from a flow matrix.
+
+    Private until the flow matrix gets its import node: the TST and
+    cycling-index definitions below are expected to change then.
+
+    Parameters
+    ----------
+    T : np.ndarray
+        Square flow matrix, ``T[destination, source]`` (the orientation of
+        NetIndices' ``Tij``). Rows and columns ``0..n_internal-1`` are the
+        internal compartments; the remaining rows and columns are boundary
+        nodes (sinks as rows, imports as columns). How boundary flows are
+        split into nodes changes ascendency and overhead.
+    n_internal : int
+        Number of internal compartments.
+
+    Returns
+    -------
+    FlowAnalysis
+        TST (the sum of all entries of ``T``), ascendency, capacity,
+        overhead, relative ascendency (all in bits x flow, log base 2) and
+        the cycling index. ``transfer_efficiency`` is empty: it needs
+        trophic levels, which a matrix does not carry.
+
+    Notes
+    -----
+    TST and the cycling index's denominator are the sum of all entries of
+    ``T`` (NetIndices' ``T..``), not the total throughflow. Without import
+    columns the two are equal and the cycling index is Finn's FCI; with
+    import columns it is NetIndices' ``FCIb`` (cycled flow over ``T..``).
+
+    Raises
+    ------
+    ValueError
+        If ``T`` is not square, has negative entries, or ``n_internal`` is
+        outside ``0..T.shape[0]``.
+    """
+    T = np.asarray(T, dtype=float)
+    if T.ndim != 2 or T.shape[0] != T.shape[1]:
+        raise ValueError(f"T must be a square matrix, got shape {T.shape}")
+    if not 0 <= n_internal <= T.shape[0]:
+        raise ValueError(
+            f"n_internal must be between 0 and {T.shape[0]}, got {n_internal}"
+        )
+    if np.any(T < 0):
+        raise ValueError("T must not contain negative flows")
     n_total = T.shape[0]
 
     # Total System Throughput
@@ -185,11 +241,7 @@ def flow_analysis(rpath: Rpath) -> FlowAnalysis:
     overhead = capacity - ascendency
     relative_ascendency = ascendency / capacity if capacity > 0 else 0.0
 
-    # Finn Cycling Index (stub - implemented in Task 2)
     fci = _finn_cycling_index_from_matrix(T, n_internal)
-
-    # Transfer Efficiency (stub - implemented in Task 3)
-    te = _transfer_efficiency_from_rpath(rpath)
 
     return FlowAnalysis(
         total_system_throughput=tst,
@@ -198,7 +250,7 @@ def flow_analysis(rpath: Rpath) -> FlowAnalysis:
         overhead=overhead,
         relative_ascendency=relative_ascendency,
         finn_cycling_index=fci,
-        transfer_efficiency=te,
+        transfer_efficiency=np.array([]),
     )
 
 
