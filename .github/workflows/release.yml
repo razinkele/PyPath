@@ -8,7 +8,8 @@ name: Release & Publish
 #   patch / minor / major - force that bump
 # dry_run: compute the version and changelog and print the diff, but commit,
 # tag, publish and release nothing.
-# After a real release, CI and the laguna deploy are dispatched explicitly:
+# After a real release, CI, the Shiny smoke tests and the laguna deploy are
+# dispatched explicitly:
 # pushes made with GITHUB_TOKEN do not trigger other workflows.
 on:
   workflow_dispatch:
@@ -263,7 +264,7 @@ jobs:
           generate_release_notes: true
 
   post-release:
-    name: Run CI and deploy on the release commit
+    name: Run CI, smoke tests and deploy on the release commit
     needs: [release-core, release-shiny]
     # Only for a package job that finished: `released` is set before the
     # publish and tag steps, which can still fail.
@@ -277,10 +278,11 @@ jobs:
     permissions:
       actions: write
     steps:
-      - name: Dispatch CI and deploy on main
+      - name: Dispatch CI, smoke tests and deploy on main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
           gh workflow run ci.yml --ref main
+          gh workflow run ci-shiny-smoke.yml --ref main
           gh workflow run deploy.yml --ref main

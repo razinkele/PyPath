@@ -5,6 +5,8 @@ on:
     branches: [ main, feat/*, chore/* ]
   pull_request:
     branches: [ main ]
+  # Dispatched by Release & Publish after a release commit
+  workflow_dispatch:
 
 jobs:
   shiny-smoke:
