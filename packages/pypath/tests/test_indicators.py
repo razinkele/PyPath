@@ -675,8 +675,19 @@ class TestRealModel:
             "overhead",
             "relative_ascendency",
             "finn_cycling_index",
+            "total_throughflow",
+            "total_cycled_throughflow",
+            "total_straight_throughflow",
+            "finn_cycling_index_all_flows",
+            "average_path_length",
+            "indirect_direct_ratio",
+            "indirect_direct_ratio_output",
+            "indirect_direct_ratio_input",
         ):
             assert getattr(fa, field) == getattr(fm, field), field
+        np.testing.assert_array_equal(
+            fa.node_cycled_throughflow, fm.node_cycled_throughflow
+        )
         assert fm.transfer_efficiency.size == 0
         np.testing.assert_array_equal(
             fa.transfer_efficiency, transfer_efficiency(model)

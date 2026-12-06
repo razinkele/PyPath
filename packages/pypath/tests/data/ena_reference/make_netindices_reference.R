@@ -13,12 +13,14 @@ out <- list(
     flow=Takapoto, rows=rownames(Takapoto), cols=colnames(Takapoto),
     gen=do.call(GenInd, c(list(Flow=Takapoto), tk_args)),
     asc=AscInd(Takapoto, Import="CO2", Export=c("CO2","Sedimentation","Grazing"), Dissipation="CO2"),
-    path=do.call(PathInd, c(list(Flow=Takapoto), tk_args))[c("TSTC","TSTS","FCI","FCIb","APL")]),
+    path=do.call(PathInd, c(list(Flow=Takapoto), tk_args))[c("TSTC","TSTS","FCI","FCIb","APL")],
+    env=do.call(EnvInd, c(list(Flow=Takapoto), tk_args))["ID"]),
   conesprings=list(
     tij=Conesprings, rows=rownames(Conesprings), cols=colnames(Conesprings),
     gen=do.call(GenInd, c(list(Tij=Conesprings), cs_args)),
     asc=AscInd(Tij=Conesprings, Import="Inflows", Export=c("Export","Dissipation"), Dissipation="Dissipation"),
-    path=do.call(PathInd, c(list(Tij=Conesprings), cs_args))[c("TSTC","TSTS","FCI","FCIb","APL")]))
+    path=do.call(PathInd, c(list(Tij=Conesprings), cs_args))[c("TSTC","TSTS","FCI","FCIb","APL")],
+    env=do.call(EnvInd, c(list(Tij=Conesprings), cs_args))["ID"]))
 out$takapoto$gen <- out$takapoto$gen[sapply(out$takapoto$gen, length)==1]
 out$conesprings$gen <- out$conesprings$gen[sapply(out$conesprings$gen, length)==1]
 out$takapoto$asc <- as.data.frame(out$takapoto$asc); out$conesprings$asc <- as.data.frame(out$conesprings$asc)

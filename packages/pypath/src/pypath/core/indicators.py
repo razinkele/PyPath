@@ -8,7 +8,7 @@ Marine Trophic Index, Shannon diversity, Kempton Q, gross efficiency).
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -49,6 +49,34 @@ class FlowAnalysis:
     total_throughflow : float
         Sum of the internal compartments' throughflows (NetIndices' TST),
         the denominator of the Finn cycling index.
+    total_cycled_throughflow : float
+        Throughflow that returns to the compartment it left (Finn 1976;
+        NetIndices' TSTC): ``sum((N_jj - 1) / N_jj * T_j)``.
+    total_straight_throughflow : float
+        Throughflow that does not cycle: total throughflow - cycled
+        throughflow (NetIndices' TSTS).
+    finn_cycling_index_all_flows : float
+        Cycled throughflow / total system throughput, imports included
+        (NetIndices' FCIb).
+    average_path_length : float
+        Total throughflow / total imports (Finn 1976; NetIndices' APL);
+        NaN without imports.
+    node_cycled_throughflow : np.ndarray
+        Each internal compartment's cycled throughflow; the entries sum to
+        ``total_cycled_throughflow``, so each one's share is its cycling
+        contribution.
+    indirect_direct_ratio : float
+        Realized indirect / direct flow: flows that pass at least one other
+        compartment over flows that go straight, for the model's own imports
+        (enaR's ``ID.F``, Borrett & Lau 2014; on indirect effects see Fath &
+        Patten 1999). NaN without imports.
+    indirect_direct_ratio_output : float
+        The same ratio for a unit input to every compartment, output
+        oriented: ``sum(N - I - G) / sum(G)`` with ``G`` the flows over the
+        source's throughflow (enaR's ``ID.F.O``).
+    indirect_direct_ratio_input : float
+        The same for the input-oriented matrices, the flows over the
+        destination's throughflow (enaR's ``ID.F.I``).
     """
 
     total_system_throughput: float
@@ -59,6 +87,14 @@ class FlowAnalysis:
     finn_cycling_index: float
     transfer_efficiency: np.ndarray
     total_throughflow: float = 0.0
+    total_cycled_throughflow: float = 0.0
+    total_straight_throughflow: float = 0.0
+    finn_cycling_index_all_flows: float = 0.0
+    average_path_length: float = float("nan")
+    node_cycled_throughflow: np.ndarray = field(default_factory=lambda: np.array([]))
+    indirect_direct_ratio: float = float("nan")
+    indirect_direct_ratio_output: float = float("nan")
+    indirect_direct_ratio_input: float = float("nan")
 
 
 def _group_array(rpath: Rpath, name: str, n: int) -> np.ndarray:
@@ -409,9 +445,12 @@ def flow_analysis_from_matrix(T: np.ndarray, n_internal: int) -> FlowAnalysis:
     FlowAnalysis
         TST (the sum of all entries of ``T``, NetIndices' ``T..``),
         ascendency, capacity, overhead, relative ascendency (all in
-        bits x flow, log base 2), the Finn cycling index and the total
-        throughflow. ``transfer_efficiency`` is empty: it needs trophic
-        levels, which a matrix does not carry.
+        bits x flow, log base 2), the total throughflow, the cycling
+        decomposition (Finn cycling index on the throughflow and on all
+        flows, cycled and straight throughflow, each compartment's cycled
+        throughflow), the average path length and the three indirect /
+        direct flow ratios. ``transfer_efficiency`` is empty: it needs
+        trophic levels, which a matrix does not carry.
 
     Raises
     ------
@@ -442,6 +481,7 @@ def flow_analysis_from_matrix(T: np.ndarray, n_internal: int) -> FlowAnalysis:
             relative_ascendency=0.0,
             finn_cycling_index=0.0,
             transfer_efficiency=np.array([]),
+            node_cycled_throughflow=np.zeros(n_internal),
         )
 
     # Marginal totals (T[receiver, sender] convention)
@@ -466,7 +506,10 @@ def flow_analysis_from_matrix(T: np.ndarray, n_internal: int) -> FlowAnalysis:
     overhead = capacity - ascendency
     relative_ascendency = ascendency / capacity if capacity > 0 else 0.0
 
-    fci = _finn_cycling_index_from_matrix(T, n_internal)
+    total_throughflow = float(np.sum(T[:, :n_internal]))
+    node_cycled = _node_cycled_throughflow(T, n_internal)
+    cycled = _sum_in_order(node_cycled)
+    ratios = _indirect_direct_ratios(T, n_internal)
 
     return FlowAnalysis(
         total_system_throughput=tst,
@@ -474,62 +517,126 @@ def flow_analysis_from_matrix(T: np.ndarray, n_internal: int) -> FlowAnalysis:
         capacity=capacity,
         overhead=overhead,
         relative_ascendency=relative_ascendency,
-        finn_cycling_index=fci,
+        finn_cycling_index=_finn_cycling_index_from_matrix(T, n_internal),
         transfer_efficiency=np.array([]),
-        total_throughflow=float(np.sum(T[:, :n_internal])),
+        total_throughflow=total_throughflow,
+        total_cycled_throughflow=cycled,
+        total_straight_throughflow=total_throughflow - cycled,
+        finn_cycling_index_all_flows=cycled / tst,
+        average_path_length=_average_path_length(T, n_internal),
+        node_cycled_throughflow=node_cycled,
+        indirect_direct_ratio=ratios[0],
+        indirect_direct_ratio_output=ratios[1],
+        indirect_direct_ratio_input=ratios[2],
     )
 
 
-def _finn_cycling_index_from_matrix(T: np.ndarray, n_internal: int) -> float:
-    """Compute Finn Cycling Index from internal flow matrix.
-
-    Following Finn (1976) / Ulanowicz (1986):
-    1. Extract internal flows only (n_internal x n_internal)
-    2. Compute throughflow per compartment
-    3. Build output coefficient matrix G
-    4. Compute Leontief inverse N = (I - G)^{-1}
-    5. Cycled flow = throughflow - straight-through flow
-    6. FCI = sum(cycled) / total throughflow (sum of the compartments'
-       throughflows; NetIndices' FCI). With no import column this equals
-       the sum of all entries of T.
-    """
-    # Extract internal sub-matrix
-    T_int = T[:n_internal, :n_internal]
-
-    # Throughflow: total flow out of each compartment (column sums of full matrix)
-    # Uses full matrix so throughflow includes flows to external sinks
-    # (respiration, export), capturing total flow through each compartment.
-    throughflow = np.sum(T[:, :n_internal], axis=0)
-
-    # Skip if no throughflow
-    if np.sum(throughflow) == 0:
-        return 0.0
-
-    # Build output coefficient matrix: G[i,j] = T_int[i,j] / throughflow[j]
-    G = np.zeros((n_internal, n_internal))
-    for j in range(n_internal):
-        if throughflow[j] > 0:
-            G[:, j] = T_int[:, j] / throughflow[j]
-
-    # Leontief inverse: N = (I - G)^{-1}
-    I_minus_G = np.eye(n_internal) - G
+def _leontief(G: np.ndarray) -> np.ndarray | None:
+    """``(I - G)^-1``, or None if ``I - G`` is singular."""
     try:
-        N = np.linalg.inv(I_minus_G)
+        return np.linalg.inv(np.eye(G.shape[0]) - G)
     except np.linalg.LinAlgError:
+        return None
+
+
+def _flow_intensities(
+    T: np.ndarray, n_internal: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Throughflow and the direct flow intensities of the internal flows.
+
+    Returns ``(throughflow, G, GP)``: ``G[i, j] = T[i, j] / throughflow[j]``
+    (output oriented, share of the source's throughflow) and
+    ``GP[i, j] = T[i, j] / throughflow[i]`` (input oriented, share of the
+    destination's). A compartment without throughflow gives zeros.
+    """
+    T_int = T[:n_internal, :n_internal]
+    # At steady state inflow = outflow; the outflow (column sums, sinks
+    # included) is the throughflow, as in Finn (1976)
+    throughflow = np.sum(T[:, :n_internal], axis=0)
+    active = throughflow > 0
+    G = np.zeros((n_internal, n_internal))
+    GP = np.zeros((n_internal, n_internal))
+    G[:, active] = T_int[:, active] / throughflow[active]
+    GP[active, :] = T_int[active, :] / throughflow[active, None]
+    return throughflow, G, GP
+
+
+def _node_cycled_throughflow(T: np.ndarray, n_internal: int) -> np.ndarray:
+    """Each compartment's cycled throughflow, ``(N_jj - 1) / N_jj * T_j``.
+
+    Following Finn (1976): with ``N = (I - G)^-1`` the output-oriented
+    integral flow matrix, ``1 / N_jj`` is the share of compartment ``j``'s
+    throughflow that passes it only once. Zeros if ``I - G`` is singular.
+    """
+    throughflow, G, _ = _flow_intensities(T, n_internal)
+    cycled = np.zeros(n_internal)
+    if n_internal == 0 or np.sum(throughflow) == 0:
+        return cycled
+    N = _leontief(G)
+    if N is None:
         logger.warning("Singular matrix in Finn cycling calculation, returning 0.0")
+        return cycled
+    d = np.diag(N)
+    ok = (d > 0) & (throughflow > 0)
+    cycled[ok] = throughflow[ok] - throughflow[ok] / d[ok]
+    return cycled
+
+
+def _indirect_direct_ratios(
+    T: np.ndarray, n_internal: int
+) -> tuple[float, float, float]:
+    """Indirect / direct flow: realized, idealized output, idealized input.
+
+    Definitions of enaR's ``enaFlow`` (Borrett & Lau 2014; ``ID.F``,
+    ``ID.F.O``, ``ID.F.I``):
+    direct flow is ``G``, indirect flow ``N - I - G``; the realized ratio
+    weighs both by the model's imports into each compartment, the idealized
+    ones by a unit input to every compartment. NaN where the ratio is
+    undefined (no imports, no internal flow, or a singular matrix).
+    """
+    nan = float("nan")
+    if n_internal == 0:
+        return nan, nan, nan
+    _, G, GP = _flow_intensities(T, n_internal)
+    imports = np.sum(T[:n_internal, n_internal:], axis=1)
+    N, NP = _leontief(G), _leontief(GP)
+    eye = np.eye(n_internal)
+
+    def ratio(indirect: float, direct: float) -> float:
+        return indirect / direct if direct > 0 else nan
+
+    realized = output = inputs = nan
+    if N is not None:
+        realized = ratio(
+            float(np.sum((N - eye - G) @ imports)), float(np.sum(G @ imports))
+        )
+        output = ratio(float(np.sum(N - eye - G)), float(np.sum(G)))
+    if NP is not None:
+        inputs = ratio(float(np.sum(NP - eye - GP)), float(np.sum(GP)))
+    return realized, output, inputs
+
+
+def _sum_in_order(values: np.ndarray) -> float:
+    """Sum left to right, as the cycling index has always been summed."""
+    total = 0.0
+    for v in values:
+        total += float(v)
+    return total
+
+
+def _finn_cycling_index_from_matrix(T: np.ndarray, n_internal: int) -> float:
+    """Finn cycling index: cycled throughflow / total throughflow.
+
+    Following Finn (1976) / Ulanowicz (1986), with the throughflow of each
+    compartment its total outflow and the cycled share ``(N_jj - 1) / N_jj``
+    from the output-oriented integral flow matrix (NetIndices' FCI).
+    """
+    # Column sums first, then their total: the order the index was always
+    # computed in, so its value stays bit-identical
+    total = np.sum(np.sum(T[:, :n_internal], axis=0))
+    if total == 0:
         return 0.0
-
-    # Straight-through and cycled flows
-    total_throughflow = np.sum(throughflow)
-
-    total_cycled = 0.0
-    for i in range(n_internal):
-        if N[i, i] > 0 and throughflow[i] > 0:
-            straight = throughflow[i] / N[i, i]
-            cycled = throughflow[i] - straight
-            total_cycled += cycled
-
-    return total_cycled / total_throughflow
+    return float(_sum_in_order(_node_cycled_throughflow(T, n_internal)) / total)
 
 
 def finn_cycling_index(rpath: Rpath) -> float:
