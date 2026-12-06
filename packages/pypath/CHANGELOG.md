@@ -6,6 +6,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.36.0 (2026-12-06)
+
+### Features
+
+- **indicators**: Cycling decomposition and indirect/direct flow ratios
+  ([`14d08b5`](https://github.com/razinkele/PyPath/commit/14d08b5748941daf353b85e01f585f5adbcf0b8b))
+
+### Performance Improvements
+
+- **indicators**: One inverse for the cycling indices and the ratios
+  ([`11b51d2`](https://github.com/razinkele/PyPath/commit/11b51d2533d9d575e94af48f0cdbb40ceecac5f2))
+
+
 ## v1.35.0 (2026-12-06)
 
 ### Bug Fixes
