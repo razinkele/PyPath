@@ -6,6 +6,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.30.0 (2026-12-06)
+
+### Bug Fixes
+
+- **analysis**: Tell a missing integral matrix from zero cycling
+  ([`94d71b4`](https://github.com/razinkele/PyPath/commit/94d71b486aa4c1a91a9ebcdcebee8601c315d628))
+
+### Features
+
+- **analysis**: Show the cycling and indirect-flow indices
+  ([`7306015`](https://github.com/razinkele/PyPath/commit/73060155bf9ae4bdde6f7dcce216c28256d097b9))
+
+
 ## v1.29.0 (2026-12-05)
 
 ### Bug Fixes
