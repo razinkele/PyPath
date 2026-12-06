@@ -2,7 +2,7 @@
   "mcpServers": {
     "github": {
       "command": "cmd",
-      "args": ["/c", "npx", "-y", "@anthropic-ai/github-mcp-server"],
+      "args": ["/c", "npx", "-y", "@anthropic-ai/github-mcp-server"]
     },
     "playwright": {
       "command": "cmd",
