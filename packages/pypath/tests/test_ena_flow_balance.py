@@ -2,35 +2,35 @@
 
 For a network analysis, every internal compartment must balance: what flows
 in (``T[i, :]``, plus imports) equals what flows out (``T[:, i]``). The
-matrix built today does not, because some Ecopath flows have no row or
-column in it. These tests name those flows and check that, once they are
-added back, the living groups balance exactly; the detritus side and the
-balance of the whole matrix are pinned as strict xfails for the change that
-completes the matrix.
+matrix has every outflow and internal flow of the balanced model but no
+import node yet, so each compartment falls short by exactly its imports:
 
-Flows missing for living groups (sign: residual = inflow - outflow):
+* primary production of producers;
+* the import share of the diet (``DC`` rows past the internal groups) and
+  any shortfall of a diet column below 1 (consumption ``Q`` enters the
+  respiration term in full but the inflows only ``sum(DC) * Q``);
+* immigration and negative biomass accumulation;
+* detritus import (``DetInput``).
 
-* primary production of producers (an import; residual -P);
-* the import share of the diet (``DC`` rows past the internal groups);
-* immigration (an import) and emigration (an export);
-* biomass accumulation (BA > 0 is an outflow of the year's production);
-* diet columns that do not sum exactly to 1: consumption ``Q`` enters the
-  respiration term in full but the inflows only ``sum(DC) * Q``.
-
-Detritus: everything is routed to the first detritus group (``DetFate`` is
-ignored, so a second detritus group receives nothing), discards leave as
-catch instead of going to their detritus group, and the surplus of a
-detritus group (its export or accumulation) has no outflow.
+These tests add the imports back and check that every compartment then
+balances exactly, that the detritus pools' EE come out as the model reports
+them (the routing between pools follows the model's ``compat``), and that
+the matrix has no negative flows. The balance of the matrix alone is pinned
+as a strict xfail for the change that adds the import node.
 """
 
+import copy
+import logging
 import warnings
 from functools import lru_cache
 
 import numpy as np
 import pytest
 
+from pypath.core.analysis import calculate_network_indices
 from pypath.core.ecopath import rpath
-from pypath.core.indicators import _build_flow_matrix
+from pypath.core.indicators import _build_flow_matrix, finn_cycling_index
+from pypath.core.params import create_rpath_params
 from pypath.examples import load_example_model
 from tests.continuous_support import needs_reco, reco_plain
 
@@ -59,9 +59,9 @@ def _residual(r):
     return inflow - outflow, outflow, n
 
 
-def _missing_living(r, n):
-    """inflow - outflow that the missing flows would add, per living group."""
-    out = np.zeros(r.NUM_LIVING)
+def _imports(r, n):
+    """The imports the matrix leaves out, per internal compartment."""
+    out = np.zeros(n)
     for i in range(r.NUM_LIVING):
         B, Q = r.Biomass[i], r.QB[i] * r.Biomass[i]
         if r.type[i] == 1:
@@ -69,37 +69,189 @@ def _missing_living(r, n):
         elif Q > 0:
             out[i] += r.DC[n:, i].sum() * Q  # diet import
             out[i] += (1.0 - r.DC[:, i].sum()) * Q  # diet sum short of 1
-        out[i] += r.Immigration[i] - r.Emigration[i] - r.BA[i]
+        out[i] += r.Immigration[i] + max(-r.BA[i], 0.0)
+    out[r.NUM_LIVING : n] += r.DetInput[r.NUM_LIVING : n]
     return out
 
 
+def _detritus_ee(r):
+    T, n = _build_flow_matrix(r)
+    dead = range(r.NUM_LIVING, n)
+    inflow = [T[d, :].sum() + r.DetInput[d] for d in dead]
+    eaten = [T[: r.NUM_LIVING, d].sum() for d in dead]
+    return np.array(eaten) / np.array(inflow), np.asarray(r.EE[r.NUM_LIVING : n])
+
+
 @pytest.mark.parametrize("name", [_params(m) for m in MODELS])
-def test_living_groups_balance_once_the_missing_flows_are_added(name):
+def test_compartments_balance_once_the_imports_are_added(name):
     r = _model(name)
     res, outflow, n = _residual(r)
-    living = slice(0, r.NUM_LIVING)
-    closed = res[living] + _missing_living(r, n)
-    scale = np.maximum(outflow[living], 1e-12)
-    np.testing.assert_allclose(closed / scale, 0.0, atol=1e-9)
+    scale = np.maximum(outflow, 1e-12)
+    np.testing.assert_allclose((res + _imports(r, n)) / scale, 0.0, atol=1e-9)
 
 
-@pytest.mark.parametrize("name", [_params("REco"), _params("Central_Baltic")])
-def test_second_detritus_group_receives_nothing(name):
-    """DetFate is ignored: all detritus goes to the first detritus group."""
+@pytest.mark.parametrize("name", [_params(m) for m in MODELS])
+def test_detritus_ee_matches_the_model(name):
+    ee, expected = _detritus_ee(_model(name))
+    np.testing.assert_allclose(ee, expected, rtol=1e-9)
+
+
+@pytest.mark.parametrize("name", [_params(m) for m in MODELS])
+def test_no_negative_flows_and_no_detritus_self_loop(name):
+    """A detritus pool's unconsumed remainder is export or accumulation,
+    not a flow from the pool to itself (no shipped model sends detritus to
+    its own pool)."""
     r = _model(name)
-    assert r.NUM_DEAD >= 2
+    T, n = _build_flow_matrix(r)
+    assert (T >= 0).all()
+    assert all(T[d, d] == 0.0 for d in range(r.NUM_LIVING, n))
+
+
+@needs_reco
+def test_discards_reach_their_detritus_pool():
+    """REco's fleets send their discards to the second pool, Discards."""
+    r = _model("REco")
     T, n = _build_flow_matrix(r)
     second = r.NUM_LIVING + 1
-    assert T[second, :].sum() == 0.0
-    assert T[:, second].sum() > 0.0  # it is eaten, though
+    np.testing.assert_allclose(
+        T[second, : r.NUM_LIVING].sum(), r.Discards[: r.NUM_LIVING].sum()
+    )
+
+
+def _balanced(params):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return rpath(params)
+
+
+def _assert_balanced_once_imports_added(r):
+    T, n = _build_flow_matrix(r)
+    assert (T >= 0).all()
+    res, outflow, _ = _residual(r)
+    np.testing.assert_allclose(
+        (res + _imports(r, n)) / np.maximum(outflow, 1e-12), 0.0, atol=1e-9
+    )
+
+
+def _reco_with_detritus_passing(compat):
+    """REco with detritus passed between its two pools and to themselves."""
+    params = copy.deepcopy(reco_plain()[1])
+    model = params.model
+    det, disc = "Detritus", "Discards"
+    model[[det, disc]] = model[[det, disc]].astype(float)
+    model.loc[model["Group"] == det, [det, disc]] = [0.3, 0.5]
+    model.loc[model["Group"] == disc, [det, disc]] = [0.4, 0.1]
+    params.compat = compat
+    return _balanced(params)
+
+
+@needs_reco
+def test_detritus_routing_follows_the_models_compat():
+    """The two routings give the pools different EE; the matrix reproduces
+    each, and every compartment balances once the imports are added."""
+    models = {c: _reco_with_detritus_passing(c) for c in ("rpath", "ewe")}
+    for r in models.values():
+        T, n = _build_flow_matrix(r)
+        dead = list(range(r.NUM_LIVING, n))
+        assert T[dead[1], dead[0]] > 0 and T[dead[0], dead[1]] > 0
+        ee, expected = _detritus_ee(r)
+        np.testing.assert_allclose(ee, expected, rtol=1e-9)
+        _assert_balanced_once_imports_added(r)
+    ee_rpath = models["rpath"].EE[models["rpath"].NUM_LIVING :]
+    ee_ewe = models["ewe"].EE[models["ewe"].NUM_LIVING :]
+    assert np.abs(ee_rpath - ee_ewe).max() > 1e-3
+
+
+@needs_reco
+def test_migration_and_biomass_accumulation_reach_the_boundary():
+    """Positive BA, an Emigration flow and an EmigRate leave as export;
+    negative BA is an import, left out like the other imports."""
+    params = copy.deepcopy(reco_plain()[1])
+    model = params.model
+    consumers = model.index[(model["Type"] == 0) & model["Biomass"].notna()]
+    a, b, c, d = consumers[:4]
+    model["BioAcc"] = model["BioAcc"].astype(float)
+    model.loc[a, "BioAcc"] = 0.05 * model.loc[a, "Biomass"]
+    model.loc[b, "BioAcc"] = -0.05 * model.loc[b, "Biomass"]
+    model["Emigration"] = 0.0
+    model["EmigRate"] = 0.0
+    model.loc[c, "Emigration"] = 0.02 * model.loc[c, "Biomass"]
+    model.loc[d, "EmigRate"] = 0.03
+    r = _balanced(params)
+    assert r.BA[a] > 0 and r.BA[b] < 0
+    T, n = _build_flow_matrix(r)
+    export = n + 1
+    assert T[export, a] >= r.BA[a]
+    assert T[export, c] >= r.Emigration[c] > 0
+    assert T[export, d] >= r.EmigRate[d] * r.Biomass[d] > 0
+    _assert_balanced_once_imports_added(r)
+
+
+def _small_model(fate=True, phyto_ee=0.6):
+    """Phyto, Zoo, Fish, Detritus and a trawl landing Fish; Zoo and Fish eat
+    detritus, so the system cycles if detritus is routed."""
+    params = create_rpath_params(
+        ["Phyto", "Zoo", "Fish", "Detritus", "Trawl"], [1, 0, 0, 2, 3]
+    )
+    params.model.loc[0, ["Biomass", "PB", "EE"]] = [20.0, 60.0, phyto_ee]
+    params.model.loc[1, ["Biomass", "PB", "QB", "EE"]] = [8.0, 25.0, 80.0, 0.7]
+    params.model.loc[2, ["Biomass", "PB", "QB", "EE"]] = [3.0, 1.5, 6.0, 0.5]
+    params.model.loc[3, "Biomass"] = 10.0
+    params.diet.iloc[0, 2] = 0.8
+    params.diet.iloc[3, 2] = 0.2
+    params.diet.iloc[1, 3] = 0.7
+    params.diet.iloc[3, 3] = 0.3
+    params.model.loc[2, "Trawl"] = 0.4
+    if fate:
+        params.model.loc[[0, 1, 2, 4], "Detritus"] = 1.0
+    return _balanced(params)
+
+
+@pytest.mark.parametrize(
+    "kind, message",
+    [("no-fate", "No detritus fate"), ("ee-above-1", "negative flows")],
+)
+def test_unbalanced_inputs_are_left_out_with_a_warning(kind, message, caplog):
+    """A model without detritus fate, or with EE > 1 (negative M0): the
+    matrix stays non-negative, the problem is logged, and the network
+    indices report the same FCI as finn_cycling_index (they would show 0
+    if the matrix raised)."""
+    r = _small_model(fate=False) if kind == "no-fate" else _small_model(phyto_ee=1.5)
+    with caplog.at_level(logging.WARNING, logger="pypath.core.indicators"):
+        T, _ = _build_flow_matrix(r)
+    assert (T >= 0).all()
+    assert message in caplog.text
+    assert calculate_network_indices(r).finn_cycling_index == finn_cycling_index(r)
+
+
+def test_no_fate_goes_to_the_first_pool():
+    """Without any detritus fate the matrix routes detritus as if every
+    group and fleet sent it all to the first pool."""
+    np.testing.assert_allclose(
+        _build_flow_matrix(_small_model(fate=False))[0],
+        _build_flow_matrix(_small_model(fate=True))[0],
+        rtol=1e-12,
+    )
+
+
+def test_routed_detritus_cycles():
+    assert finn_cycling_index(_small_model()) > 0
+
+
+@pytest.mark.parametrize("name", [_params(m) for m in MODELS])
+def test_shipped_models_log_no_flow_warning(name, caplog):
+    r = _model(name)
+    with caplog.at_level(logging.WARNING, logger="pypath.core.indicators"):
+        _build_flow_matrix(r)
+    assert caplog.text == ""
 
 
 @pytest.mark.parametrize("name", [_params(m) for m in MODELS])
 @pytest.mark.xfail(
     strict=True,
-    reason="_build_flow_matrix leaves out primary production, diet import, "
-    "migration, BA, DetFate routing, discard fate and detritus surplus; "
-    "pinned for the change that completes the matrix",
+    reason="no import node yet: primary production, diet import, "
+    "immigration, negative BA and detritus import are missing; pinned for "
+    "the change that adds it",
 )
 def test_flow_matrix_is_balanced(name):
     r = _model(name)

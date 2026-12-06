@@ -27,6 +27,7 @@ from pypath.core.analysis import (
     mixed_trophic_impacts,
     summarize_ecosim_output,
 )
+from tests.rpath_mocks import complete_rpath_mock
 
 EXAMPLE_DATA = Path(__file__).parent.parent / "example_model_data"
 
@@ -56,6 +57,7 @@ def _mock_rpath(
     # no fleets: catch arrays with a column per gear, here none
     rpath.Landings = np.zeros((n, 0))
     rpath.Discards = np.zeros((n, 0))
+    complete_rpath_mock(rpath)
     return rpath
 
 
