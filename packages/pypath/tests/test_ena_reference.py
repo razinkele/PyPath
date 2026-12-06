@@ -155,6 +155,40 @@ def test_average_path_length_is_netindices_apl(name):
     )
 
 
+@pytest.mark.parametrize("name", sorted(NETWORKS))
+@pytest.mark.parametrize(
+    "field, key",
+    [
+        ("total_cycled_throughflow", "TSTC"),
+        ("total_straight_throughflow", "TSTS"),
+        ("finn_cycling_index_all_flows", "FCIb"),
+        ("average_path_length", "APL"),
+    ],
+)
+def test_cycling_and_path_indices_match_netindices(name, field, key):
+    res = _flow_analysis(name, with_imports=True)
+    assert getattr(res, field) == pytest.approx(REF[name]["path"][key], rel=RTOL)
+
+
+@pytest.mark.parametrize("name", sorted(NETWORKS))
+def test_node_cycled_throughflow_sums_to_tstc(name):
+    res = _flow_analysis(name, with_imports=True)
+    assert np.all(res.node_cycled_throughflow >= 0)
+    assert res.node_cycled_throughflow.sum() == pytest.approx(
+        REF[name]["path"]["TSTC"], rel=RTOL
+    )
+
+
+@pytest.mark.parametrize("name", sorted(NETWORKS))
+def test_idealized_output_ratio_is_netindices_id(name):
+    """NetIndices' EnvInd ID: sum(N - I - G) / sum(G) with G the internal
+    flows over the source's outflow, PyPath's idealized output ratio."""
+    res = _flow_analysis(name, with_imports=True)
+    assert res.indirect_direct_ratio_output == pytest.approx(
+        REF[name]["env"]["ID"], rel=RTOL
+    )
+
+
 def test_merging_sinks_changes_ascendency():
     """Takapoto has two kinds of export (sedimentation, grazing). Merged into
     one sink row, as an Ecopath model's catch and other export would be,
