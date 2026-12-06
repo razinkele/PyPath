@@ -138,3 +138,7 @@ smoke_exit_code.txt
 docs/reviews/
 docs/*.pdf
 .playwright-mcp/
+
+# LT2022 model databases, exports and derived files stay local (not for the repo)
+Data/*LT2022*
+Data/*lt2022*
