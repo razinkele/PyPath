@@ -1,22 +1,20 @@
 """Mass balance of the flow matrix ``_build_flow_matrix`` makes from Ecopath.
 
 For a network analysis, every internal compartment must balance: what flows
-in (``T[i, :]``, plus imports) equals what flows out (``T[:, i]``). The
-matrix has every outflow and internal flow of the balanced model but no
-import node yet, so each compartment falls short by exactly its imports:
+in (``T[i, :]``, the import column included) equals what flows out
+(``T[:, i]``). The import column carries:
 
 * primary production of producers;
-* the import share of the diet (``DC`` rows past the internal groups) and
-  any shortfall of a diet column below 1 (consumption ``Q`` enters the
-  respiration term in full but the inflows only ``sum(DC) * Q``);
+* the share of a consumer's consumption its diet does not take from
+  internal groups (the diet's import row and any shortfall of the column
+  below 1);
 * immigration and negative biomass accumulation;
 * detritus import (``DetInput``).
 
-These tests add the imports back and check that every compartment then
-balances exactly, that the detritus pools' EE come out as the model reports
-them (the routing between pools follows the model's ``compat``), and that
-the matrix has no negative flows. The balance of the matrix alone is pinned
-as a strict xfail for the change that adds the import node.
+These tests check that every compartment balances, that the import column
+holds exactly those imports, that the detritus pools' EE come out as the
+model reports them (the routing between pools follows the model's
+``compat``), and that the matrix has no negative flows.
 """
 
 import copy
@@ -60,15 +58,16 @@ def _residual(r):
 
 
 def _imports(r, n):
-    """The imports the matrix leaves out, per internal compartment."""
+    """The imports each internal compartment should receive."""
     out = np.zeros(n)
     for i in range(r.NUM_LIVING):
         B, Q = r.Biomass[i], r.QB[i] * r.Biomass[i]
         if r.type[i] == 1:
             out[i] += r.PB[i] * B  # primary production
         elif Q > 0:
-            out[i] += r.DC[n:, i].sum() * Q  # diet import
-            out[i] += (1.0 - r.DC[:, i].sum()) * Q  # diet sum short of 1
+            # what the internal diet leaves uncovered: the import row and
+            # any shortfall below 1
+            out[i] += max(1.0 - r.DC[:n, i].sum(), 0.0) * Q
         out[i] += r.Immigration[i] + max(-r.BA[i], 0.0)
     out[r.NUM_LIVING : n] += r.DetInput[r.NUM_LIVING : n]
     return out
@@ -77,17 +76,26 @@ def _imports(r, n):
 def _detritus_ee(r):
     T, n = _build_flow_matrix(r)
     dead = range(r.NUM_LIVING, n)
-    inflow = [T[d, :].sum() + r.DetInput[d] for d in dead]
+    inflow = [T[d, :].sum() for d in dead]
     eaten = [T[: r.NUM_LIVING, d].sum() for d in dead]
     return np.array(eaten) / np.array(inflow), np.asarray(r.EE[r.NUM_LIVING : n])
 
 
 @pytest.mark.parametrize("name", [_params(m) for m in MODELS])
-def test_compartments_balance_once_the_imports_are_added(name):
+def test_compartments_balance(name):
     r = _model(name)
     res, outflow, n = _residual(r)
     scale = np.maximum(outflow, 1e-12)
-    np.testing.assert_allclose((res + _imports(r, n)) / scale, 0.0, atol=1e-9)
+    np.testing.assert_allclose(res / scale, 0.0, atol=1e-9)
+
+
+@pytest.mark.parametrize("name", [_params(m) for m in MODELS])
+def test_import_column_holds_the_imports(name):
+    r = _model(name)
+    T, n = _build_flow_matrix(r)
+    assert T.shape == (n + 3, n + 3)
+    np.testing.assert_allclose(T[:n, n + 2], _imports(r, n), rtol=1e-12, atol=1e-12)
+    assert (T[n:, n + 2] == 0).all()
 
 
 @pytest.mark.parametrize("name", [_params(m) for m in MODELS])
@@ -124,13 +132,12 @@ def _balanced(params):
         return rpath(params)
 
 
-def _assert_balanced_once_imports_added(r):
+def _assert_balanced(r):
     T, n = _build_flow_matrix(r)
     assert (T >= 0).all()
     res, outflow, _ = _residual(r)
-    np.testing.assert_allclose(
-        (res + _imports(r, n)) / np.maximum(outflow, 1e-12), 0.0, atol=1e-9
-    )
+    np.testing.assert_allclose(res / np.maximum(outflow, 1e-12), 0.0, atol=1e-9)
+    np.testing.assert_allclose(T[:n, n + 2], _imports(r, n), rtol=1e-12, atol=1e-12)
 
 
 def _reco_with_detritus_passing(compat):
@@ -148,7 +155,7 @@ def _reco_with_detritus_passing(compat):
 @needs_reco
 def test_detritus_routing_follows_the_models_compat():
     """The two routings give the pools different EE; the matrix reproduces
-    each, and every compartment balances once the imports are added."""
+    each, and every compartment balances."""
     models = {c: _reco_with_detritus_passing(c) for c in ("rpath", "ewe")}
     for r in models.values():
         T, n = _build_flow_matrix(r)
@@ -156,7 +163,7 @@ def test_detritus_routing_follows_the_models_compat():
         assert T[dead[1], dead[0]] > 0 and T[dead[0], dead[1]] > 0
         ee, expected = _detritus_ee(r)
         np.testing.assert_allclose(ee, expected, rtol=1e-9)
-        _assert_balanced_once_imports_added(r)
+        _assert_balanced(r)
     ee_rpath = models["rpath"].EE[models["rpath"].NUM_LIVING :]
     ee_ewe = models["ewe"].EE[models["ewe"].NUM_LIVING :]
     assert np.abs(ee_rpath - ee_ewe).max() > 1e-3
@@ -165,7 +172,7 @@ def test_detritus_routing_follows_the_models_compat():
 @needs_reco
 def test_migration_and_biomass_accumulation_reach_the_boundary():
     """Positive BA, an Emigration flow and an EmigRate leave as export;
-    negative BA is an import, left out like the other imports."""
+    negative BA comes from the import column."""
     params = copy.deepcopy(reco_plain()[1])
     model = params.model
     consumers = model.index[(model["Type"] == 0) & model["Biomass"].notna()]
@@ -184,7 +191,8 @@ def test_migration_and_biomass_accumulation_reach_the_boundary():
     assert T[export, a] >= r.BA[a]
     assert T[export, c] >= r.Emigration[c] > 0
     assert T[export, d] >= r.EmigRate[d] * r.Biomass[d] > 0
-    _assert_balanced_once_imports_added(r)
+    assert T[b, n + 2] >= -r.BA[b] > 0
+    _assert_balanced(r)
 
 
 def _small_model(fate=True, phyto_ee=0.6):
@@ -243,18 +251,32 @@ def test_shipped_models_log_no_flow_warning(name, caplog):
     r = _model(name)
     with caplog.at_level(logging.WARNING, logger="pypath.core.indicators"):
         _build_flow_matrix(r)
-    assert caplog.text == ""
+    assert not [
+        rec.getMessage()
+        for rec in caplog.records
+        if rec.name == "pypath.core.indicators"
+    ]
 
 
-@pytest.mark.parametrize("name", [_params(m) for m in MODELS])
-@pytest.mark.xfail(
-    strict=True,
-    reason="no import node yet: primary production, diet import, "
-    "immigration, negative BA and detritus import are missing; pinned for "
-    "the change that adds it",
-)
-def test_flow_matrix_is_balanced(name):
-    r = _model(name)
+def test_mixotroph_takes_its_producer_share_from_the_import():
+    """Ecopath scales a mixotroph's diet by (1 - type); the rest of its
+    consumption, type x Q, is primary production and comes from the import
+    column, so the group balances."""
+    params = create_rpath_params(
+        ["Phyto", "Mixo", "Fish", "Detritus", "Trawl"], [1, 0.5, 0, 2, 3]
+    )
+    params.model.loc[0, ["Biomass", "PB"]] = [20.0, 60.0]
+    params.model.loc[1, ["Biomass", "PB", "QB"]] = [8.0, 25.0, 40.0]
+    params.model.loc[2, ["Biomass", "PB", "QB"]] = [3.0, 1.5, 6.0]
+    params.model.loc[3, "Biomass"] = 10.0
+    params.diet.iloc[0, 2] = 0.8
+    params.diet.iloc[3, 2] = 0.2
+    params.diet.iloc[1, 3] = 0.7
+    params.diet.iloc[3, 3] = 0.3
+    params.model.loc[2, "Trawl"] = 0.4
+    params.model.loc[[0, 1, 2, 4], "Detritus"] = 1.0
+    r = _balanced(params)
+    T, n = _build_flow_matrix(r)
+    assert T[1, n + 2] == pytest.approx(0.5 * 8.0 * 40.0)
     res, outflow, _ = _residual(r)
-    scale = max(outflow.sum(), 1e-12)
-    np.testing.assert_allclose(res / scale, 0.0, atol=1e-9)
+    np.testing.assert_allclose(res / np.maximum(outflow, 1e-12), 0.0, atol=1e-12)

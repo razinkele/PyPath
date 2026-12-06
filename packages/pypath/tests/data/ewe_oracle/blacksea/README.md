@@ -13,3 +13,4 @@ Following roadmap decision D3, only numbers are committed here; the harness and 
 | `ecospace_calibration_links.csv` | the 52 feeding links | Ecosim's Qlink, Alink and VulArena next to Ecospace's Aspace and Vspace after `AdjustSpaceParsNew` (oracle run 43500051427, harness f9d9a6d) |
 | `ecospace_calibration_groups.csv` | the 22 groups | StartBiomass, the predator index, CmCo, TotHabCap and BRatio (same run) |
 | `ecospace_link_flows.csv` | months 1 and 12 | map-wide consumption per link per unit area, `ResultsRegionConsumptionPredPrey` region 0 (oracle run 43498801657, harness 4f34dbc) |
+| `ecopath_stats.csv` | 3 statistics | EwE's Ecopath Statistics of the balanced model (`cCore.LoadEcopathStats`, the run's autosave): total system throughput, B/TST and connectance; read by `test_ewe_ecopath_stats.py` |
