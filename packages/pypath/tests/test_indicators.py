@@ -18,6 +18,7 @@ from pypath.core.indicators import (
     system_maturity,
     transfer_efficiency,
 )
+from tests.rpath_mocks import complete_rpath_mock
 
 
 def _make_rpath_3group():
@@ -54,6 +55,7 @@ def _make_rpath_3group():
     rpath.Landings = np.zeros((3, 1))
     rpath.Landings[1, 0] = 0.5  # consumer caught by the only fleet
     rpath.Discards = np.zeros((3, 1))
+    complete_rpath_mock(rpath)
 
     return rpath
 
@@ -81,16 +83,15 @@ class TestFlowAnalysis:
             (no consumption, QB=0) => unassim part = 0
             non-EE part = (1-EE[1])*PB[1]*B[1] = 0.2*20 = 4.0
             total FD = 4.0
-        Detritus flow to detritus:
-            (1-EE[3])*PB[3]*B[3] = 0.5*0*3 = 0
+        Detritus: inflow 6.75, nothing eaten, so all 6.75 is exported
         Export (catch) = 0.5
 
-        TST = consumption(10) + respiration(5.5) + FD(2.75+4.0+0) + export(0.5)
-            = 22.75
+        TST = consumption(10) + respiration(5.5) + FD(2.75+4.0)
+            + detritus export(6.75) + catch(0.5) = 29.5
         """
         rpath = _make_rpath_3group()
         result = flow_analysis(rpath)
-        assert abs(result.total_system_throughput - 22.75) < 0.01
+        assert abs(result.total_system_throughput - 29.5) < 0.01
 
     def test_ascendency_positive(self):
         """Ascendency should be > 0 for a model with flows."""
@@ -133,6 +134,7 @@ class TestFlowAnalysis:
         rpath.DC = np.zeros((2, 1))
         rpath.Landings = np.zeros((1, 1))
         rpath.Discards = np.zeros((1, 1))
+        complete_rpath_mock(rpath)
         result = flow_analysis(rpath)
         assert isinstance(result, FlowAnalysis)
 
@@ -153,6 +155,7 @@ class TestFlowAnalysis:
         rpath.DC = np.zeros((4, 2))
         rpath.Landings = np.zeros((3, 1))
         rpath.Discards = np.zeros((3, 1))
+        complete_rpath_mock(rpath)
         result = flow_analysis(rpath)
         assert result.total_system_throughput == 0.0
         assert result.ascendency == 0.0
@@ -234,6 +237,7 @@ class TestTransferEfficiency:
         rpath.DC = np.zeros((2, 1))
         rpath.Landings = np.zeros((1, 1))
         rpath.Discards = np.zeros((1, 1))
+        complete_rpath_mock(rpath)
         te = transfer_efficiency(rpath)
         assert len(te) == 0
 
@@ -274,6 +278,7 @@ def _make_rpath_5group():
     rpath.Landings[2, 0] = 0.5  # small fish landings
     rpath.Landings[3, 0] = 0.3  # large fish landings
     rpath.Discards = np.zeros((5, 1))
+    complete_rpath_mock(rpath)
 
     return rpath
 
@@ -347,6 +352,7 @@ class TestEcosystemIndicators:
         rpath.EE = np.zeros(4)
         rpath.Unassim = np.zeros(4)
         rpath.DC = np.zeros((5, 4))
+        complete_rpath_mock(rpath)
         result = ecosystem_indicators(rpath)
         assert result.shannon_diversity == pytest.approx(np.log(4), abs=0.01)
 
@@ -361,6 +367,7 @@ class TestEcosystemIndicators:
         rpath = _make_rpath_3group()
         rpath.Landings = np.zeros((3, 1))
         rpath.Discards = np.zeros((3, 1))
+        complete_rpath_mock(rpath)
         result = ecosystem_indicators(rpath)
         assert np.isnan(result.mtl_catch)
 
@@ -548,6 +555,7 @@ class TestSystemMaturity:
         rpath.DC = np.zeros((3, 3))
         rpath.Landings = np.zeros((3, 1))
         rpath.Discards = np.zeros((3, 1))
+        complete_rpath_mock(rpath)
 
         m = system_maturity(rpath)
         assert np.isnan(m.pr_ratio)
@@ -669,6 +677,8 @@ class TestRealModel:
         params.diet.iloc[1, 3] = 0.7
         params.diet.iloc[3, 3] = 0.3
         params.model.loc[2, "Trawl"] = 0.4
+        # Deaths, egestion and discards go to the detritus pool
+        params.model.loc[[0, 1, 2, 4], "Detritus"] = 1.0
         return rpath(params), params
 
     def test_catch_indicators_see_every_gear_column(self):

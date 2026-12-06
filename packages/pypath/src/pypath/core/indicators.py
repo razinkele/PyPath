@@ -53,12 +53,83 @@ class FlowAnalysis:
     transfer_efficiency: np.ndarray
 
 
+def _group_array(rpath: Rpath, name: str, n: int) -> np.ndarray:
+    """A per-group array of the model, zeros if it is missing or short."""
+    values = np.asarray(getattr(rpath, name, np.zeros(0)), dtype=float)
+    if values.size < n:
+        return np.zeros(n)
+    return np.nan_to_num(values[:n])
+
+
+def _route_detritus(
+    first_inflow: np.ndarray,
+    eaten: np.ndarray,
+    det_fate: np.ndarray,
+    compat: str,
+) -> np.ndarray:
+    """Detritus passed between pools: ``passed[k, j]`` from pool k to pool j.
+
+    Follows the routing the model was balanced with, so the pools' EE come
+    out as the model reports them. EwE (``compat="ewe"``, see
+    :func:`pypath.core.ecopath.ewe_detritus_fate`) takes the pools in order
+    and passes a pool's whole surplus, including what earlier pools passed
+    to it; the share a pool keeps is accumulation, not a flow. Rpath passes
+    only the first-stage surplus, and a pool's share to itself is a flow
+    from the pool to itself.
+
+    ``first_inflow`` includes detritus import: the surplus is computed from
+    everything that enters a pool.
+    """
+    n_dead = len(first_inflow)
+    passed = np.zeros((n_dead, n_dead))
+    if compat == "ewe":
+        inflow = first_inflow.copy()
+        for k in range(n_dead):
+            surplus = inflow[k] - eaten[k]
+            if surplus > 0:
+                for j in range(n_dead):
+                    if j != k:
+                        passed[k, j] = surplus * det_fate[k, j]
+                        inflow[j] += passed[k, j]
+    else:
+        unused = np.maximum(0.0, first_inflow - eaten)
+        passed = unused[:, np.newaxis] * det_fate
+    return passed
+
+
 def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
     """Build extended flow matrix from balanced Ecopath model.
 
     Returns the flow matrix T and the number of internal compartments.
     T includes internal compartments (living + detritus) plus two
     external sink rows: respiration and export.
+
+    Flows, ``T[destination, source]``:
+
+    * consumption, ``DC[prey, pred] * Q[pred]``;
+    * a living group's deaths and egestion, ``M0 B + Unassim Q``, to the
+      detritus pools in its ``DetFate`` fractions;
+    * discards, from the group to the detritus pools in the fractions of
+      the fleet's ``DetFate`` row; landings to export;
+    * a group or fleet with no detritus fate at all sends its detritus to
+      the first pool (logged), as EwE's import does; the model's own
+      balance then gave that pool nothing, so its EE differs from the
+      matrix's;
+    * detritus a pool passes on to other pools (the routing of the
+      model's ``compat``, see :func:`_route_detritus`);
+    * respiration, ``(1 - Unassim) Q - P``, to the respiration sink;
+    * to the export sink: landings, emigration (``Emigration`` plus
+      ``EmigRate B``), positive biomass accumulation, the share of a
+      group's deaths, egestion or discards its fate leaves unrouted, and a
+      detritus pool's remainder (inflow, import included, less what is
+      eaten and passed on: its export, catch and accumulation).
+
+    There is no import node yet: primary production, the diet's import
+    share, immigration, detritus import and negative biomass accumulation
+    are missing, so a compartment's inflows fall short of its outflows by
+    exactly those imports. Flows that come out negative (``M0 < 0`` where
+    EE > 1, negative respiration, a pool eaten beyond its inflow) are left
+    out and logged.
 
     Parameters
     ----------
@@ -71,7 +142,7 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
         Flow matrix of shape (n_internal + 2, n_internal + 2).
         Rows/cols 0..n_internal-1 are internal compartments.
         Row n_internal is the respiration sink.
-        Row n_internal+1 is the export (catch) sink.
+        Row n_internal+1 is the export sink.
     n_internal : int
         Number of internal compartments (living + dead groups).
     """
@@ -82,8 +153,31 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
     n_total = n_internal + 2
     resp_idx = n_internal
     export_idx = n_internal + 1
+    dead = np.arange(n_living, n_internal)
 
     T = np.zeros((n_total, n_total))
+    negative: list[str] = []
+    unrouted: list[str] = []
+
+    biomass = np.nan_to_num(np.asarray(rpath.Biomass[:n_internal], dtype=float))
+    qb = np.nan_to_num(np.asarray(rpath.QB[:n_internal], dtype=float))
+    pb = np.nan_to_num(np.asarray(rpath.PB[:n_internal], dtype=float))
+    consumption = np.where((qb > 0) & (biomass > 0), qb * biomass, 0.0)
+    det_fate = np.nan_to_num(np.asarray(rpath.DetFate, dtype=float))
+    types = np.asarray(rpath.type)
+    fleets = np.where(types == 3)[0]
+    landings = np.nan_to_num(np.asarray(rpath.Landings, dtype=float))
+    discards = np.nan_to_num(np.asarray(rpath.Discards, dtype=float))
+
+    # Below this a negative flow is rounding (fates summing to 1 plus an
+    # ulp, a surplus passed on in split fractions), not an unbalanced model
+    tol = 1e-9 * max(1.0, float(consumption.sum() + np.sum(pb * biomass)))
+
+    def _add(dest: int, src: int, flow: float, what: str) -> None:
+        if flow > 0:
+            T[dest, src] += flow
+        elif flow < -tol:
+            negative.append(f"{what} of {rpath.Group[src]}")
 
     # Internal flows: consumption
     # T[pred_idx, prey_idx] = DC[prey, pred] * QB[pred] * B[pred]
@@ -91,43 +185,111 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
     # living predator, so T and rpath share the same index for internal groups.
     # DC's trailing Import row is past n_internal and is deliberately skipped.
     for pred in range(n_living):
-        if rpath.QB[pred] <= 0 or rpath.Biomass[pred] <= 0:
+        if consumption[pred] <= 0:
             continue
-        consumption = rpath.QB[pred] * rpath.Biomass[pred]
         for prey in range(n_internal):
             dc_frac = rpath.DC[prey, pred]
             if dc_frac > 0:
-                T[pred, prey] = dc_frac * consumption
+                T[pred, prey] = dc_frac * consumption[pred]
 
-    # Flow to detritus (routed to first detritus group)
-    # TODO: Use rpath.DetFate to distribute across multiple detritus groups
-    det_idx = n_living  # 0-based index of first detritus group
-    for i in range(n_internal):
-        fd = 0.0
-        # Unassimilated consumption
-        if rpath.QB[i] > 0 and rpath.Biomass[i] > 0:
-            fd += rpath.Unassim[i] * rpath.QB[i] * rpath.Biomass[i]
-        # Non-predation mortality (other mortality flows to detritus)
-        if rpath.PB[i] > 0 and rpath.Biomass[i] > 0:
-            fd += (1.0 - rpath.EE[i]) * rpath.PB[i] * rpath.Biomass[i]
-        if fd > 0:
-            T[det_idx, i] = fd
+    def _fate_or_first_pool(src: int) -> np.ndarray:
+        """The source's DetFate row; all to the first pool if it has none
+        (EcoBase imports and new models can leave detritus fate empty;
+        EwE's import makes the same choice)."""
+        fate = det_fate[src, :n_dead] if src < len(det_fate) else np.zeros(n_dead)
+        if n_dead > 0 and fate.sum() == 0:
+            if str(rpath.Group[src]) not in unrouted:
+                unrouted.append(str(rpath.Group[src]))
+            fate = np.zeros(n_dead)
+            fate[0] = 1.0
+        return fate
 
-    # External flows: respiration
+    # Living groups: deaths and egestion to detritus by DetFate, as rpath()
+    # counts them (M0 B + Unassim Q), the unrouted share to export
+    m0 = _group_array(rpath, "M0", n_internal)
+    unassim = _group_array(rpath, "Unassim", n_internal)
+    first_inflow = np.zeros(n_dead)
     for i in range(n_living):
-        if rpath.QB[i] > 0 and rpath.Biomass[i] > 0:
-            resp = (1.0 - rpath.Unassim[i]) * rpath.QB[i] * rpath.Biomass[i] - rpath.PB[
-                i
-            ] * rpath.Biomass[i]
-            if resp > 0:
-                T[resp_idx, i] = resp
+        loss = m0[i] * biomass[i] + unassim[i] * consumption[i]
+        if loss < 0:
+            if loss < -tol:
+                negative.append(f"flow to detritus of {rpath.Group[i]}")
+            continue
+        fate = _fate_or_first_pool(i)
+        for k in range(n_dead):
+            _add(dead[k], i, loss * fate[k], "flow to detritus")
+            first_inflow[k] += max(loss * fate[k], 0.0)
+        _add(export_idx, i, loss * (1.0 - fate.sum()), "unrouted detritus")
 
-    # External flows: export (catch)
-    # Landings/Discards are (NUM_GROUPS, NUM_GEARS): every gear column counts.
-    for i in range(n_internal):
-        catch = np.sum(rpath.Landings[i, :]) + np.sum(rpath.Discards[i, :])
-        if catch > 0:
-            T[export_idx, i] = catch
+    # Catch: landings to export; discards to detritus by the fleet's DetFate
+    # row (the unrouted share to export). Landings/Discards are
+    # (NUM_GROUPS, NUM_GEARS), one column per fleet in group order.
+    for i in range(n_living):
+        _add(export_idx, i, float(np.sum(landings[i, :])), "landings")
+        for f_col in range(discards.shape[1]):
+            d = discards[i, f_col]
+            if d == 0:
+                continue
+            fate = (
+                _fate_or_first_pool(fleets[f_col])
+                if f_col < len(fleets)
+                else np.zeros(n_dead)
+            )
+            for k in range(n_dead):
+                _add(dead[k], i, d * fate[k], "discards")
+                first_inflow[k] += max(d * fate[k], 0.0)
+            _add(export_idx, i, d * (1.0 - fate.sum()), "unrouted discards")
+
+    # Respiration of consumers
+    for i in range(n_living):
+        if consumption[i] > 0:
+            resp = (1.0 - unassim[i]) * consumption[i] - pb[i] * biomass[i]
+            _add(resp_idx, i, resp, "respiration")
+
+    # Emigration and positive biomass accumulation to export (negative
+    # biomass accumulation is an import, not in this matrix)
+    emigration = _group_array(rpath, "Emigration", n_internal)
+    emig_rate = _group_array(rpath, "EmigRate", n_internal)
+    ba = _group_array(rpath, "BA", n_internal)
+    for i in range(n_living):
+        _add(export_idx, i, emigration[i] + emig_rate[i] * biomass[i], "emigration")
+        if ba[i] > 0:
+            T[export_idx, i] += ba[i]
+
+    # Detritus: passed between pools, the remainder to export
+    if n_dead > 0:
+        first_inflow += _group_array(rpath, "DetInput", n_internal)[dead]
+        eaten = np.array([T[:n_living, d].sum() for d in dead])
+        passed = _route_detritus(
+            first_inflow,
+            eaten,
+            det_fate[dead, :n_dead],
+            getattr(rpath, "compat", "rpath"),
+        )
+        for k in range(n_dead):
+            for j in range(n_dead):
+                if passed[k, j] > 0:
+                    T[dead[j], dead[k]] += passed[k, j]
+        inflow = first_inflow + passed.sum(axis=0)
+        for k in range(n_dead):
+            _add(
+                export_idx,
+                dead[k],
+                inflow[k] - eaten[k] - passed[k, :].sum(),
+                "detritus remainder",
+            )
+
+    if unrouted:
+        logger.warning(
+            "No detritus fate for %s: the flow matrix sends their detritus "
+            "to the first detritus pool",
+            ", ".join(unrouted),
+        )
+    if negative:
+        logger.warning(
+            "Flow matrix leaves out negative flows (unbalanced model?): %s",
+            "; ".join(negative),
+        )
 
     return T, n_internal
 
