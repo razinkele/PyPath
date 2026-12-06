@@ -5,7 +5,8 @@ B/TST and connectance EwE reports for the balanced LT2022 base model, two
 purpose-built LT2022 cases (a group that emigrates, negative other
 mortality) and the Black Sea test case (two detritus pools with fates to
 themselves). The databases are not in the repository (``Data/`` beside the
-checkout); a test skips without its database.
+checkout, some of them untracked); a test skips without its database or a
+database driver.
 """
 
 import csv
@@ -37,10 +38,13 @@ STATS = _stats()
 
 
 def _model(database):
+    from pypath.io.ewemdb import HAS_MDB_TOOLS, HAS_PYODBC, HAS_PYPYODBC, read_ewemdb
+
     path = DATA / f"{database}.eweaccdb"
     if not path.exists():
         pytest.skip(f"{path.name} not available")
-    from pypath.io.ewemdb import read_ewemdb
+    if not (HAS_MDB_TOOLS or HAS_PYODBC or HAS_PYPYODBC):
+        pytest.skip("no database driver: install mdb-tools or pyodbc")
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
