@@ -165,20 +165,15 @@ def test_flows_without_an_integral_matrix_show_no_cycling_figures():
     import numpy as np
     from pypath.core.indicators import flow_analysis_from_matrix
 
-    from pypath_shiny.pages.analysis import (
-        cycled_throughflow_frame,
-        cycling_index_rows,
-        integral_matrix_defined,
-    )
+    from pypath_shiny.pages.analysis import cycled_throughflow_frame, cycling_index_rows
 
     T = np.zeros((3, 3))
     T[1, 0] = 5.0
     T[0, 1] = 5.0
     fa = flow_analysis_from_matrix(T, 2)
     assert fa.total_cycled_throughflow == 0.0  # the core's "no result"
-    defined = integral_matrix_defined(T, 2)
-    assert defined is False
-    rows = dict(cycling_index_rows(fa, defined))
+    assert fa.integral_matrix_defined is False
+    rows = dict(cycling_index_rows(fa))
     undefined = "\u2014 (not defined for these flows)"
     for key in (
         "Cycled throughflow",
@@ -190,7 +185,7 @@ def test_flows_without_an_integral_matrix_show_no_cycling_figures():
         assert rows[key] == undefined, key
     assert rows["Total throughflow"].startswith("10.000")
     assert rows["Indirect / direct flow, realized"] == "\u2014 (no imports)"
-    df = cycled_throughflow_frame(fa, ["A", "B"], defined)
+    df = cycled_throughflow_frame(fa, ["A", "B"])
     assert list(df["Message"]) == ["The cycling is not defined for these flows"]
 
 
@@ -200,35 +195,23 @@ def test_flows_without_internal_links_show_their_zero_cycling():
     import numpy as np
     from pypath.core.indicators import flow_analysis_from_matrix
 
-    from pypath_shiny.pages.analysis import (
-        cycled_throughflow_frame,
-        cycling_index_rows,
-        integral_matrix_defined,
-    )
+    from pypath_shiny.pages.analysis import cycled_throughflow_frame, cycling_index_rows
 
     T = np.zeros((4, 4))  # one compartment, respiration, export, import
     T[0, 3] = 10.0  # import (production)
     T[2, 0] = 10.0  # all exported
     fa = flow_analysis_from_matrix(T, 1)
     assert np.isnan(fa.indirect_direct_ratio_output)
-    defined = integral_matrix_defined(T, 1)
-    assert defined is True
-    rows = dict(cycling_index_rows(fa, defined))
+    assert fa.integral_matrix_defined is True
+    rows = dict(cycling_index_rows(fa))
     assert rows["Cycled throughflow"].startswith("0.000")
     assert rows["Straight throughflow"].startswith("10.000")
     assert rows["Finn cycling index, all flows (FCIb)"] == "0.0%"
     assert rows["Indirect / direct flow, output oriented"] == (
         "\u2014 (not defined for these flows)"
     )
-    df = cycled_throughflow_frame(fa, ["P"], defined)
+    df = cycled_throughflow_frame(fa, ["P"])
     assert list(df["Message"]) == ["No throughflow cycles in this model"]
-
-
-def test_a_balanced_models_integral_matrix_is_found_from_the_core_matrix():
-    # the app reads the core's private flow matrix; a rename there fails here
-    from pypath_shiny.pages.analysis import model_integral_matrix_defined
-
-    assert model_integral_matrix_defined(_balanced_example()) is True
 
 
 def test_a_realized_ratio_missing_despite_imports_is_not_blamed_on_them():
@@ -305,9 +288,9 @@ def test_the_cycling_card_is_on_the_network_tab_and_wired():
     for output_id in ("cycling_status", "cycling_indices", "cycled_throughflow_table"):
         assert f'id="{output_id}"' in html
     source = inspect.getsource(analysis_server)
-    assert "flow_analysis(model), model_integral_matrix_defined(model)" in source
-    assert "cycling_index_rows(*result)" in source
-    assert "cycled_throughflow_frame(fa, model.Group, integral_defined)" in source
+    assert "return flow_analysis(model)" in source
+    assert "cycling_index_rows(fa)" in source
+    assert "cycled_throughflow_frame(fa, model.Group)" in source
 
 
 def test_a_failed_analysis_does_not_ask_to_balance_a_balanced_model():
@@ -315,4 +298,4 @@ def test_a_failed_analysis_does_not_ask_to_balance_a_balanced_model():
     table = source[source.index("def cycled_throughflow_table") :]
     table = table[: table.index("@render", 1)] if "@render" in table[1:] else table
     assert "The cycling could not be calculated for this model" in table
-    assert table.index("if model is None") < table.index("if result is None")
+    assert table.index("if model is None") < table.index("if fa is None")
