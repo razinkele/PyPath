@@ -42,7 +42,7 @@ packages/
     tests/                         # 551 core tests + 229 IBM tests
     example_model_data/            # CSV example model files
     docs/                          # MkDocs API documentation
-    pyproject.toml                 # pypath-ewe v1.0.0
+    pyproject.toml                 # pypath-ewe
 
   pypath-shiny/                    # Web frontend (PyPI: pypath-shiny)
     src/pypath_shiny/
@@ -55,7 +55,7 @@ packages/
       static/                      # CSS, logos, icons
     tests/                         # 115 app tests
       ui/                          # Playwright UI tests (optional)
-    pyproject.toml                 # pypath-shiny v1.0.0
+    pyproject.toml                 # pypath-shiny
 ```
 
 ## Package Details
