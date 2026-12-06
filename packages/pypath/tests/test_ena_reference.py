@@ -5,7 +5,7 @@ networks of the R package NetIndices (Takapoto atoll plankton, Cone Spring)
 and the indices NetIndices 1.4.4.1 computes for them; the R script beside it
 regenerates the file.
 
-These tests feed each network to ``_flow_analysis_from_matrix`` in PyPath's
+These tests feed each network to ``flow_analysis_from_matrix`` in PyPath's
 own layout, without the step that builds the flow matrix from an Ecopath
 model (``_build_flow_matrix``):
 
@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from pypath.core.indicators import _flow_analysis_from_matrix
+from pypath.core.indicators import _average_path_length, flow_analysis_from_matrix
 
 REF = json.loads(
     (
@@ -82,7 +82,7 @@ def _pypath_matrix(name: str, with_imports: bool):
 
 
 def _flow_analysis(name: str, with_imports: bool):
-    return _flow_analysis_from_matrix(*_pypath_matrix(name, with_imports))
+    return flow_analysis_from_matrix(*_pypath_matrix(name, with_imports))
 
 
 def _asc(name: str, row: str = "Total") -> dict:
@@ -134,22 +134,25 @@ def test_fci_without_imports_is_finns_index(name):
 
 
 @pytest.mark.parametrize("name", sorted(NETWORKS))
-@pytest.mark.xfail(
-    strict=True,
-    reason="FCI divides by sum(T); with an import column that is T.. (all "
-    "flows), giving NetIndices' FCIb, not FCI. Must be fixed together with "
-    "adding the import node to _build_flow_matrix.",
-)
 def test_fci_with_imports_is_still_finns_index(name):
+    """FCI divides cycled throughflow by the total throughflow, not by T..,
+    so an import column leaves it Finn's index."""
     res = _flow_analysis(name, with_imports=True)
     assert res.finn_cycling_index == pytest.approx(REF[name]["path"]["FCI"], rel=RTOL)
 
 
 @pytest.mark.parametrize("name", sorted(NETWORKS))
-def test_fci_with_imports_is_netindices_fcib(name):
-    """What it gives today with imports: cycled throughflow / T..."""
+def test_total_throughflow_is_netindices_tst(name):
     res = _flow_analysis(name, with_imports=True)
-    assert res.finn_cycling_index == pytest.approx(REF[name]["path"]["FCIb"], rel=RTOL)
+    assert res.total_throughflow == pytest.approx(REF[name]["gen"]["TST"], rel=RTOL)
+
+
+@pytest.mark.parametrize("name", sorted(NETWORKS))
+def test_average_path_length_is_netindices_apl(name):
+    T, n = _pypath_matrix(name, with_imports=True)
+    assert _average_path_length(T, n) == pytest.approx(
+        REF[name]["path"]["APL"], rel=RTOL
+    )
 
 
 def test_merging_sinks_changes_ascendency():
@@ -163,7 +166,7 @@ def test_merging_sinks_changes_ascendency():
     T[n, :n] = sinks[0]
     T[n + 1, :n] = sinks[1] + sinks[2]
     T[:n, n + 2] = imports
-    res = _flow_analysis_from_matrix(T, n)
+    res = flow_analysis_from_matrix(T, n)
     ref = _asc("takapoto")
     assert res.ascendency < ref["Ascendency"] * (1 - 1e-3)
     assert res.capacity == pytest.approx(ref["Capacity"], rel=RTOL)
