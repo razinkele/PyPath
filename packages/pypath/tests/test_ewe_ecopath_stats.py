@@ -38,17 +38,21 @@ STATS = _stats()
 
 
 def _model(database):
-    from pypath.io.ewemdb import HAS_MDB_TOOLS, HAS_PYODBC, HAS_PYPYODBC, read_ewemdb
+    from pypath.io.ewemdb import EwEDatabaseError, read_ewemdb
 
     path = DATA / f"{database}.eweaccdb"
     if not path.exists():
         pytest.skip(f"{path.name} not available")
-    if not (HAS_MDB_TOOLS or HAS_PYODBC or HAS_PYPYODBC):
-        pytest.skip("no database driver: install mdb-tools or pyodbc")
-
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return rpath(read_ewemdb(str(path)))
+        try:
+            params = read_ewemdb(str(path))
+        except EwEDatabaseError as e:
+            # pyodbc can import without an Access driver behind it
+            if "driver" in str(e).lower():
+                pytest.skip(f"no usable database driver: {e}")
+            raise
+        return rpath(params)
 
 
 @pytest.mark.parametrize("database", sorted(STATS))

@@ -161,10 +161,27 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
         Column n_internal+2 is the import source.
     n_internal : int
         Number of internal compartments (living + dead groups).
+
+    Raises
+    ------
+    ValueError
+        If the groups are not in block order (living groups, then
+        detritus, then fleets), the layout the diet columns and the matrix
+        share; Ecosim refuses such models too.
     """
     n_living = rpath.NUM_LIVING
     n_dead = rpath.NUM_DEAD
     n_internal = n_living + n_dead
+    types = np.asarray(rpath.type, dtype=float)
+    if not (
+        np.all(types[:n_living] < 2)
+        and np.all(types[n_living:n_internal] == 2)
+        and np.all(types[n_internal:] == 3)
+    ):
+        raise ValueError(
+            "Flow analysis needs the groups in block order: living groups, "
+            "then detritus, then fleets"
+        )
     # +3 for the respiration sink, the export sink and the import source
     n_total = n_internal + 3
     resp_idx = n_internal
@@ -182,7 +199,6 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
     pb = np.nan_to_num(np.asarray(rpath.PB[:n_internal], dtype=float))
     consumption = np.where((qb > 0) & (biomass > 0), qb * biomass, 0.0)
     det_fate = np.nan_to_num(np.asarray(rpath.DetFate, dtype=float))
-    types = np.asarray(rpath.type)
     fleets = np.where(types == 3)[0]
     landings = np.nan_to_num(np.asarray(rpath.Landings, dtype=float))
     discards = np.nan_to_num(np.asarray(rpath.Discards, dtype=float))
@@ -832,13 +848,15 @@ def ewe_total_system_throughput(rpath: Rpath) -> float:
     """
     from pypath.core.ecopath import ewe_detritus_fate
 
-    n_living = rpath.NUM_LIVING
-    n_internal = n_living + rpath.NUM_DEAD
-    living = slice(0, n_living)
+    # Groups by type, so any group order gives the same total
+    types = np.asarray(rpath.type, dtype=float)
+    n_groups = len(types)
+    living = types < 2
+    dead = types == 2
     biomass = np.nan_to_num(np.asarray(rpath.Biomass, dtype=float))[living]
     qb = np.nan_to_num(np.asarray(rpath.QB, dtype=float))[living]
     pb = np.nan_to_num(np.asarray(rpath.PB, dtype=float))[living]
-    unassim = _group_array(rpath, "Unassim", n_internal)[living]
+    unassim = _group_array(rpath, "Unassim", n_groups)[living]
     consumption = np.where(qb > 0, biomass * qb, 0.0)
     respiration = np.where(
         qb > 0, consumption - biomass * pb - unassim * consumption, 0.0
@@ -847,16 +865,15 @@ def ewe_total_system_throughput(rpath: Rpath) -> float:
     landings = np.nan_to_num(np.asarray(rpath.Landings, dtype=float))
     discards = np.nan_to_num(np.asarray(rpath.Discards, dtype=float))
     catch = landings[living].sum(axis=1) + discards[living].sum(axis=1)
-    emigration = _group_array(rpath, "Emigration", n_internal)[living]
-    emig_rate = _group_array(rpath, "EmigRate", n_internal)[living]
+    emigration = _group_array(rpath, "Emigration", n_groups)[living]
+    emig_rate = _group_array(rpath, "EmigRate", n_groups)[living]
     emigration = np.where(emigration == 0, emig_rate * biomass, emigration)
-    immigration = _group_array(rpath, "Immigration", n_internal)[living]
+    immigration = _group_array(rpath, "Immigration", n_groups)[living]
     exports = float(np.sum(catch - immigration + emigration))
 
     to_detritus = 0.0
-    if rpath.NUM_DEAD > 0:
+    if dead.any():
         fate = ewe_detritus_fate(rpath)
-        dead = slice(n_living, n_internal)
         det_fate = np.nan_to_num(np.asarray(rpath.DetFate, dtype=float))
         exported = det_fate[dead, :].sum(axis=1) < 1
         det_export = (
