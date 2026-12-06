@@ -6,6 +6,28 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.35.0 (2026-12-06)
+
+### Bug Fixes
+
+- **indicators**: EwE's TST follows group types; flow analysis refuses non-block order
+  ([`54e5535`](https://github.com/razinkele/PyPath/commit/54e5535fff91e9f874fec7c6bf253bd935f4e6a0))
+
+- **indicators**: Flow matrix sends detritus, discards and exports where the model balance does
+  ([`91071da`](https://github.com/razinkele/PyPath/commit/91071dab42e4ce4574711886afd8ce07658b0ea0))
+
+### Features
+
+- **indicators**: Complete flow network with imports, Finn's cycling index and EwE's TST
+  ([`95d3721`](https://github.com/razinkele/PyPath/commit/95d37211f65981e03378fff0c9795a4a16d88ea2))
+
+### Refactoring
+
+- **indicators**: Flow indices from a flow matrix
+  ([#231](https://github.com/razinkele/PyPath/pull/231),
+  [`81030e7`](https://github.com/razinkele/PyPath/commit/81030e71a12072beeac78e93fb339b9b5bc71a09))
+
+
 ## v1.34.0 (2026-12-05)
 
 ### Bug Fixes
