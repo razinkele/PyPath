@@ -78,8 +78,21 @@ def test_eweaccdb_files_are_read_as_access_databases():
 # --- the Access database ---
 
 
-@needs_access
-@pytest.mark.parametrize("path", [BLACK_SEA, LT2022], ids=["black_sea", "lt2022"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        pytest.param(BLACK_SEA, id="black_sea", marks=needs_access),
+        # LT2022 stays out of git (#234): present only in a local Data/
+        pytest.param(
+            LT2022,
+            id="lt2022",
+            marks=pytest.mark.skipif(
+                not _ewemdb_available(LT2022),
+                reason="LT2022 database (local only) or driver missing",
+            ),
+        ),
+    ],
+)
 def test_access_tables_are_the_databases_own(path):
     from pypath.io.ewemdb import read_ewemdb_table
 
