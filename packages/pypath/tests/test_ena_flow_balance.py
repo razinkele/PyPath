@@ -27,7 +27,11 @@ import pytest
 
 from pypath.core.analysis import calculate_network_indices
 from pypath.core.ecopath import rpath
-from pypath.core.indicators import _build_flow_matrix, finn_cycling_index
+from pypath.core.indicators import (
+    _build_flow_matrix,
+    ewe_total_system_throughput,
+    finn_cycling_index,
+)
 from pypath.core.params import create_rpath_params
 from pypath.examples import load_example_model
 from tests.continuous_support import needs_reco, reco_plain
@@ -280,3 +284,37 @@ def test_mixotroph_takes_its_producer_share_from_the_import():
     assert T[1, n + 2] == pytest.approx(0.5 * 8.0 * 40.0)
     res, outflow, _ = _residual(r)
     np.testing.assert_allclose(res / np.maximum(outflow, 1e-12), 0.0, atol=1e-12)
+
+
+def _ordered_model(order):
+    """Phyto, Zoo, Fish, Detritus and a trawl, in the given group order."""
+    types = {"Phyto": 1, "Zoo": 0, "Fish": 0, "Detritus": 2, "Trawl": 3}
+    params = create_rpath_params(order, [types[g] for g in order])
+    model, diet = params.model, params.diet
+    at = {g: model.index[model["Group"] == g][0] for g in order}
+    model.loc[at["Phyto"], ["Biomass", "PB"]] = [20.0, 60.0]
+    model.loc[at["Zoo"], ["Biomass", "PB", "QB"]] = [8.0, 25.0, 80.0]
+    model.loc[at["Fish"], ["Biomass", "PB", "QB"]] = [3.0, 1.5, 6.0]
+    model.loc[at["Detritus"], "Biomass"] = 10.0
+    model.loc[at["Fish"], "Trawl"] = 0.4
+    model.loc[[at[g] for g in ("Phyto", "Zoo", "Fish", "Trawl")], "Detritus"] = 1.0
+    prey = {g: diet.index[diet["Group"] == g][0] for g in ("Phyto", "Zoo", "Detritus")}
+    diet.loc[prey["Phyto"], "Zoo"] = 0.8
+    diet.loc[prey["Detritus"], "Zoo"] = 0.2
+    diet.loc[prey["Zoo"], "Fish"] = 0.7
+    diet.loc[prey["Detritus"], "Fish"] = 0.3
+    return _balanced(params)
+
+
+def test_group_order():
+    """EwE's TST selects groups by type, so it does not depend on the group
+    order; the flow matrix, whose diet columns follow the living groups,
+    refuses a model that is not in block order."""
+    block = _ordered_model(["Phyto", "Zoo", "Fish", "Detritus", "Trawl"])
+    mixed = _ordered_model(["Detritus", "Phyto", "Zoo", "Fish", "Trawl"])
+    assert ewe_total_system_throughput(mixed) == pytest.approx(
+        ewe_total_system_throughput(block), rel=1e-12
+    )
+    _build_flow_matrix(block)
+    with pytest.raises(ValueError, match="block order"):
+        _build_flow_matrix(mixed)
