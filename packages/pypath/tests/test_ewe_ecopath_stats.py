@@ -10,6 +10,7 @@ database driver.
 """
 
 import csv
+import logging
 import warnings
 from pathlib import Path
 
@@ -37,22 +38,34 @@ def _stats():
 STATS = _stats()
 
 
+def _access_driver_usable(ewemdb) -> bool:
+    """Whether read_ewemdb has a reader: mdb-tools, or an ODBC module that
+    lists a Microsoft Access driver (pyodbc can import without one)."""
+    if ewemdb.HAS_MDB_TOOLS:
+        return True
+    # ewemdb binds pypyodbc to the same name when pyodbc is missing
+    if not (ewemdb.HAS_PYODBC or ewemdb.HAS_PYPYODBC):
+        return False
+    try:
+        drivers = ewemdb.pyodbc.drivers()
+    except Exception as e:  # an ODBC manager that cannot list its drivers
+        logging.getLogger(__name__).debug("listing ODBC drivers failed: %s", e)
+        return False
+    return any("Microsoft Access Driver" in d for d in drivers)
+    return False
+
+
 def _model(database):
-    from pypath.io.ewemdb import EwEDatabaseError, read_ewemdb
+    from pypath.io import ewemdb
 
     path = DATA / f"{database}.eweaccdb"
     if not path.exists():
         pytest.skip(f"{path.name} not available")
+    if not _access_driver_usable(ewemdb):
+        pytest.skip("no database reader: install mdb-tools or an Access ODBC driver")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        try:
-            params = read_ewemdb(str(path))
-        except EwEDatabaseError as e:
-            # pyodbc can import without an Access driver behind it
-            if "driver" in str(e).lower():
-                pytest.skip(f"no usable database driver: {e}")
-            raise
-        return rpath(params)
+        return rpath(ewemdb.read_ewemdb(str(path)))
 
 
 @pytest.mark.parametrize("database", sorted(STATS))
@@ -69,4 +82,26 @@ def test_ecopath_statistics_are_ewes(database):
     )
     assert calculate_network_indices(r).connectance == pytest.approx(
         expected["Connectance index"], rel=1e-6
+    )
+
+
+def test_access_driver_check():
+    """The skip needs a reader that can open the database: an ODBC module
+    without an Access driver does not count, mdb-tools does."""
+    from types import SimpleNamespace
+
+    def ewemdb(mdb=False, drivers=None):
+        odbc = None if drivers is None else SimpleNamespace(drivers=lambda: drivers)
+        return SimpleNamespace(
+            HAS_MDB_TOOLS=mdb,
+            HAS_PYODBC=odbc is not None,
+            HAS_PYPYODBC=False,
+            pyodbc=odbc,
+        )
+
+    assert _access_driver_usable(ewemdb(mdb=True))
+    assert not _access_driver_usable(ewemdb())
+    assert not _access_driver_usable(ewemdb(drivers=["SQL Server"]))
+    assert _access_driver_usable(
+        ewemdb(drivers=["Microsoft Access Driver (*.mdb, *.accdb)"])
     )
