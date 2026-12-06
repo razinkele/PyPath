@@ -114,17 +114,40 @@ def _is_number(value) -> bool:
     return value is not None and np.isfinite(value)
 
 
-def cycling_not_computable(fa: FlowAnalysis) -> bool:
-    """True where the flows have throughflow but no output-oriented ratio.
+def integral_matrix_defined(T: np.ndarray, n_internal: int) -> bool:
+    """Whether the flows have Finn's integral flow matrix ``(I - G)^-1``.
 
-    That ratio needs the integral flow matrix ``(I - G)^-1`` and internal
-    flows; without them the core reports no cycled throughflow (zeros), which
-    is not a result to show as one.
+    Without it (a closed loop that loses nothing) the core reports zero
+    cycling, which is no result; a network without internal flows has
+    ``G = 0`` and ``N = I``, and its zero cycling is real. The core keeps no
+    record of which case it met, so this asks the matrix itself: ``G`` is
+    each internal flow over its source's outflow, as in the core.
     """
-    return fa.total_throughflow > 0 and not _is_number(fa.indirect_direct_ratio_output)
+    if n_internal == 0:
+        return True
+    throughflow = np.sum(T[:, :n_internal], axis=0)
+    active = throughflow > 0
+    G = np.zeros((n_internal, n_internal))
+    G[:, active] = T[:n_internal, :n_internal][:, active] / throughflow[active]
+    try:
+        np.linalg.inv(np.eye(n_internal) - G)
+    except np.linalg.LinAlgError:
+        return False
+    return True
 
 
-def cycling_index_rows(fa: FlowAnalysis) -> list[tuple[str, str]]:
+def model_integral_matrix_defined(model) -> bool:
+    """:func:`integral_matrix_defined` for a balanced model's flow matrix."""
+    # the core's own matrix (private; pypath-shiny pins pypath-ewe >= 1.36.0
+    # and test_analysis_page checks the name)
+    from pypath.core.indicators import _build_flow_matrix
+
+    return integral_matrix_defined(*_build_flow_matrix(model))
+
+
+def cycling_index_rows(
+    fa: FlowAnalysis, integral_defined: bool = True
+) -> list[tuple[str, str]]:
     """Label and formatted value of each cycling and indirect-flow index.
 
     The path length and the realized ratio need the model's imports, and
@@ -134,7 +157,7 @@ def cycling_index_rows(fa: FlowAnalysis) -> list[tuple[str, str]]:
     """
     no_imports = f"{NOT_DEFINED} (no imports)"
     undefined = f"{NOT_DEFINED} (not defined for these flows)"
-    no_cycling = cycling_not_computable(fa)
+    no_cycling = not integral_defined
     has_imports = _is_number(fa.average_path_length)
     unit = "t/km\u00b2/yr"
 
@@ -174,7 +197,9 @@ def cycling_index_rows(fa: FlowAnalysis) -> list[tuple[str, str]]:
     ]
 
 
-def cycled_throughflow_frame(fa: FlowAnalysis, groups) -> pd.DataFrame:
+def cycled_throughflow_frame(
+    fa: FlowAnalysis, groups, integral_defined: bool = True
+) -> pd.DataFrame:
     """Each group's cycled throughflow and its share of the total.
 
     The flow matrix's internal compartments are the model's living and
@@ -182,7 +207,7 @@ def cycled_throughflow_frame(fa: FlowAnalysis, groups) -> pd.DataFrame:
     entry ``i`` belongs to ``groups[i]``. Groups that cycle nothing are
     left out; largest share first.
     """
-    if cycling_not_computable(fa):
+    if not integral_defined:
         return pd.DataFrame({"Message": ["The cycling is not defined for these flows"]})
     cycled = np.asarray(fa.node_cycled_throughflow, dtype=float)
     total = fa.total_cycled_throughflow
@@ -589,7 +614,7 @@ def analysis_server(
         if model is None:
             return None
         try:
-            return flow_analysis(model)
+            return flow_analysis(model), model_integral_matrix_defined(model)
         except Exception as e:
             logger.error("Error calculating flow analysis: %s", e, exc_info=True)
             calc_error.set(str(e))
@@ -607,12 +632,12 @@ def analysis_server(
     @render.ui
     def cycling_indices():
         """Display the cycling and indirect-flow indices."""
-        fa = get_flow_analysis()
-        if fa is None:
+        result = get_flow_analysis()
+        if result is None:
             return ui.p("No indices available.", class_="text-muted")
         rows = [
             ui.tags.tr(ui.tags.td(label), ui.tags.td(value))
-            for label, value in cycling_index_rows(fa)
+            for label, value in cycling_index_rows(*result)
         ]
         return ui.tags.table(ui.tags.tbody(*rows), class_="table table-sm")
 
@@ -620,11 +645,16 @@ def analysis_server(
     @as_cell_table(decimals={"Cycled throughflow": 3, "Share (%)": 1})
     def cycled_throughflow_table():
         """Each group's cycled throughflow."""
-        fa = get_flow_analysis()
         model = get_balanced_model()
-        if fa is None or model is None:
+        if model is None:
             return pd.DataFrame({"Message": ["Balance model first"]})
-        return cycled_throughflow_frame(fa, model.Group)
+        result = get_flow_analysis()
+        if result is None:  # cycling_status above gives the reason
+            return pd.DataFrame(
+                {"Message": ["The cycling could not be calculated for this model"]}
+            )
+        fa, integral_defined = result
+        return cycled_throughflow_frame(fa, model.Group, integral_defined)
 
     @render.plot
     def analysis_foodweb_plot():
