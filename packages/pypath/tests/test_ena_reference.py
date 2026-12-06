@@ -5,9 +5,9 @@ networks of the R package NetIndices (Takapoto atoll plankton, Cone Spring)
 and the indices NetIndices 1.4.4.1 computes for them; the R script beside it
 regenerates the file.
 
-These tests feed each network to ``flow_analysis`` / ``finn_cycling_index``
-in PyPath's own layout, bypassing the step that builds the flow matrix from
-an Ecopath model (``_build_flow_matrix``):
+These tests feed each network to ``_flow_analysis_from_matrix`` in PyPath's
+own layout, without the step that builds the flow matrix from an Ecopath
+model (``_build_flow_matrix``):
 
 * ``T[destination, source]`` (the same orientation as NetIndices' ``Tij``);
 * internal compartments first, then one row per boundary sink (each export
@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from pypath.core import indicators
+from pypath.core.indicators import _flow_analysis_from_matrix
 
 REF = json.loads(
     (
@@ -81,13 +81,8 @@ def _pypath_matrix(name: str, with_imports: bool):
     return T, n
 
 
-def _flow_analysis(monkeypatch, name: str, with_imports: bool):
-    T, n = _pypath_matrix(name, with_imports)
-    monkeypatch.setattr(indicators, "_build_flow_matrix", lambda rpath: (T, n))
-    monkeypatch.setattr(
-        indicators, "_transfer_efficiency_from_rpath", lambda rpath: np.array([])
-    )
-    return indicators.flow_analysis(None)
+def _flow_analysis(name: str, with_imports: bool):
+    return _flow_analysis_from_matrix(*_pypath_matrix(name, with_imports))
 
 
 def _asc(name: str, row: str = "Total") -> dict:
@@ -104,10 +99,10 @@ def test_networks_are_balanced(name):
 
 
 @pytest.mark.parametrize("name", sorted(NETWORKS))
-def test_ascendency_capacity_overhead_match_netindices(monkeypatch, name):
+def test_ascendency_capacity_overhead_match_netindices(name):
     """With imports as a boundary column, the information indices are
     NetIndices' 'Total' row and TST is NetIndices' T.. (sum of all flows)."""
-    res = _flow_analysis(monkeypatch, name, with_imports=True)
+    res = _flow_analysis(name, with_imports=True)
     ref = _asc(name)
     assert res.total_system_throughput == pytest.approx(
         REF[name]["gen"]["T.."], rel=RTOL
@@ -119,11 +114,11 @@ def test_ascendency_capacity_overhead_match_netindices(monkeypatch, name):
 
 
 @pytest.mark.parametrize("name", sorted(NETWORKS))
-def test_ascendency_without_imports_misses_the_import_terms(monkeypatch, name):
+def test_ascendency_without_imports_misses_the_import_terms(name):
     """The layout ``_build_flow_matrix`` produces today has no import
     column. Capacity then lacks the import terms, so it is below NetIndices'
     total. This pins the size of the gap that an import node would close."""
-    res = _flow_analysis(monkeypatch, name, with_imports=False)
+    res = _flow_analysis(name, with_imports=False)
     assert res.capacity < _asc(name)["Capacity"]
     assert res.total_system_throughput == pytest.approx(
         REF[name]["gen"]["TST"], rel=RTOL
@@ -131,10 +126,10 @@ def test_ascendency_without_imports_misses_the_import_terms(monkeypatch, name):
 
 
 @pytest.mark.parametrize("name", sorted(NETWORKS))
-def test_fci_without_imports_is_finns_index(monkeypatch, name):
+def test_fci_without_imports_is_finns_index(name):
     """Without an import column, sum(T) is the total throughflow, and PyPath's
     FCI is NetIndices' FCI (cycled throughflow / TST, Finn 1976)."""
-    res = _flow_analysis(monkeypatch, name, with_imports=False)
+    res = _flow_analysis(name, with_imports=False)
     assert res.finn_cycling_index == pytest.approx(REF[name]["path"]["FCI"], rel=RTOL)
 
 
@@ -145,19 +140,19 @@ def test_fci_without_imports_is_finns_index(monkeypatch, name):
     "flows), giving NetIndices' FCIb, not FCI. Must be fixed together with "
     "adding the import node to _build_flow_matrix.",
 )
-def test_fci_with_imports_is_still_finns_index(monkeypatch, name):
-    res = _flow_analysis(monkeypatch, name, with_imports=True)
+def test_fci_with_imports_is_still_finns_index(name):
+    res = _flow_analysis(name, with_imports=True)
     assert res.finn_cycling_index == pytest.approx(REF[name]["path"]["FCI"], rel=RTOL)
 
 
 @pytest.mark.parametrize("name", sorted(NETWORKS))
-def test_fci_with_imports_is_netindices_fcib(monkeypatch, name):
+def test_fci_with_imports_is_netindices_fcib(name):
     """What it gives today with imports: cycled throughflow / T..."""
-    res = _flow_analysis(monkeypatch, name, with_imports=True)
+    res = _flow_analysis(name, with_imports=True)
     assert res.finn_cycling_index == pytest.approx(REF[name]["path"]["FCIb"], rel=RTOL)
 
 
-def test_merging_sinks_changes_ascendency(monkeypatch):
+def test_merging_sinks_changes_ascendency():
     """Takapoto has two kinds of export (sedimentation, grazing). Merged into
     one sink row, as an Ecopath model's catch and other export would be,
     ascendency no longer matches NetIndices; capacity does."""
@@ -168,11 +163,7 @@ def test_merging_sinks_changes_ascendency(monkeypatch):
     T[n, :n] = sinks[0]
     T[n + 1, :n] = sinks[1] + sinks[2]
     T[:n, n + 2] = imports
-    monkeypatch.setattr(indicators, "_build_flow_matrix", lambda rpath: (T, n))
-    monkeypatch.setattr(
-        indicators, "_transfer_efficiency_from_rpath", lambda rpath: np.array([])
-    )
-    res = indicators.flow_analysis(None)
+    res = _flow_analysis_from_matrix(T, n)
     ref = _asc("takapoto")
     assert res.ascendency < ref["Ascendency"] * (1 - 1e-3)
     assert res.capacity == pytest.approx(ref["Capacity"], rel=RTOL)
