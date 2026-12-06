@@ -128,3 +128,23 @@ def test_singular_matrix_warns_once_and_gives_no_cycling(caplog):
     assert res.total_cycled_throughflow == 0.0
     assert res.finn_cycling_index == 0.0
     assert np.isnan(res.indirect_direct_ratio_output)
+    assert res.integral_matrix_defined is False
+
+
+def test_the_integral_matrix_is_reported_when_it_exists():
+    """The flag tells a singular I - G from a real zero cycling."""
+    assert flow_analysis_from_matrix(*_loop()).integral_matrix_defined is True
+    # one compartment, all of it exported: G = 0, N = I, the zero is real
+    T = np.zeros((4, 4))
+    T[0, 3] = 10.0
+    T[2, 0] = 10.0
+    res = flow_analysis_from_matrix(T, 1)
+    assert res.total_cycled_throughflow == 0.0
+    assert res.integral_matrix_defined is True
+    # nothing flows, or no internal compartments: nothing to invert
+    assert (
+        flow_analysis_from_matrix(np.zeros((3, 3)), 1).integral_matrix_defined is True
+    )
+    T = np.zeros((2, 2))
+    T[0, 1] = 1.0
+    assert flow_analysis_from_matrix(T, 0).integral_matrix_defined is True

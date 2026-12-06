@@ -77,6 +77,18 @@ class FlowAnalysis:
     indirect_direct_ratio_input : float
         The same for the input-oriented matrices, the flows over the
         destination's throughflow (enaR's ``ID.F.I``).
+    integral_matrix_defined : bool
+        Whether the output-oriented integral flow matrix ``(I - G)^-1``
+        was computed. False when numpy could not invert ``I - G`` (exactly
+        singular, as for internal flows that lose nothing, a closed loop):
+        the cycled throughflow, each compartment's cycled throughflow and
+        the Finn cycling indices then hold zeros that are not results, the
+        straight throughflow equals the total throughflow, and all three
+        indirect / direct ratios are NaN (``GP`` is similar to ``G``, so
+        ``I - GP`` is singular too). True whenever there is nothing to
+        invert (no internal compartment or no throughflow); a network
+        without internal flows has ``G = 0`` and ``N = I``, so its zero
+        cycling is real.
 
     Notes
     -----
@@ -106,6 +118,7 @@ class FlowAnalysis:
     indirect_direct_ratio: float = float("nan")
     indirect_direct_ratio_output: float = float("nan")
     indirect_direct_ratio_input: float = float("nan")
+    integral_matrix_defined: bool = True
 
 
 def _group_array(rpath: Rpath, name: str, n: int) -> np.ndarray:
@@ -541,6 +554,7 @@ def flow_analysis_from_matrix(T: np.ndarray, n_internal: int) -> FlowAnalysis:
         indirect_direct_ratio=ratios[0],
         indirect_direct_ratio_output=ratios[1],
         indirect_direct_ratio_input=ratios[2],
+        integral_matrix_defined=N is not None or not np.any(throughflow > 0),
     )
 
 

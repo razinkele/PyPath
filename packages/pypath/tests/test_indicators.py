@@ -683,6 +683,7 @@ class TestRealModel:
             "indirect_direct_ratio",
             "indirect_direct_ratio_output",
             "indirect_direct_ratio_input",
+            "integral_matrix_defined",
         ):
             assert getattr(fa, field) == getattr(fm, field), field
         np.testing.assert_array_equal(
