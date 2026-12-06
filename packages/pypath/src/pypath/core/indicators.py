@@ -29,7 +29,10 @@ class FlowAnalysis:
     Attributes
     ----------
     total_system_throughput : float
-        TST: sum of all flows through the system.
+        Sum of all flows of the flow matrix, imports included (NetIndices'
+        ``T..``); ascendency and capacity are computed from it. EwE's
+        Statistics TST (consumption + exports + flows to detritus +
+        respiration) is :attr:`SystemMaturityIndices.total_system_throughput`.
     ascendency : float
         System organization (bits x flow).
     capacity : float
@@ -39,9 +42,13 @@ class FlowAnalysis:
     relative_ascendency : float
         Ascendency / Capacity [0-1].
     finn_cycling_index : float
-        Fraction of TST recycled [0-1].
+        Fraction of the total throughflow that is recycled [0-1] (Finn
+        1976; NetIndices' FCI).
     transfer_efficiency : np.ndarray
         Per-trophic-level transfer efficiency array.
+    total_throughflow : float
+        Sum of the internal compartments' throughflows (NetIndices' TST),
+        the denominator of the Finn cycling index.
     """
 
     total_system_throughput: float
@@ -51,6 +58,7 @@ class FlowAnalysis:
     relative_ascendency: float
     finn_cycling_index: float
     transfer_efficiency: np.ndarray
+    total_throughflow: float = 0.0
 
 
 def _group_array(rpath: Rpath, name: str, n: int) -> np.ndarray:
@@ -101,12 +109,15 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
     """Build extended flow matrix from balanced Ecopath model.
 
     Returns the flow matrix T and the number of internal compartments.
-    T includes internal compartments (living + detritus) plus two
-    external sink rows: respiration and export.
+    T has the internal compartments (living + detritus) and Ulanowicz's
+    three boundary nodes: a respiration sink row, an export sink row and
+    an import column.
 
     Flows, ``T[destination, source]``:
 
-    * consumption, ``DC[prey, pred] * Q[pred]``;
+    * consumption, ``DC[prey, pred] * Q[pred]``; where a diet's internal
+      fractions sum above 1, the excess intake goes to export (logged
+      beyond single-precision rounding);
     * a living group's deaths and egestion, ``M0 B + Unassim Q``, to the
       detritus pools in its ``DetFate`` fractions;
     * discards, from the group to the detritus pools in the fractions of
@@ -124,12 +135,16 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
       detritus pool's remainder (inflow, import included, less what is
       eaten and passed on: its export, catch and accumulation).
 
-    There is no import node yet: primary production, the diet's import
-    share, immigration, detritus import and negative biomass accumulation
-    are missing, so a compartment's inflows fall short of its outflows by
-    exactly those imports. Flows that come out negative (``M0 < 0`` where
-    EE > 1, negative respiration, a pool eaten beyond its inflow) are left
-    out and logged.
+    From the import column: a producer's production ``PB B`` (Ecopath
+    has no producer respiration, so this is net primary production), the
+    share of a consumer's consumption its diet does not take from internal
+    groups (the diet's import row and any shortfall of the column below 1),
+    immigration, negative biomass accumulation and detritus import
+    (``DetInput``). Every compartment of a balanced model then balances.
+
+    Flows that come out negative (``M0 < 0`` where EE > 1, negative
+    respiration, a pool eaten beyond its inflow, a diet column summing
+    above 1) are left out and logged.
 
     Parameters
     ----------
@@ -139,25 +154,28 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
     Returns
     -------
     T : np.ndarray
-        Flow matrix of shape (n_internal + 2, n_internal + 2).
+        Flow matrix of shape (n_internal + 3, n_internal + 3).
         Rows/cols 0..n_internal-1 are internal compartments.
         Row n_internal is the respiration sink.
         Row n_internal+1 is the export sink.
+        Column n_internal+2 is the import source.
     n_internal : int
         Number of internal compartments (living + dead groups).
     """
     n_living = rpath.NUM_LIVING
     n_dead = rpath.NUM_DEAD
     n_internal = n_living + n_dead
-    # +2 for respiration sink and export sink
-    n_total = n_internal + 2
+    # +3 for the respiration sink, the export sink and the import source
+    n_total = n_internal + 3
     resp_idx = n_internal
     export_idx = n_internal + 1
+    import_idx = n_internal + 2
     dead = np.arange(n_living, n_internal)
 
     T = np.zeros((n_total, n_total))
     negative: list[str] = []
     unrouted: list[str] = []
+    over: list[str] = []
 
     biomass = np.nan_to_num(np.asarray(rpath.Biomass[:n_internal], dtype=float))
     qb = np.nan_to_num(np.asarray(rpath.QB[:n_internal], dtype=float))
@@ -183,12 +201,13 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
     # T[pred_idx, prey_idx] = DC[prey, pred] * QB[pred] * B[pred]
     # Rpath arrays are 0-based over NUM_GROUPS, and DC has one column per
     # living predator, so T and rpath share the same index for internal groups.
-    # DC's trailing Import row is past n_internal and is deliberately skipped.
+    # DC's trailing Import row is past n_internal: imports are added below.
+    diet = np.nan_to_num(np.asarray(rpath.DC, dtype=float))
     for pred in range(n_living):
         if consumption[pred] <= 0:
             continue
         for prey in range(n_internal):
-            dc_frac = rpath.DC[prey, pred]
+            dc_frac = diet[prey, pred]
             if dc_frac > 0:
                 T[pred, prey] = dc_frac * consumption[pred]
 
@@ -279,6 +298,42 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
                 "detritus remainder",
             )
 
+    # Imports
+    def _import(dest: int, flow: float, what: str) -> None:
+        if flow > 0:
+            T[dest, import_idx] += flow
+        elif flow < -tol:
+            negative.append(f"{what} of {rpath.Group[dest]}")
+
+    immigration = _group_array(rpath, "Immigration", n_internal)
+    for i in range(n_living):
+        if types[i] == 1:
+            _import(i, pb[i] * biomass[i], "primary production")
+        elif consumption[i] > 0:
+            # What the internal diet does not cover comes from the import;
+            # an internal diet above 1 (EwE stores diets in single
+            # precision, so by up to ~3e-8) leaves the excess as export
+            gap = consumption[i] - float(np.sum(T[i, :n_internal]))
+            if gap > 0:
+                T[i, import_idx] += gap
+            elif gap < 0:
+                T[export_idx, i] += -gap
+                if -gap > 1e-6 * consumption[i]:
+                    over.append(str(rpath.Group[i]))
+        _import(i, immigration[i], "immigration")
+        if ba[i] < 0:
+            T[i, import_idx] += -ba[i]
+    if n_dead > 0:
+        det_input = _group_array(rpath, "DetInput", n_internal)
+        for d in dead:
+            _import(d, det_input[d], "detritus import")
+
+    if over:
+        logger.warning(
+            "Diet of %s takes more than its consumption from internal groups; "
+            "the flow matrix exports the excess",
+            ", ".join(over),
+        )
     if unrouted:
         logger.warning(
             "No detritus fate for %s: the flow matrix sends their detritus "
@@ -312,17 +367,15 @@ def flow_analysis(rpath: Rpath) -> FlowAnalysis:
         Finn cycling index, and per-level transfer efficiency.
     """
     T, n_internal = _build_flow_matrix(rpath)
-    result = _flow_analysis_from_matrix(T, n_internal)
+    result = flow_analysis_from_matrix(T, n_internal)
     if result.total_system_throughput == 0:
         return result
     return replace(result, transfer_efficiency=_transfer_efficiency_from_rpath(rpath))
 
 
-def _flow_analysis_from_matrix(T: np.ndarray, n_internal: int) -> FlowAnalysis:
+def flow_analysis_from_matrix(T: np.ndarray, n_internal: int) -> FlowAnalysis:
     """Compute Ulanowicz flow indices from a flow matrix.
 
-    Private until the flow matrix gets its import node: the TST and
-    cycling-index definitions below are expected to change then.
 
     Parameters
     ----------
@@ -338,17 +391,11 @@ def _flow_analysis_from_matrix(T: np.ndarray, n_internal: int) -> FlowAnalysis:
     Returns
     -------
     FlowAnalysis
-        TST (the sum of all entries of ``T``), ascendency, capacity,
-        overhead, relative ascendency (all in bits x flow, log base 2) and
-        the cycling index. ``transfer_efficiency`` is empty: it needs
-        trophic levels, which a matrix does not carry.
-
-    Notes
-    -----
-    TST and the cycling index's denominator are the sum of all entries of
-    ``T`` (NetIndices' ``T..``), not the total throughflow. Without import
-    columns the two are equal and the cycling index is Finn's FCI; with
-    import columns it is NetIndices' ``FCIb`` (cycled flow over ``T..``).
+        TST (the sum of all entries of ``T``, NetIndices' ``T..``),
+        ascendency, capacity, overhead, relative ascendency (all in
+        bits x flow, log base 2), the Finn cycling index and the total
+        throughflow. ``transfer_efficiency`` is empty: it needs trophic
+        levels, which a matrix does not carry.
 
     Raises
     ------
@@ -413,6 +460,7 @@ def _flow_analysis_from_matrix(T: np.ndarray, n_internal: int) -> FlowAnalysis:
         relative_ascendency=relative_ascendency,
         finn_cycling_index=fci,
         transfer_efficiency=np.array([]),
+        total_throughflow=float(np.sum(T[:, :n_internal])),
     )
 
 
@@ -425,7 +473,9 @@ def _finn_cycling_index_from_matrix(T: np.ndarray, n_internal: int) -> float:
     3. Build output coefficient matrix G
     4. Compute Leontief inverse N = (I - G)^{-1}
     5. Cycled flow = throughflow - straight-through flow
-    6. FCI = sum(cycled) / TST
+    6. FCI = sum(cycled) / total throughflow (sum of the compartments'
+       throughflows; NetIndices' FCI). With no import column this equals
+       the sum of all entries of T.
     """
     # Extract internal sub-matrix
     T_int = T[:n_internal, :n_internal]
@@ -454,9 +504,7 @@ def _finn_cycling_index_from_matrix(T: np.ndarray, n_internal: int) -> float:
         return 0.0
 
     # Straight-through and cycled flows
-    tst = np.sum(T)
-    if tst == 0:
-        return 0.0
+    total_throughflow = np.sum(throughflow)
 
     total_cycled = 0.0
     for i in range(n_internal):
@@ -465,7 +513,7 @@ def _finn_cycling_index_from_matrix(T: np.ndarray, n_internal: int) -> float:
             cycled = throughflow[i] - straight
             total_cycled += cycled
 
-    return total_cycled / tst
+    return total_cycled / total_throughflow
 
 
 def finn_cycling_index(rpath: Rpath) -> float:
@@ -716,10 +764,18 @@ class SystemMaturityIndices:
     pr_ratio : float
         Production / Respiration ratio. Mature ecosystems approach 1.0.
     b_tst_ratio : float
-        Total biomass / total system throughput. Higher in mature ecosystems.
+        Total biomass / total system throughput (EwE's, see
+        ``total_system_throughput``). Higher in mature ecosystems.
     mean_path_length : float
-        Average number of trophic transfers per unit of energy.
-        Computed as TST / total consumption at TL 1.
+        Finn's average path length: total throughflow / total imports of
+        the flow matrix (NetIndices' APL), the number of compartments a
+        unit of inflow passes through before it leaves.
+    total_system_throughput : float
+        EwE's total system throughput (Ecopath Statistics): consumption +
+        exports + flows into detritus + respiration
+        (``cCore.LoadEcopathStats``). Unlike the flow matrix's TST it
+        counts discards twice (in the catch and as flow to detritus) and
+        nets immigration against export.
     """
 
     total_production: float
@@ -729,6 +785,90 @@ class SystemMaturityIndices:
     pr_ratio: float
     b_tst_ratio: float
     mean_path_length: float
+    total_system_throughput: float = 0.0
+
+
+def _average_path_length(T: np.ndarray, n_internal: int) -> float:
+    """Finn's average path length: total throughflow / total imports.
+
+    Imports are the flows from boundary columns (past ``n_internal``) into
+    internal compartments; NaN if there are none.
+    """
+    imports = float(np.sum(T[:n_internal, n_internal:]))
+    if imports <= 0:
+        return np.nan
+    return float(np.sum(T[:, :n_internal])) / imports
+
+
+def ewe_total_system_throughput(rpath: Rpath) -> float:
+    """Total system throughput as EwE's Ecopath Statistics report it.
+
+    Consumption + exports + flows into detritus + respiration
+    (``cCore.LoadEcopathStats``, ``cEcopathDataStructures.vb:783-899``,
+    ``cEcoPathModel.vb:619-720, 899-917``):
+
+    * consumption: ``B QB`` of every living group with ``QB > 0``;
+    * respiration: ``Q - P - Unassim Q`` of those groups (0 for producers
+      and detritus);
+    * exports: a living group's catch (landings and discards) - immigration
+      + emigration (``EmigRate B`` where no Emigration flow is entered); a
+      detritus pool's inflow - consumption - accumulation - detritus passed
+      on, where its fates to other pools sum below 1;
+    * flows into detritus: the pools' inflow, detritus import, deaths,
+      egestion, discards and detritus passed on included, routed as EwE
+      does (:func:`pypath.core.ecopath.ewe_detritus_fate`).
+
+    Checked against EwE 6.7.144 on LT2022 (``tests/data/ewe_oracle/lt2022/
+    ecopath_stats.csv``).
+
+    Parameters
+    ----------
+    rpath : Rpath
+        Balanced Ecopath model.
+
+    Returns
+    -------
+    float
+    """
+    from pypath.core.ecopath import ewe_detritus_fate
+
+    n_living = rpath.NUM_LIVING
+    n_internal = n_living + rpath.NUM_DEAD
+    living = slice(0, n_living)
+    biomass = np.nan_to_num(np.asarray(rpath.Biomass, dtype=float))[living]
+    qb = np.nan_to_num(np.asarray(rpath.QB, dtype=float))[living]
+    pb = np.nan_to_num(np.asarray(rpath.PB, dtype=float))[living]
+    unassim = _group_array(rpath, "Unassim", n_internal)[living]
+    consumption = np.where(qb > 0, biomass * qb, 0.0)
+    respiration = np.where(
+        qb > 0, consumption - biomass * pb - unassim * consumption, 0.0
+    )
+
+    landings = np.nan_to_num(np.asarray(rpath.Landings, dtype=float))
+    discards = np.nan_to_num(np.asarray(rpath.Discards, dtype=float))
+    catch = landings[living].sum(axis=1) + discards[living].sum(axis=1)
+    emigration = _group_array(rpath, "Emigration", n_internal)[living]
+    emig_rate = _group_array(rpath, "EmigRate", n_internal)[living]
+    emigration = np.where(emigration == 0, emig_rate * biomass, emigration)
+    immigration = _group_array(rpath, "Immigration", n_internal)[living]
+    exports = float(np.sum(catch - immigration + emigration))
+
+    to_detritus = 0.0
+    if rpath.NUM_DEAD > 0:
+        fate = ewe_detritus_fate(rpath)
+        dead = slice(n_living, n_internal)
+        det_fate = np.nan_to_num(np.asarray(rpath.DetFate, dtype=float))
+        exported = det_fate[dead, :].sum(axis=1) < 1
+        det_export = (
+            fate.input_to_det[dead]
+            - fate.det_eaten[dead]
+            - fate.ba[dead]
+            - fate.passed_on[dead]
+        )
+        exports += float(np.sum(np.where(exported, det_export, 0.0)))
+        to_detritus = float(np.sum(fate.input_to_det[dead]))
+
+    return float(consumption.sum() + exports + to_detritus + respiration.sum())
 
 
 def system_maturity(rpath: Rpath) -> SystemMaturityIndices:
@@ -744,8 +884,6 @@ def system_maturity(rpath: Rpath) -> SystemMaturityIndices:
     SystemMaturityIndices
     """
     n_living = rpath.NUM_LIVING
-    n_dead = rpath.NUM_DEAD
-    n_internal = n_living + n_dead
 
     # Total production: Σ PB[i] × B[i] for all living groups
     total_production = 0.0
@@ -773,23 +911,13 @@ def system_maturity(rpath: Rpath) -> SystemMaturityIndices:
     net_production = total_production - total_respiration
     pr_ratio = total_production / total_respiration if total_respiration > 0 else np.nan
 
-    # B/TST ratio
-    T, _ = _build_flow_matrix(rpath)
-    tst = float(np.sum(T))
+    # B/TST with EwE's TST, as EwE's Statistics report it
+    tst = ewe_total_system_throughput(rpath)
     b_tst_ratio = total_biomass / tst if tst > 0 else np.nan
 
-    # Mean path length: TST / total input at base level
-    # Base input = total consumption at TL 1 (primary production + detrital input)
-    base_input = 0.0
-    for i in range(n_internal):
-        if rpath.type[i] == 1:  # producer
-            base_input += rpath.PB[i] * rpath.Biomass[i]
-        elif rpath.type[i] == 2:  # detritus
-            # Detrital input from outside
-            det_input = getattr(rpath, "DetInput", None)
-            if det_input is not None and i < len(det_input):
-                base_input += det_input[i]
-    mean_path_length = tst / base_input if base_input > 0 else np.nan
+    # Finn's average path length from the flow matrix
+    T, n = _build_flow_matrix(rpath)
+    mean_path_length = _average_path_length(T, n)
 
     return SystemMaturityIndices(
         total_production=total_production,
@@ -799,6 +927,7 @@ def system_maturity(rpath: Rpath) -> SystemMaturityIndices:
         pr_ratio=pr_ratio,
         b_tst_ratio=b_tst_ratio,
         mean_path_length=mean_path_length,
+        total_system_throughput=tst,
     )
 
 

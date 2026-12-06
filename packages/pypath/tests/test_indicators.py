@@ -86,12 +86,64 @@ class TestFlowAnalysis:
         Detritus: inflow 6.75, nothing eaten, so all 6.75 is exported
         Export (catch) = 0.5
 
-        TST = consumption(10) + respiration(5.5) + FD(2.75+4.0)
+        Import: the producer's production PB*B = 2*10 = 20
+
+        Throughflow = consumption(10) + respiration(5.5) + FD(2.75+4.0)
             + detritus export(6.75) + catch(0.5) = 29.5
+        TST (all flows) = throughflow + import(20) = 49.5
         """
         rpath = _make_rpath_3group()
         result = flow_analysis(rpath)
-        assert abs(result.total_system_throughput - 29.5) < 0.01
+        assert abs(result.total_throughflow - 29.5) < 0.01
+        assert abs(result.total_system_throughput - 49.5) < 0.01
+
+    def test_ewe_total_system_throughput_by_hand(self):
+        """EwE's TST of the 3-group model: consumption(10) + exports
+        (catch 0.5 + detritus export 6.75) + flows into detritus(6.75)
+        + respiration(5.5) = 29.5. It counts the detritus inflow both as
+        flow into detritus and, unconsumed, as export."""
+        from pypath.core.indicators import ewe_total_system_throughput
+
+        rpath = _make_rpath_3group()
+        assert ewe_total_system_throughput(rpath) == pytest.approx(29.5)
+        sm = system_maturity(rpath)
+        assert sm.total_system_throughput == pytest.approx(29.5)
+        assert sm.b_tst_ratio == pytest.approx(15.0 / 29.5)
+        # Finn's average path length: throughflow(29.5) / imports(20)
+        assert sm.mean_path_length == pytest.approx(29.5 / 20.0)
+
+    def test_ewe_tst_counts_discards_twice_and_nets_immigration(self):
+        """The 3-group model plus a fleet that discards 0.2 of the consumer
+        (sent to detritus) and an immigration of 0.3 into the consumer:
+        consumption 10 + respiration 5.5 + flows into detritus
+        (4.0 + 2.75 + 0.2) + exports (catch 0.5 + 0.2 - immigration 0.3,
+        plus the unconsumed detritus 6.95) = 29.8."""
+        from pypath.core.indicators import ewe_total_system_throughput
+
+        rpath = MagicMock()
+        rpath.NUM_LIVING, rpath.NUM_DEAD, rpath.NUM_GROUPS = 2, 1, 4
+        rpath.NUM_GEARS = 1
+        rpath.Group = np.array(["Prod", "Cons", "Det", "Fleet"])
+        rpath.type = np.array([1, 0, 2, 3])
+        rpath.Biomass = np.array([10.0, 5.0, 3.0, 0.0])
+        rpath.PB = np.array([2.0, 0.5, 0.0, 0.0])
+        rpath.QB = np.array([0.0, 2.0, 0.0, 0.0])
+        rpath.EE = np.array([0.8, 0.7, 0.0, 0.0])
+        rpath.M0 = np.array([0.4, 0.15, 0.0, 0.0])
+        rpath.Unassim = np.array([0.0, 0.2, 0.0, 0.0])
+        rpath.DC = np.zeros((5, 2))
+        rpath.DC[0, 1] = 1.0
+        rpath.DetFate = np.array([[1.0], [1.0], [0.0], [1.0]])
+        rpath.Landings = np.zeros((4, 1))
+        rpath.Landings[1, 0] = 0.5
+        rpath.Discards = np.zeros((4, 1))
+        rpath.Discards[1, 0] = 0.2
+        rpath.Immigration = np.array([0.0, 0.3, 0.0, 0.0])
+        rpath.Emigration = np.zeros(4)
+        rpath.EmigRate = np.zeros(4)
+        rpath.BA = np.zeros(4)
+        rpath.DetInput = np.zeros(4)
+        assert ewe_total_system_throughput(rpath) == pytest.approx(29.8)
 
     def test_ascendency_positive(self):
         """Ascendency should be > 0 for a model with flows."""
@@ -543,7 +595,7 @@ class TestSystemMaturity:
     def test_zero_model_returns_nan(self):
         """Model with zero biomass returns NaN ratios."""
         rpath = MagicMock()
-        rpath.NUM_LIVING = 1
+        rpath.NUM_LIVING = 2
         rpath.NUM_DEAD = 1
         rpath.Biomass = np.array([0.0, 0.0, 0.0])
         rpath.PB = np.array([0.0, 0.0, 0.0])
@@ -552,7 +604,7 @@ class TestSystemMaturity:
         rpath.Unassim = np.array([0.0, 0.0, 0.0])
         rpath.TL = np.array([0.0, 1.0, 1.0])
         rpath.type = np.array([0, 1, 2])
-        rpath.DC = np.zeros((3, 3))
+        rpath.DC = np.zeros((4, 2))
         rpath.Landings = np.zeros((3, 1))
         rpath.Discards = np.zeros((3, 1))
         complete_rpath_mock(rpath)
@@ -607,15 +659,15 @@ class TestRealModel:
         assert np.all(np.isfinite(fa.transfer_efficiency))
 
     def test_flow_analysis_is_the_matrix_indices_of_the_model(self, model):
-        """flow_analysis(model) = _flow_analysis_from_matrix of its flow
+        """flow_analysis(model) = flow_analysis_from_matrix of its flow
         matrix, plus transfer efficiency from the model."""
         from pypath.core.indicators import (
             _build_flow_matrix,
-            _flow_analysis_from_matrix,
+            flow_analysis_from_matrix,
         )
 
         fa = flow_analysis(model)
-        fm = _flow_analysis_from_matrix(*_build_flow_matrix(model))
+        fm = flow_analysis_from_matrix(*_build_flow_matrix(model))
         for field in (
             "total_system_throughput",
             "ascendency",
@@ -636,7 +688,7 @@ class TestRealModel:
 
         T, n_internal = _build_flow_matrix(model)
         assert n_internal == model.NUM_LIVING + model.NUM_DEAD
-        assert T.shape == (n_internal + 2, n_internal + 2)
+        assert T.shape == (n_internal + 3, n_internal + 3)
         # The first living group participates in at least one flow
         assert T[0, :].sum() + T[:, 0].sum() > 0
 
@@ -722,13 +774,13 @@ class TestRealModel:
 
 
 class TestFlowAnalysisFromMatrix:
-    """Input checks and edge cases of _flow_analysis_from_matrix."""
+    """Input checks and edge cases of flow_analysis_from_matrix."""
 
     @staticmethod
     def _fa(T, n):
-        from pypath.core.indicators import _flow_analysis_from_matrix
+        from pypath.core.indicators import flow_analysis_from_matrix
 
-        return _flow_analysis_from_matrix(T, n)
+        return flow_analysis_from_matrix(T, n)
 
     def test_two_compartment_cycle(self):
         """A <-> B with an import into A and a sink from B: hand-checked
