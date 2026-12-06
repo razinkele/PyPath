@@ -35,6 +35,7 @@ from pypath.core.analysis import (
     keystoneness_index,
     mixed_trophic_impacts,
 )
+from pypath.core.indicators import FlowAnalysis, flow_analysis
 from pypath.core.plotting import (
     plot_foodweb,
     plot_trophic_spectrum,
@@ -105,6 +106,99 @@ def trophic_spectrum_figure(model, metric: str):
         return message_figure(f"Could not plot spectrum:\n{str(e)[:50]}")
 
 
+#: Shown in place of an index the model's flows do not define.
+NOT_DEFINED = "\u2014"
+
+
+def _is_number(value) -> bool:
+    return value is not None and np.isfinite(value)
+
+
+def cycling_not_computable(fa: FlowAnalysis) -> bool:
+    """True where the flows have throughflow but no output-oriented ratio.
+
+    That ratio needs the integral flow matrix ``(I - G)^-1`` and internal
+    flows; without them the core reports no cycled throughflow (zeros), which
+    is not a result to show as one.
+    """
+    return fa.total_throughflow > 0 and not _is_number(fa.indirect_direct_ratio_output)
+
+
+def cycling_index_rows(fa: FlowAnalysis) -> list[tuple[str, str]]:
+    """Label and formatted value of each cycling and indirect-flow index.
+
+    The path length and the realized ratio need the model's imports, and
+    the cycling decomposition and the ratios the integral flow matrix: an
+    index left undefined shows a dash with the reason, never "nan" or a
+    zero that was never computed.
+    """
+    no_imports = f"{NOT_DEFINED} (no imports)"
+    undefined = f"{NOT_DEFINED} (not defined for these flows)"
+    no_cycling = cycling_not_computable(fa)
+    has_imports = _is_number(fa.average_path_length)
+    unit = "t/km\u00b2/yr"
+
+    def flow(value, needs_inverse=False):
+        if needs_inverse and no_cycling:
+            return undefined
+        return f"{value:.3f} {unit}"
+
+    def ratio(value, reason):
+        return f"{value:.3f}" if _is_number(value) else reason
+
+    fcib = fa.finn_cycling_index_all_flows
+    if no_cycling or not _is_number(fcib):
+        fcib_text = undefined
+    else:
+        fcib_text = f"{fcib * 100:.1f}%"
+    return [
+        ("Total throughflow", flow(fa.total_throughflow)),
+        ("Cycled throughflow", flow(fa.total_cycled_throughflow, True)),
+        ("Straight throughflow", flow(fa.total_straight_throughflow, True)),
+        ("Finn cycling index, all flows (FCIb)", fcib_text),
+        ("Average path length", ratio(fa.average_path_length, no_imports)),
+        (
+            "Indirect / direct flow, realized",
+            ratio(
+                fa.indirect_direct_ratio, no_imports if not has_imports else undefined
+            ),
+        ),
+        (
+            "Indirect / direct flow, output oriented",
+            ratio(fa.indirect_direct_ratio_output, undefined),
+        ),
+        (
+            "Indirect / direct flow, input oriented",
+            ratio(fa.indirect_direct_ratio_input, undefined),
+        ),
+    ]
+
+
+def cycled_throughflow_frame(fa: FlowAnalysis, groups) -> pd.DataFrame:
+    """Each group's cycled throughflow and its share of the total.
+
+    The flow matrix's internal compartments are the model's living and
+    detritus groups in model order (the analysis refuses any other), so
+    entry ``i`` belongs to ``groups[i]``. Groups that cycle nothing are
+    left out; largest share first.
+    """
+    if cycling_not_computable(fa):
+        return pd.DataFrame({"Message": ["The cycling is not defined for these flows"]})
+    cycled = np.asarray(fa.node_cycled_throughflow, dtype=float)
+    total = fa.total_cycled_throughflow
+    if cycled.size == 0 or not total > 0:
+        return pd.DataFrame({"Message": ["No throughflow cycles in this model"]})
+    df = pd.DataFrame(
+        {
+            "Group": [str(g) for g in list(groups)[: cycled.size]],
+            "Cycled throughflow": cycled,
+            "Share (%)": cycled / total * 100,
+        }
+    )
+    df = df[df["Cycled throughflow"] > 0]
+    return df.sort_values("Cycled throughflow", ascending=False)
+
+
 def analysis_ui():
     """Analysis page UI."""
     return ui.div(
@@ -129,6 +223,34 @@ def analysis_ui():
                         ui.card_header("Flow Indices"),
                         ui.card_body(
                             ui.output_ui("flow_indices"),
+                        ),
+                    ),
+                    col_widths=[UI.col_width_medium, UI.col_width_medium],
+                ),
+                ui.h5("Cycling and Indirect Flows", class_="mt-4"),
+                ui.p(
+                    "Finn's (1976) decomposition of the throughflow into cycled "
+                    "and straight parts, and the ratio of indirect to direct "
+                    "flow (Borrett & Lau 2014's enaR: realized for the model's "
+                    "own imports, idealized for a unit input to every group). "
+                    "Flows are those of the model's flow matrix, imports "
+                    "included; FCIb divides the cycled throughflow by all of "
+                    "them, not by the System Indices' throughput. Finn's cycling "
+                    "index itself is in Flow Indices.",
+                    class_="text-muted small",
+                ),
+                ui.output_ui("cycling_status"),
+                ui.layout_columns(
+                    ui.card(
+                        ui.card_header("Cycling and Indirect Flow Indices"),
+                        ui.card_body(
+                            ui.output_ui("cycling_indices"),
+                        ),
+                    ),
+                    ui.card(
+                        ui.card_header("Cycled Throughflow by Group"),
+                        ui.card_body(
+                            ui.output_ui("cycled_throughflow_table"),
                         ),
                     ),
                     col_widths=[UI.col_width_medium, UI.col_width_medium],
@@ -459,6 +581,50 @@ def analysis_server(
             return ui.p("No flow indices calculated.", class_="text-muted")
 
         return ui.tags.table(ui.tags.tbody(*rows), class_="table table-sm")
+
+    @reactive.calc
+    def get_flow_analysis():
+        """Cycling and indirect-flow indices of the balanced model."""
+        model = get_balanced_model()
+        if model is None:
+            return None
+        try:
+            return flow_analysis(model)
+        except Exception as e:
+            logger.error("Error calculating flow analysis: %s", e, exc_info=True)
+            calc_error.set(str(e))
+            return None
+
+    @render.ui
+    def cycling_status():
+        """Say why the cycling indices are missing, if they are."""
+        if get_balanced_model() is None:
+            return None  # network_status already asks for a balanced model
+        if get_flow_analysis() is None:
+            return _unavailable_alert("the cycling and indirect flow indices")
+        return None
+
+    @render.ui
+    def cycling_indices():
+        """Display the cycling and indirect-flow indices."""
+        fa = get_flow_analysis()
+        if fa is None:
+            return ui.p("No indices available.", class_="text-muted")
+        rows = [
+            ui.tags.tr(ui.tags.td(label), ui.tags.td(value))
+            for label, value in cycling_index_rows(fa)
+        ]
+        return ui.tags.table(ui.tags.tbody(*rows), class_="table table-sm")
+
+    @render.ui
+    @as_cell_table(decimals={"Cycled throughflow": 3, "Share (%)": 1})
+    def cycled_throughflow_table():
+        """Each group's cycled throughflow."""
+        fa = get_flow_analysis()
+        model = get_balanced_model()
+        if fa is None or model is None:
+            return pd.DataFrame({"Message": ["Balance model first"]})
+        return cycled_throughflow_frame(fa, model.Group)
 
     @render.plot
     def analysis_foodweb_plot():
