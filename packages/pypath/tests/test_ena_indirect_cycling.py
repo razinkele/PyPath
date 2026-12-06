@@ -111,3 +111,20 @@ def test_zero_matrix_keeps_the_defaults():
     assert res.total_cycled_throughflow == 0.0
     np.testing.assert_array_equal(res.node_cycled_throughflow, [0.0])
     assert np.isnan(res.indirect_direct_ratio)
+
+
+def test_singular_matrix_warns_once_and_gives_no_cycling(caplog):
+    """A closed loop with no loss (A -> B -> A, nothing leaving) makes
+    I - G singular: one warning, no cycled throughflow, NaN ratios."""
+    import logging
+
+    T = np.zeros((3, 3))
+    T[1, 0] = 5.0
+    T[0, 1] = 5.0
+    with caplog.at_level(logging.WARNING, logger="pypath.core.indicators"):
+        res = flow_analysis_from_matrix(T, 2)
+    singular = [r for r in caplog.records if "Singular matrix" in r.getMessage()]
+    assert len(singular) == 1
+    assert res.total_cycled_throughflow == 0.0
+    assert res.finn_cycling_index == 0.0
+    assert np.isnan(res.indirect_direct_ratio_output)
