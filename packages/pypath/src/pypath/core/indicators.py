@@ -256,11 +256,13 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
     From the import column: a producer's production ``PB B`` (a producer
     without a Q/B has no respiration, so this is net primary production), the
     share of a consumer's consumption its diet does not take from internal
-    groups (a producer given a Q/B counts as a consumer here: its egestion
-    reaches detritus in Ecopath, so it imports its consumption) (the diet's import row and any shortfall of the column below 1),
+    groups (the diet's import row and any shortfall of the column below 1),
     immigration, negative biomass accumulation and detritus import
-    (``DetInput``). Every compartment of a balanced model then balances,
-    unless a flow comes out negative (below).
+    (``DetInput``). A producer given a Q/B, whose egestion Ecopath sends to
+    detritus, imports what it sends out instead of ``PB B``: production,
+    egestion and any positive respiration (its consumption when
+    ``(1 - Unassim) Q >= P``). Every compartment of a balanced model then
+    balances, unless a flow comes out negative (below).
 
     Flows that come out negative (``M0 < 0`` where EE > 1, negative
     respiration, a pool eaten beyond its inflow, a diet column summing
@@ -446,13 +448,23 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
         if types[i] == 1 and consumption[i] <= 0:
             _import(i, pb[i] * biomass[i], "primary production")
         elif consumption[i] > 0:
-            # A producer given a Q/B is treated as consuming from outside:
-            # rpath() sends B QB Unassim of it to detritus and the matrix
-            # gives it respiration, so it imports Q, not P, to balance
+            inflow_needed = consumption[i]
+            if types[i] == 1:
+                # A producer given a Q/B: rpath() sends B QB Unassim of it
+                # to detritus and the matrix gives it respiration when that
+                # is positive, so it imports what it sends out: production,
+                # egestion and respiration (Q when (1 - Unassim) Q >= P)
+                production = pb[i] * biomass[i]
+                egestion = unassim[i] * consumption[i]
+                inflow_needed = (
+                    production
+                    + egestion
+                    + max(consumption[i] - egestion - production, 0.0)
+                )
             # What the internal diet does not cover comes from the import;
             # an internal diet above 1 (EwE stores diets in single
             # precision, so by up to ~3e-8) leaves the excess as export
-            gap = consumption[i] - float(np.sum(T[i, :n_internal]))
+            gap = inflow_needed - float(np.sum(T[i, :n_internal]))
             if gap > 0:
                 T[i, import_idx] += gap
             elif gap < 0:
