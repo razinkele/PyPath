@@ -320,12 +320,17 @@ included, as Rpath 1.2.0's `MTI()` computes it (checked to 1e-7; see
 below). The direct impact of group `i` on group `j` is
 
 ```text
-direct[i, j] = DC[i, j] - FC[j, i]
+direct[i, j] = D[i, j] - FC[j, i]
 ```
 
-the share of `j`'s diet that is `i` (a fleet's "diet" is its landings) less
-the share of `j`'s outflow that `i` takes (`i`'s consumption of `j`, or its
-landings plus discards of `j` if `i` is a fleet). Detritus is never a predator. The total impact is
+`D[i, j]` is the share of `j`'s diet that is `i` among the model's own
+groups: the diet without its import row, each column rescaled to sum to 1
+(unlike the raw `DC` the flow matrix uses; a diet of 0.35, 0.35 and 0.30
+import becomes 0.5 and 0.5). A fleet's "diet" is its landings, rescaled the
+same way. `FC[j, i]` is the share of `j`'s outflow that `i` takes: `i`'s
+consumption of `j` (`B·QB` times the rescaled diet), or its landings plus
+discards of `j` if `i` is a fleet. Detritus is never a predator. The total
+impact is
 
 ```text
 MTI = pinv(I - direct) - I
@@ -364,7 +369,8 @@ For Central Baltic the highest values are cod (the "Cod 2 / Cod 3" group,
 |---|---|---|
 | Ascendency, capacity, overhead and relative ascendency (NetIndices' total row), T.., total throughflow, TSTc, TSTs, FCI, FCIb, APL, idealized output ratio | NetIndices 1.4.4.1 (Kones et al., 2009) on its two example networks, Takapoto and Cone Spring; relative tolerance 1e-10 | `tests/test_ena_reference.py` |
 | Cycling decomposition and all three indirect / direct ratios | a two-compartment network worked by hand with enaR's definitions; the singular and no-import cases | `tests/test_ena_indirect_cycling.py` |
-| The flow matrix | every compartment balances, the import column holds exactly the imports, the detritus pools' EE match the model, no negative flows, discards and migration reach their pools and the boundary | `tests/test_ena_flow_balance.py` |
+| The flow matrix | every compartment balances (a producer given a Q/B included), the import column holds exactly the imports, the detritus pools' EE match the model, no negative flows, discards and migration reach their pools and the boundary | `tests/test_ena_flow_balance.py` |
+| Group order | the same model in block order and with its blocks interleaved two ways (four trophic levels, two detritus pools passing detritus, a mixotroph, two fleets, both `compat` values) gives the same Finn's cycling index, transfer efficiency and maturity indices to 1e-10; `flow_analysis` still refuses | `tests/test_network_indices_any_order.py` |
 | Mixed trophic impacts, fleets included | Rpath 1.2.0's `MTI()` on its REco model, as shipped and with seals taking 30 % of their diet as import; relative tolerance 1e-7 | `tests/test_mti_rpath.py` |
 | EwE's TST, B/TST and connectance | EwE 6.7.144's Ecopath Statistics on test models, relative tolerance 1e-6 (the databases are not in the repository; the test skips without them) | `tests/test_ewe_ecopath_stats.py` |
 
