@@ -195,12 +195,13 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
       detritus pool's remainder (inflow, import included, less what is
       eaten and passed on: its export, catch and accumulation).
 
-    From the import column: a producer's production ``PB B`` (Ecopath
-    has no producer respiration, so this is net primary production), the
+    From the import column: a producer's production ``PB B`` (a producer
+    without a Q/B has no respiration, so this is net primary production), the
     share of a consumer's consumption its diet does not take from internal
     groups (the diet's import row and any shortfall of the column below 1),
     immigration, negative biomass accumulation and detritus import
-    (``DetInput``). Every compartment of a balanced model then balances.
+    (``DetInput``). Every compartment of a balanced model then balances,
+    unless a flow comes out negative (below).
 
     Flows that come out negative (``M0 < 0`` where EE > 1, negative
     respiration, a pool eaten beyond its inflow, a diet column summing
@@ -941,10 +942,12 @@ class SystemMaturityIndices:
     total_production : float
         Sum of production across all living groups (P = Σ PB×B).
     total_respiration : float
-        Respiration of the living groups as PyPath estimates it: for a
-        consumer ``QB×B×(1 - Unassim) - PB×B`` (never below 0), for a
-        producer ``PB×B×(1 - EE)``. The producer term is PyPath's own, not
-        EwE's; the flow matrix gives producers no respiration.
+        Respiration of the living groups as PyPath estimates it: for type 1
+        (producers) ``PB×B×(1 - EE)``; for every other living type,
+        mixotrophs included, ``QB×B×(1 - Unassim) - PB×B`` (never below 0).
+        The producer term is PyPath's own, not EwE's. The flow matrix adds
+        respiration only for groups with consumption (``QB×B > 0``), so a
+        producer without a Q/B gets none there.
     total_biomass : float
         Sum of biomass across all living groups (detritus left out).
     net_production : float

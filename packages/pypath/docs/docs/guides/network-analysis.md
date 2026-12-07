@@ -87,20 +87,25 @@ Ulanowicz's three boundary nodes follow:
   fleet's `DetFate` row; landings go to export.
 - Detritus a pool passes on to other pools follows the routing of the
   model's `compat` (EwE's or Rpath's).
-- Respiration, `(1 - Unassim) * Q - P`, goes to the respiration sink.
-  Ecopath has no producer respiration, so a producer's production enters as
-  net primary production.
+- Respiration, `(1 - Unassim) * Q - P`, goes to the respiration sink for
+  every group with consumption (`QB * B > 0`). A producer without a Q/B has
+  none, so its production enters as net primary production.
 - To the export sink: landings, emigration (`Emigration` plus `EmigRate * B`),
   positive biomass accumulation, any share of deaths, egestion or discards
-  that a fate leaves unrouted, and each detritus pool's remainder.
+  that a fate leaves unrouted, and each detritus pool's remainder. A group
+  whose fate row is all zero (EcoBase imports and new models can leave it
+  empty) sends all of it to the first detritus pool instead, with a log
+  message, as EwE's import does.
 - From the import column: a producer's production `PB * B`, the share of a
   consumer's diet taken from outside the model (the diet's import row, or a
   diet column summing below 1), immigration, negative biomass accumulation
   and detritus import (`DetInput`).
 
-With these flows every compartment of a balanced model balances: inflow,
-imports included, equals outflow. Flows that would come out negative (for
-example `M0 < 0` where EE > 1) are left out and logged.
+With these flows every compartment of a balanced model balances (inflow,
+imports included, equals outflow) as long as no flow comes out negative.
+Flows that would (`M0 < 0` where EE > 1, negative respiration, a pool eaten
+beyond its inflow, a diet column summing above 1) are left out and logged
+with a warning, and the compartments they belong to then do not balance.
 
 **Group order.** The flow analysis needs the groups in block order: living
 groups, then detritus, then fleets. Ecopath balances groups in any order,
@@ -230,8 +235,11 @@ is NaN without imports.
   result.
 - **Group order:** see [The flow network](#the-flow-network).
 
-The app shows an undefined index as a dash with the reason, never "nan" or
-an uncomputed zero.
+The app's Cycling and Indirect Flow Indices card shows an undefined index as
+a dash with the reason. The Flow Indices card is different: it shows Finn's
+cycling index as 0.0% both when the index is zero and when it could not be
+computed (for example, groups out of block order); the log then has a
+warning.
 
 ## Transfer efficiency
 
@@ -320,7 +328,8 @@ The Analysis page's **Network Analysis** tab shows:
 - **Cycling and Indirect Flow Indices:** total, cycled and straight
   throughflow, FCIb, average path length and the three indirect / direct
   ratios.
-- **Cycled Throughflow by Group:** each group's cycled throughflow and its
+- **Cycled Throughflow by Group:** for each group whose throughflow cycles,
+  its cycled throughflow and its
   share of the total.
 
 ## References
