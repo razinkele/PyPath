@@ -119,6 +119,19 @@ def _is_number(value) -> bool:
     return value is not None and np.isfinite(value)
 
 
+def living_biomass(model) -> float:
+    """Biomass of the living groups, detritus left out.
+
+    The biomass EwE divides by its total system throughput (its "Total
+    biomass (excluding detritus)"); ``NetworkIndices.total_biomass`` counts
+    the detritus pools too. Picked by type, as Ecopath keeps the model's
+    group order.
+    """
+    biomass = np.asarray(model.Biomass, dtype=float)
+    living = np.asarray(model.type, dtype=float)[: biomass.size] < 2
+    return float(np.sum(biomass[living]))
+
+
 def ewe_statistics_rows(
     sm: SystemMaturityIndices | None,
 ) -> list[tuple[str, str]]:
@@ -550,16 +563,21 @@ def analysis_server(
         # Attribute names must match pypath.core.analysis.NetworkIndices
         system_attrs = [
             ("total_throughput", "Consumption + production, living groups", "t/km²/yr"),
-            ("total_biomass", "Total Biomass", "t/km²"),
+            ("total_biomass", "Living biomass", "t/km²"),
             ("mean_trophic_level", "Mean Trophic Level (biomass-weighted)", ""),
             ("max_trophic_level", "Max Trophic Level", ""),
             ("omnivory_index", "Mean Omnivory Index", ""),
             ("system_omnivory", "System Omnivory Index", ""),
         ]
 
+        model = get_balanced_model()
         for attr, label, unit in system_attrs:
             if hasattr(indices, attr):
                 value = getattr(indices, attr)
+                if attr == "total_biomass":
+                    # the network total counts detritus; show the living
+                    # groups' biomass, the one the B/TST row divides
+                    value = living_biomass(model)
                 if value is not None:
                     rows.append(
                         ui.tags.tr(
