@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.37.0 (2026-12-07)
+
+### Features
+
+- **indicators**: Report whether the integral flow matrix exists
+  ([`41dc363`](https://github.com/razinkele/PyPath/commit/41dc36392261bdca3381453021d88d8bd462db88))
+
+
 ## v1.36.0 (2026-12-06)
 
 ### Features
