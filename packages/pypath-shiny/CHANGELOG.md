@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.31.1 (2026-12-07)
+
+### Bug Fixes
+
+- **analysis**: Show the living biomass in the System Indices card
+  ([`96b71c4`](https://github.com/razinkele/PyPath/commit/96b71c443135d669894482bf025d07232be3cb42))
+
+
 ## v1.31.0 (2026-12-07)
 
 ### Features

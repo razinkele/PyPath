@@ -1,4 +1,4 @@
-{% set version = "1.31.0" %}
+{% set version = "1.31.1" %}
 
 package:
   name: pypath-shiny
