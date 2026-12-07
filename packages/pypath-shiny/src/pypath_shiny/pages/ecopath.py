@@ -163,6 +163,24 @@ def ecopath_balance_task_alert(task_state: TaskState) -> tuple[str, str, str]:
     return ("", "", "")
 
 
+def living_and_dead_groups(model) -> tuple[List[str], np.ndarray]:
+    """(names, row positions) of a balanced model's living and detritus
+    groups, fleets left out.
+
+    Groups are picked by type (below 3), not as the first
+    ``NUM_LIVING + NUM_DEAD`` rows: Ecopath keeps the model's group order, so
+    a fleet listed before a living or detritus group would otherwise be
+    plotted and that group dropped. An unbalanced model gives every group.
+    """
+    groups = _get_groups_from_model(model)
+    if is_balanced_model(model):
+        types = np.asarray(model.type, dtype=float)[: len(groups)]
+        rows = np.flatnonzero(types < 3)
+    else:
+        rows = np.arange(len(groups))
+    return [groups[i] for i in rows], rows
+
+
 def _recreate_params_from_model(model: Rpath) -> RpathParams:
     """Recreate RpathParams from a balanced Rpath model.
 
@@ -1829,16 +1847,6 @@ def ecopath_server(
             ),
         )
 
-    def _living_and_dead(model):
-        """(group names, slice length) for living + detritus groups."""
-        all_groups = _get_groups_from_model(model)
-        n = (
-            model.NUM_LIVING + model.NUM_DEAD
-            if is_balanced_model(model)
-            else len(all_groups)
-        )
-        return all_groups[:n], n
-
     @render_widget
     @page_themed(input)
     def trophic_level_plot():
@@ -1846,10 +1854,10 @@ def ecopath_server(
         model = balanced_model.get()
         if model is None:
             return build_tl_bar_figure([], [], title="Trophic Levels by Group")
-        groups, n = _living_and_dead(model)
+        groups, rows = living_and_dead_groups(model)
         return build_tl_bar_figure(
             groups,
-            model.TL[:n],
+            np.asarray(model.TL, dtype=float)[rows],
             title="Trophic Levels by Group",
             top_predator_tl=THRESHOLDS.type_threshold_consumer_toppred,
         )
@@ -1861,8 +1869,8 @@ def ecopath_server(
         model = balanced_model.get()
         if model is None:
             return build_ee_figure([], np.array([]))
-        groups, n = _living_and_dead(model)
-        return build_ee_figure(groups, np.asarray(model.EE[:n], dtype=float))
+        groups, rows = living_and_dead_groups(model)
+        return build_ee_figure(groups, np.asarray(model.EE, dtype=float)[rows])
 
     @render.download_button(filename="pypath_params.csv")
     def download_params():
