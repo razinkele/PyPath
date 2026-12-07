@@ -83,6 +83,7 @@ from .utils import (
     is_balanced_model,
     is_rpath_params,
     living_biomass_sum,
+    living_production_sum,
     value_shading_styles,
 )
 from .validation import (
@@ -1802,9 +1803,7 @@ def ecopath_server(
 
         # Calculate diagnostics - convert numpy values to Python types
         total_biomass = living_biomass_sum(model.Biomass, model.type)
-        total_production = float(
-            np.sum(model.Biomass[: model.NUM_LIVING] * model.PB[: model.NUM_LIVING])
-        )
+        total_production = living_production_sum(model.Biomass, model.PB, model.type)
 
         return ui.div(
             ui.layout_columns(
