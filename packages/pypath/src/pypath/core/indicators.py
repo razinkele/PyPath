@@ -697,8 +697,9 @@ def _finn_from_cycled(T: np.ndarray, n_internal: int, cycled: np.ndarray) -> flo
 def finn_cycling_index(rpath: Rpath) -> float:
     """Compute Finn Cycling Index for a balanced Ecopath model.
 
-    The Finn Cycling Index (FCI) measures the fraction of total system
-    throughput that is recycled. Values near 0 indicate linear flow;
+    The Finn Cycling Index (FCI) measures the fraction of the total
+    throughflow (the internal compartments' outflows) that is recycled
+    (Finn 1976; NetIndices' FCI). Values near 0 indicate linear flow;
     values near 1 indicate high recycling.
 
     Parameters
@@ -710,6 +711,12 @@ def finn_cycling_index(rpath: Rpath) -> float:
     -------
     float
         Finn Cycling Index in [0, 1].
+
+    Raises
+    ------
+    ValueError
+        If the groups are not in block order (living groups, then
+        detritus, then fleets).
     """
     T, n_internal = _build_flow_matrix(rpath)
     return _finn_cycling_index_from_matrix(T, n_internal)
@@ -934,9 +941,12 @@ class SystemMaturityIndices:
     total_production : float
         Sum of production across all living groups (P = Σ PB×B).
     total_respiration : float
-        Sum of respiration across all living groups (R = Σ QB×B×Unassim + metabolism).
+        Respiration of the living groups as PyPath estimates it: for a
+        consumer ``QB×B×(1 - Unassim) - PB×B`` (never below 0), for a
+        producer ``PB×B×(1 - EE)``. The producer term is PyPath's own, not
+        EwE's; the flow matrix gives producers no respiration.
     total_biomass : float
-        Sum of biomass across all living groups.
+        Sum of biomass across all living groups (detritus left out).
     net_production : float
         Total production minus total respiration (P - R).
     pr_ratio : float
