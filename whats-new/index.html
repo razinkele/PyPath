@@ -790,6 +790,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guides/network-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ecological Network Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guides/ibm-parameterization/" class="md-nav__link">
         
   
@@ -1238,7 +1266,7 @@
 
 
 <h1 id="whats-new-since-10">What's new since 1.0<a class="headerlink" href="#whats-new-since-10" title="Permanent link">&para;</a></h1>
-<p>A summary by theme of pypath-ewe 1.1 to 1.33 and the matching pypath-shiny
+<p>A summary by theme of pypath-ewe 1.1 to 1.37 and the matching pypath-shiny
 releases. Each release's own entries are in the
 <a href="https://github.com/razinkele/PyPath/blob/main/packages/pypath/CHANGELOG.md">changelog</a>.
 To install the current version, see <a href="../installation/">Installation</a>.</p>
@@ -1326,6 +1354,18 @@ To install the current version, see <a href="../installation/">Installation</a>.
 </ul>
 <h2 id="analysis">Analysis<a class="headerlink" href="#analysis" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Ecological network analysis (1.35–1.37):</strong> a complete flow network
+  built from the balanced model (imports, respiration and export as boundary
+  nodes, every compartment balanced unless a flow comes out negative), with
+  ascendency, capacity and overhead, Finn's cycling index (<code>flow_analysis</code>), EwE's total system
+  throughput and B/TST (<code>system_maturity</code>), the cycling decomposition,
+  average path length and the three indirect / direct flow ratios (1.36),
+  and <code>integral_matrix_defined</code> (1.37). Checked against NetIndices and
+  EwE 6.7.144; see <a href="../guides/network-analysis/">Ecological Network Analysis</a>.</li>
+<li><strong>EwE pedigree (1.33.5–1.34):</strong> an EwE database's pedigree confidence
+  interval sets the CV of the biomass, P/B, Q/B, diet and catch entries it
+  assigns, and unassigned entries keep their default (1.33.5), and <code>model_pedigree_index</code>
+  gives EwE's pedigree index and measure of fit (1.34).</li>
 <li><strong>Keystoneness (1.29):</strong> <code>keystoneness_index</code> as Libralato et al. (2006),
   EwE's KS1.</li>
 <li><strong>SESPy link (1.30):</strong> press interventions and loop strengths on an Ecopath
@@ -1356,6 +1396,13 @@ To install the current version, see <a href="../installation/">Installation</a>.
 <li>Per-predator prey switching on the Ecosim page, a run's notes in the
   results, and a choice of fast-group rule for imported databases.</li>
 <li>Box output from SHYFEM models on the Ecospace page.</li>
+<li>Network indices on the Analysis page (pypath-shiny 1.30–1.31): cycling and
+  indirect-flow indices, the cycled throughflow of each group where flow
+  cycles, EwE's total system
+  throughput and B/TST, and living biomass. Since 1.31.3 and 1.31.4 the
+  Ecopath page's Total Production box and trophic-level and EE plots, and the
+  Analysis page's diet matrix, pick groups by type, so they are right in any
+  group order.</li>
 <li>A dark theme, theme-aware charts, cell tooltips, tables with fixed
   headings, a collapsible menu and refreshed Home and About pages.</li>
 </ul>

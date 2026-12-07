@@ -6737,6 +6737,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/network-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ecological Network Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/ibm-parameterization/" class="md-nav__link">
         
   
@@ -62285,7 +62313,7 @@ Ecosim simulation results, including:
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Sum of all biomass</p>
+                <p>Biomass of the living and detritus groups</p>
               </div>
             </td>
           </tr>
@@ -62296,7 +62324,10 @@ Ecosim simulation results, including:
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Sum of all flows</p>
+                <p>Consumption + production of the living groups, <code>sum(QB B + PB B)</code>.
+Not a throughput any reference defines: the flow matrix's totals are
+in :class:<code>pypath.core.indicators.FlowAnalysis</code> and EwE's TST is
+:attr:<code>pypath.core.indicators.SystemMaturityIndices.total_system_throughput</code>.</p>
               </div>
             </td>
           </tr>
@@ -62307,7 +62338,10 @@ Ecosim simulation results, including:
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Mean trophic transfer efficiency</p>
+                <p>Mean of the non-zero per-trophic-level transfer efficiencies
+(:func:<code>pypath.core.indicators.transfer_efficiency</code>); 0.0 if there
+are none. It takes the first <code>NUM_LIVING</code> groups as the living
+ones, so it needs the groups in block order</p>
               </div>
             </td>
           </tr>
@@ -62318,7 +62352,10 @@ Ecosim simulation results, including:
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Fraction of throughput recycled</p>
+                <p>Finn's cycling index, the fraction of the total throughflow that is
+recycled (:func:<code>pypath.core.indicators.finn_cycling_index</code>); 0.0,
+with a warning logged, for a model whose groups are not in block
+order (living, detritus, fleets), which flow analysis refuses</p>
               </div>
             </td>
           </tr>
@@ -62380,7 +62417,16 @@ Ecosim simulation results, including:
 <span class="normal">266</span>
 <span class="normal">267</span>
 <span class="normal">268</span>
-<span class="normal">269</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+<span class="normal">269</span>
+<span class="normal">270</span>
+<span class="normal">271</span>
+<span class="normal">272</span>
+<span class="normal">273</span>
+<span class="normal">274</span>
+<span class="normal">275</span>
+<span class="normal">276</span>
+<span class="normal">277</span>
+<span class="normal">278</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">NetworkIndices</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Container for food web network indices.</span>
 
@@ -62405,13 +62451,22 @@ Ecosim simulation results, including:
 <span class="sd">    max_trophic_level : float</span>
 <span class="sd">        Maximum trophic level</span>
 <span class="sd">    total_biomass : float</span>
-<span class="sd">        Sum of all biomass</span>
+<span class="sd">        Biomass of the living and detritus groups</span>
 <span class="sd">    total_throughput : float</span>
-<span class="sd">        Sum of all flows</span>
+<span class="sd">        Consumption + production of the living groups, ``sum(QB B + PB B)``.</span>
+<span class="sd">        Not a throughput any reference defines: the flow matrix's totals are</span>
+<span class="sd">        in :class:`pypath.core.indicators.FlowAnalysis` and EwE's TST is</span>
+<span class="sd">        :attr:`pypath.core.indicators.SystemMaturityIndices.total_system_throughput`.</span>
 <span class="sd">    transfer_efficiency : float</span>
-<span class="sd">        Mean trophic transfer efficiency</span>
+<span class="sd">        Mean of the non-zero per-trophic-level transfer efficiencies</span>
+<span class="sd">        (:func:`pypath.core.indicators.transfer_efficiency`); 0.0 if there</span>
+<span class="sd">        are none. It takes the first ``NUM_LIVING`` groups as the living</span>
+<span class="sd">        ones, so it needs the groups in block order</span>
 <span class="sd">    finn_cycling_index : float</span>
-<span class="sd">        Fraction of throughput recycled</span>
+<span class="sd">        Finn's cycling index, the fraction of the total throughflow that is</span>
+<span class="sd">        recycled (:func:`pypath.core.indicators.finn_cycling_index`); 0.0,</span>
+<span class="sd">        with a warning logged, for a model whose groups are not in block</span>
+<span class="sd">        order (living, detritus, fleets), which flow analysis refuses</span>
 <span class="sd">    """</span>
 
     <span class="n">n_groups</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
@@ -62545,16 +62600,7 @@ catch_cv : np.ndarray
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>pypath/core/analysis.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">412</span>
-<span class="normal">413</span>
-<span class="normal">414</span>
-<span class="normal">415</span>
-<span class="normal">416</span>
-<span class="normal">417</span>
-<span class="normal">418</span>
-<span class="normal">419</span>
-<span class="normal">420</span>
-<span class="normal">421</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">421</span>
 <span class="normal">422</span>
 <span class="normal">423</span>
 <span class="normal">424</span>
@@ -62598,7 +62644,16 @@ catch_cv : np.ndarray
 <span class="normal">462</span>
 <span class="normal">463</span>
 <span class="normal">464</span>
-<span class="normal">465</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+<span class="normal">465</span>
+<span class="normal">466</span>
+<span class="normal">467</span>
+<span class="normal">468</span>
+<span class="normal">469</span>
+<span class="normal">470</span>
+<span class="normal">471</span>
+<span class="normal">472</span>
+<span class="normal">473</span>
+<span class="normal">474</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">EcosimSummary</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Summary statistics for Ecosim simulation results.</span>
 
@@ -63359,16 +63414,7 @@ Modelling, 195(3-4), 153-171. https://doi.org/10.1016/j.ecolmodel.2005.11.029</p
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/analysis.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">272</span>
-<span class="normal">273</span>
-<span class="normal">274</span>
-<span class="normal">275</span>
-<span class="normal">276</span>
-<span class="normal">277</span>
-<span class="normal">278</span>
-<span class="normal">279</span>
-<span class="normal">280</span>
-<span class="normal">281</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">281</span>
 <span class="normal">282</span>
 <span class="normal">283</span>
 <span class="normal">284</span>
@@ -63491,7 +63537,16 @@ Modelling, 195(3-4), 153-171. https://doi.org/10.1016/j.ecolmodel.2005.11.029</p
 <span class="normal">401</span>
 <span class="normal">402</span>
 <span class="normal">403</span>
-<span class="normal">404</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">calculate_network_indices</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NetworkIndices</span><span class="p">:</span>
+<span class="normal">404</span>
+<span class="normal">405</span>
+<span class="normal">406</span>
+<span class="normal">407</span>
+<span class="normal">408</span>
+<span class="normal">409</span>
+<span class="normal">410</span>
+<span class="normal">411</span>
+<span class="normal">412</span>
+<span class="normal">413</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">calculate_network_indices</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NetworkIndices</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Calculate food web network indices.</span>
 
 <span class="sd">    Parameters</span>
@@ -63580,7 +63635,7 @@ Modelling, 195(3-4), 153-171. https://doi.org/10.1016/j.ecolmodel.2005.11.029</p
     <span class="c1"># Total biomass and throughput</span>
     <span class="n">total_biomass</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">rpath</span><span class="o">.</span><span class="n">Biomass</span><span class="p">[</span><span class="n">bio</span><span class="p">])</span>
 
-    <span class="c1"># Throughput: sum of consumption + respiration + flow to detritus</span>
+    <span class="c1"># Consumption + production of the living groups</span>
     <span class="n">total_throughput</span> <span class="o">=</span> <span class="mf">0.0</span>
     <span class="k">for</span> <span class="n">grp</span> <span class="ow">in</span> <span class="n">living</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">rpath</span><span class="o">.</span><span class="n">QB</span><span class="p">[</span><span class="n">grp</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
@@ -63733,16 +63788,7 @@ Modelling, 195(3-4), 153-171. https://doi.org/10.1016/j.ecolmodel.2005.11.029</p
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/analysis.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">468</span>
-<span class="normal">469</span>
-<span class="normal">470</span>
-<span class="normal">471</span>
-<span class="normal">472</span>
-<span class="normal">473</span>
-<span class="normal">474</span>
-<span class="normal">475</span>
-<span class="normal">476</span>
-<span class="normal">477</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">477</span>
 <span class="normal">478</span>
 <span class="normal">479</span>
 <span class="normal">480</span>
@@ -63810,7 +63856,16 @@ Modelling, 195(3-4), 153-171. https://doi.org/10.1016/j.ecolmodel.2005.11.029</p
 <span class="normal">542</span>
 <span class="normal">543</span>
 <span class="normal">544</span>
-<span class="normal">545</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">summarize_ecosim_output</span><span class="p">(</span>
+<span class="normal">545</span>
+<span class="normal">546</span>
+<span class="normal">547</span>
+<span class="normal">548</span>
+<span class="normal">549</span>
+<span class="normal">550</span>
+<span class="normal">551</span>
+<span class="normal">552</span>
+<span class="normal">553</span>
+<span class="normal">554</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">summarize_ecosim_output</span><span class="p">(</span>
     <span class="n">output</span><span class="p">:</span> <span class="n">RsimOutput</span><span class="p">,</span> <span class="n">scenario</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">RsimScenario</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">EcosimSummary</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Calculate summary statistics for Ecosim output.</span>
@@ -63998,16 +64053,7 @@ Modelling, 195(3-4), 153-171. https://doi.org/10.1016/j.ecolmodel.2005.11.029</p
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/analysis.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">548</span>
-<span class="normal">549</span>
-<span class="normal">550</span>
-<span class="normal">551</span>
-<span class="normal">552</span>
-<span class="normal">553</span>
-<span class="normal">554</span>
-<span class="normal">555</span>
-<span class="normal">556</span>
-<span class="normal">557</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">557</span>
 <span class="normal">558</span>
 <span class="normal">559</span>
 <span class="normal">560</span>
@@ -64036,7 +64082,16 @@ Modelling, 195(3-4), 153-171. https://doi.org/10.1016/j.ecolmodel.2005.11.029</p
 <span class="normal">583</span>
 <span class="normal">584</span>
 <span class="normal">585</span>
-<span class="normal">586</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compare_scenarios</span><span class="p">(</span>
+<span class="normal">586</span>
+<span class="normal">587</span>
+<span class="normal">588</span>
+<span class="normal">589</span>
+<span class="normal">590</span>
+<span class="normal">591</span>
+<span class="normal">592</span>
+<span class="normal">593</span>
+<span class="normal">594</span>
+<span class="normal">595</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compare_scenarios</span><span class="p">(</span>
     <span class="n">outputs</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">RsimOutput</span><span class="p">],</span> <span class="n">names</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">groups</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Compare multiple Ecosim scenarios.</span>
@@ -64204,16 +64259,7 @@ the remainder as unresolved/other food instead of a hard issue.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/analysis.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">594</span>
-<span class="normal">595</span>
-<span class="normal">596</span>
-<span class="normal">597</span>
-<span class="normal">598</span>
-<span class="normal">599</span>
-<span class="normal">600</span>
-<span class="normal">601</span>
-<span class="normal">602</span>
-<span class="normal">603</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">603</span>
 <span class="normal">604</span>
 <span class="normal">605</span>
 <span class="normal">606</span>
@@ -64312,7 +64358,16 @@ the remainder as unresolved/other food instead of a hard issue.</p>
 <span class="normal">699</span>
 <span class="normal">700</span>
 <span class="normal">701</span>
-<span class="normal">702</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">check_ecopath_balance</span><span class="p">(</span>
+<span class="normal">702</span>
+<span class="normal">703</span>
+<span class="normal">704</span>
+<span class="normal">705</span>
+<span class="normal">706</span>
+<span class="normal">707</span>
+<span class="normal">708</span>
+<span class="normal">709</span>
+<span class="normal">710</span>
+<span class="normal">711</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">check_ecopath_balance</span><span class="p">(</span>
     <span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">,</span> <span class="n">tolerance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.01</span><span class="p">,</span> <span class="n">allow_partial_diet</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Check Ecopath model balance.</span>
@@ -64526,16 +64581,7 @@ reaches equilibrium.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/analysis.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">705</span>
-<span class="normal">706</span>
-<span class="normal">707</span>
-<span class="normal">708</span>
-<span class="normal">709</span>
-<span class="normal">710</span>
-<span class="normal">711</span>
-<span class="normal">712</span>
-<span class="normal">713</span>
-<span class="normal">714</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">714</span>
 <span class="normal">715</span>
 <span class="normal">716</span>
 <span class="normal">717</span>
@@ -64593,7 +64639,16 @@ reaches equilibrium.</p>
 <span class="normal">769</span>
 <span class="normal">770</span>
 <span class="normal">771</span>
-<span class="normal">772</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">check_ecosim_stability</span><span class="p">(</span>
+<span class="normal">772</span>
+<span class="normal">773</span>
+<span class="normal">774</span>
+<span class="normal">775</span>
+<span class="normal">776</span>
+<span class="normal">777</span>
+<span class="normal">778</span>
+<span class="normal">779</span>
+<span class="normal">780</span>
+<span class="normal">781</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">check_ecosim_stability</span><span class="p">(</span>
     <span class="n">scenario</span><span class="p">:</span> <span class="n">RsimScenario</span><span class="p">,</span> <span class="n">burn_years</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">10</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Check Ecosim scenario stability.</span>
@@ -64747,16 +64802,7 @@ reaches equilibrium.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/analysis.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">780</span>
-<span class="normal">781</span>
-<span class="normal">782</span>
-<span class="normal">783</span>
-<span class="normal">784</span>
-<span class="normal">785</span>
-<span class="normal">786</span>
-<span class="normal">787</span>
-<span class="normal">788</span>
-<span class="normal">789</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">789</span>
 <span class="normal">790</span>
 <span class="normal">791</span>
 <span class="normal">792</span>
@@ -64805,7 +64851,16 @@ reaches equilibrium.</p>
 <span class="normal">835</span>
 <span class="normal">836</span>
 <span class="normal">837</span>
-<span class="normal">838</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">export_ecopath_to_dataframe</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">]:</span>
+<span class="normal">838</span>
+<span class="normal">839</span>
+<span class="normal">840</span>
+<span class="normal">841</span>
+<span class="normal">842</span>
+<span class="normal">843</span>
+<span class="normal">844</span>
+<span class="normal">845</span>
+<span class="normal">846</span>
+<span class="normal">847</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">export_ecopath_to_dataframe</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Export Ecopath model to DataFrames.</span>
 
 <span class="sd">    Parameters</span>
@@ -64971,16 +65026,7 @@ reaches equilibrium.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/analysis.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">841</span>
-<span class="normal">842</span>
-<span class="normal">843</span>
-<span class="normal">844</span>
-<span class="normal">845</span>
-<span class="normal">846</span>
-<span class="normal">847</span>
-<span class="normal">848</span>
-<span class="normal">849</span>
-<span class="normal">850</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">850</span>
 <span class="normal">851</span>
 <span class="normal">852</span>
 <span class="normal">853</span>
@@ -65024,7 +65070,16 @@ reaches equilibrium.</p>
 <span class="normal">891</span>
 <span class="normal">892</span>
 <span class="normal">893</span>
-<span class="normal">894</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">export_ecosim_to_dataframe</span><span class="p">(</span>
+<span class="normal">894</span>
+<span class="normal">895</span>
+<span class="normal">896</span>
+<span class="normal">897</span>
+<span class="normal">898</span>
+<span class="normal">899</span>
+<span class="normal">900</span>
+<span class="normal">901</span>
+<span class="normal">902</span>
+<span class="normal">903</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">export_ecosim_to_dataframe</span><span class="p">(</span>
     <span class="n">output</span><span class="p">:</span> <span class="n">RsimOutput</span><span class="p">,</span> <span class="n">scenario</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">RsimScenario</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Export Ecosim results to DataFrames.</span>
@@ -97800,7 +97855,9 @@ index 0 unused).</p>
 
 </div><h2 id="ecological-indicators">Ecological Indicators<a class="headerlink" href="#ecological-indicators" title="Permanent link">&para;</a></h2>
 <p>Ecosystem-level indicators including Ulanowicz flow analysis,
-Finn Cycling Index, transfer efficiency, and system maturity indices.</p>
+Finn Cycling Index, transfer efficiency, and system maturity indices.
+What each index means, how the flow network is built and what the
+indices were checked against: <a href="../../guides/network-analysis/">Ecological Network Analysis</a>.</p>
 
 
 <div class="doc doc-object doc-module">
@@ -98436,15 +98493,7 @@ such values are not defined by the references.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>pypath/core/indicators.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">806</span>
-<span class="normal">807</span>
-<span class="normal">808</span>
-<span class="normal">809</span>
-<span class="normal">810</span>
-<span class="normal">811</span>
-<span class="normal">812</span>
-<span class="normal">813</span>
-<span class="normal">814</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">814</span>
 <span class="normal">815</span>
 <span class="normal">816</span>
 <span class="normal">817</span>
@@ -98461,7 +98510,15 @@ such values are not defined by the references.</p>
 <span class="normal">828</span>
 <span class="normal">829</span>
 <span class="normal">830</span>
-<span class="normal">831</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+<span class="normal">831</span>
+<span class="normal">832</span>
+<span class="normal">833</span>
+<span class="normal">834</span>
+<span class="normal">835</span>
+<span class="normal">836</span>
+<span class="normal">837</span>
+<span class="normal">838</span>
+<span class="normal">839</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">EcosystemIndicators</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Ecosystem summary indicators from balanced Ecopath model.</span>
 
@@ -98561,7 +98618,12 @@ such values are not defined by the references.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Sum of respiration across all living groups (R = Σ QB×B×Unassim + metabolism).</p>
+                <p>Respiration of the living groups as PyPath estimates it: for type 1
+(producers) <code>PB×B×(1 - EE)</code>; for every other living type,
+mixotrophs included, <code>QB×B×(1 - Unassim) - PB×B</code> (never below 0).
+The producer term is PyPath's own, not EwE's. The flow matrix adds
+respiration only for groups with consumption (<code>QB×B &gt; 0</code>), so a
+producer without a Q/B gets none there.</p>
               </div>
             </td>
           </tr>
@@ -98572,7 +98634,7 @@ such values are not defined by the references.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Sum of biomass across all living groups.</p>
+                <p>Sum of biomass across all living groups (detritus left out).</p>
               </div>
             </td>
           </tr>
@@ -98650,15 +98712,7 @@ nets immigration against export.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>pypath/core/indicators.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">928</span>
-<span class="normal">929</span>
-<span class="normal">930</span>
-<span class="normal">931</span>
-<span class="normal">932</span>
-<span class="normal">933</span>
-<span class="normal">934</span>
-<span class="normal">935</span>
-<span class="normal">936</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">936</span>
 <span class="normal">937</span>
 <span class="normal">938</span>
 <span class="normal">939</span>
@@ -98688,7 +98742,20 @@ nets immigration against export.</p>
 <span class="normal">963</span>
 <span class="normal">964</span>
 <span class="normal">965</span>
-<span class="normal">966</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+<span class="normal">966</span>
+<span class="normal">967</span>
+<span class="normal">968</span>
+<span class="normal">969</span>
+<span class="normal">970</span>
+<span class="normal">971</span>
+<span class="normal">972</span>
+<span class="normal">973</span>
+<span class="normal">974</span>
+<span class="normal">975</span>
+<span class="normal">976</span>
+<span class="normal">977</span>
+<span class="normal">978</span>
+<span class="normal">979</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">SystemMaturityIndices</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Odum's ecosystem development / maturity indicators.</span>
 
@@ -98697,9 +98764,14 @@ nets immigration against export.</p>
 <span class="sd">    total_production : float</span>
 <span class="sd">        Sum of production across all living groups (P = Σ PB×B).</span>
 <span class="sd">    total_respiration : float</span>
-<span class="sd">        Sum of respiration across all living groups (R = Σ QB×B×Unassim + metabolism).</span>
+<span class="sd">        Respiration of the living groups as PyPath estimates it: for type 1</span>
+<span class="sd">        (producers) ``PB×B×(1 - EE)``; for every other living type,</span>
+<span class="sd">        mixotrophs included, ``QB×B×(1 - Unassim) - PB×B`` (never below 0).</span>
+<span class="sd">        The producer term is PyPath's own, not EwE's. The flow matrix adds</span>
+<span class="sd">        respiration only for groups with consumption (``QB×B &gt; 0``), so a</span>
+<span class="sd">        producer without a Q/B gets none there.</span>
 <span class="sd">    total_biomass : float</span>
-<span class="sd">        Sum of biomass across all living groups.</span>
+<span class="sd">        Sum of biomass across all living groups (detritus left out).</span>
 <span class="sd">    net_production : float</span>
 <span class="sd">        Total production minus total respiration (P - R).</span>
 <span class="sd">    pr_ratio : float</span>
@@ -98837,8 +98909,7 @@ Finn cycling index, and per-level transfer efficiency.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/indicators.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">428</span>
-<span class="normal">429</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">429</span>
 <span class="normal">430</span>
 <span class="normal">431</span>
 <span class="normal">432</span>
@@ -98858,7 +98929,8 @@ Finn cycling index, and per-level transfer efficiency.</p>
 <span class="normal">446</span>
 <span class="normal">447</span>
 <span class="normal">448</span>
-<span class="normal">449</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">flow_analysis</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">FlowAnalysis</span><span class="p">:</span>
+<span class="normal">449</span>
+<span class="normal">450</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">flow_analysis</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">FlowAnalysis</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Compute Ulanowicz flow analysis for a balanced Ecopath model.</span>
 
 <span class="sd">    Builds the model's flow matrix and computes the indices from it;</span>
@@ -99014,8 +99086,7 @@ outside <code>0..T.shape[0]</code>.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/indicators.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">452</span>
-<span class="normal">453</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">453</span>
 <span class="normal">454</span>
 <span class="normal">455</span>
 <span class="normal">456</span>
@@ -99120,7 +99191,8 @@ outside <code>0..T.shape[0]</code>.</p>
 <span class="normal">555</span>
 <span class="normal">556</span>
 <span class="normal">557</span>
-<span class="normal">558</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">flow_analysis_from_matrix</span><span class="p">(</span><span class="n">T</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">n_internal</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">FlowAnalysis</span><span class="p">:</span>
+<span class="normal">558</span>
+<span class="normal">559</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">flow_analysis_from_matrix</span><span class="p">(</span><span class="n">T</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span> <span class="n">n_internal</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">FlowAnalysis</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Compute Ulanowicz flow indices from a flow matrix.</span>
 
 
@@ -99247,8 +99319,9 @@ outside <code>0..T.shape[0]</code>.</p>
     <div class="doc doc-contents ">
 
         <p>Compute Finn Cycling Index for a balanced Ecopath model.</p>
-<p>The Finn Cycling Index (FCI) measures the fraction of total system
-throughput that is recycled. Values near 0 indicate linear flow;
+<p>The Finn Cycling Index (FCI) measures the fraction of the total
+throughflow (the internal compartments' outflows) that is recycled
+(Finn 1976; NetIndices' FCI). Values near 0 indicate linear flow;
 values near 1 indicate high recycling.</p>
 
 
@@ -99311,10 +99384,33 @@ values near 1 indicate high recycling.</p>
     </table>
 
 
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If the groups are not in block order (living groups, then
+detritus, then fleets).</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/indicators.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">697</span>
-<span class="normal">698</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">698</span>
 <span class="normal">699</span>
 <span class="normal">700</span>
 <span class="normal">701</span>
@@ -99331,11 +99427,20 @@ values near 1 indicate high recycling.</p>
 <span class="normal">712</span>
 <span class="normal">713</span>
 <span class="normal">714</span>
-<span class="normal">715</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">finn_cycling_index</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="normal">715</span>
+<span class="normal">716</span>
+<span class="normal">717</span>
+<span class="normal">718</span>
+<span class="normal">719</span>
+<span class="normal">720</span>
+<span class="normal">721</span>
+<span class="normal">722</span>
+<span class="normal">723</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">finn_cycling_index</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Compute Finn Cycling Index for a balanced Ecopath model.</span>
 
-<span class="sd">    The Finn Cycling Index (FCI) measures the fraction of total system</span>
-<span class="sd">    throughput that is recycled. Values near 0 indicate linear flow;</span>
+<span class="sd">    The Finn Cycling Index (FCI) measures the fraction of the total</span>
+<span class="sd">    throughflow (the internal compartments' outflows) that is recycled</span>
+<span class="sd">    (Finn 1976; NetIndices' FCI). Values near 0 indicate linear flow;</span>
 <span class="sd">    values near 1 indicate high recycling.</span>
 
 <span class="sd">    Parameters</span>
@@ -99347,6 +99452,12 @@ values near 1 indicate high recycling.</p>
 <span class="sd">    -------</span>
 <span class="sd">    float</span>
 <span class="sd">        Finn Cycling Index in [0, 1].</span>
+
+<span class="sd">    Raises</span>
+<span class="sd">    ------</span>
+<span class="sd">    ValueError</span>
+<span class="sd">        If the groups are not in block order (living groups, then</span>
+<span class="sd">        detritus, then fleets).</span>
 <span class="sd">    """</span>
     <span class="n">T</span><span class="p">,</span> <span class="n">n_internal</span> <span class="o">=</span> <span class="n">_build_flow_matrix</span><span class="p">(</span><span class="n">rpath</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">_finn_cycling_index_from_matrix</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">n_internal</span><span class="p">)</span>
@@ -99437,15 +99548,7 @@ Empty array if no groups at TL &gt;= 2.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/indicators.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">785</span>
-<span class="normal">786</span>
-<span class="normal">787</span>
-<span class="normal">788</span>
-<span class="normal">789</span>
-<span class="normal">790</span>
-<span class="normal">791</span>
-<span class="normal">792</span>
-<span class="normal">793</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">793</span>
 <span class="normal">794</span>
 <span class="normal">795</span>
 <span class="normal">796</span>
@@ -99455,7 +99558,15 @@ Empty array if no groups at TL &gt;= 2.</p>
 <span class="normal">800</span>
 <span class="normal">801</span>
 <span class="normal">802</span>
-<span class="normal">803</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">transfer_efficiency</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="normal">803</span>
+<span class="normal">804</span>
+<span class="normal">805</span>
+<span class="normal">806</span>
+<span class="normal">807</span>
+<span class="normal">808</span>
+<span class="normal">809</span>
+<span class="normal">810</span>
+<span class="normal">811</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">transfer_efficiency</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Compute per-trophic-level transfer efficiency.</span>
 
 <span class="sd">    Uses simplified integer-bin approach: groups are binned by</span>
@@ -99562,15 +99673,7 @@ Empty array if no groups at TL &gt;= 2.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/indicators.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">834</span>
-<span class="normal">835</span>
-<span class="normal">836</span>
-<span class="normal">837</span>
-<span class="normal">838</span>
-<span class="normal">839</span>
-<span class="normal">840</span>
-<span class="normal">841</span>
-<span class="normal">842</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">842</span>
 <span class="normal">843</span>
 <span class="normal">844</span>
 <span class="normal">845</span>
@@ -99653,7 +99756,15 @@ Empty array if no groups at TL &gt;= 2.</p>
 <span class="normal">922</span>
 <span class="normal">923</span>
 <span class="normal">924</span>
-<span class="normal">925</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">ecosystem_indicators</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">EcosystemIndicators</span><span class="p">:</span>
+<span class="normal">925</span>
+<span class="normal">926</span>
+<span class="normal">927</span>
+<span class="normal">928</span>
+<span class="normal">929</span>
+<span class="normal">930</span>
+<span class="normal">931</span>
+<span class="normal">932</span>
+<span class="normal">933</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">ecosystem_indicators</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">EcosystemIndicators</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Compute ecosystem summary indicators from a balanced Ecopath model.</span>
 
 <span class="sd">    Parameters</span>
@@ -99845,20 +99956,7 @@ ecopath_stats.csv</code>).</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/indicators.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 981</span>
-<span class="normal"> 982</span>
-<span class="normal"> 983</span>
-<span class="normal"> 984</span>
-<span class="normal"> 985</span>
-<span class="normal"> 986</span>
-<span class="normal"> 987</span>
-<span class="normal"> 988</span>
-<span class="normal"> 989</span>
-<span class="normal"> 990</span>
-<span class="normal"> 991</span>
-<span class="normal"> 992</span>
-<span class="normal"> 993</span>
-<span class="normal"> 994</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 994</span>
 <span class="normal"> 995</span>
 <span class="normal"> 996</span>
 <span class="normal"> 997</span>
@@ -99914,7 +100012,20 @@ ecopath_stats.csv</code>).</p>
 <span class="normal">1047</span>
 <span class="normal">1048</span>
 <span class="normal">1049</span>
-<span class="normal">1050</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">ewe_total_system_throughput</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="normal">1050</span>
+<span class="normal">1051</span>
+<span class="normal">1052</span>
+<span class="normal">1053</span>
+<span class="normal">1054</span>
+<span class="normal">1055</span>
+<span class="normal">1056</span>
+<span class="normal">1057</span>
+<span class="normal">1058</span>
+<span class="normal">1059</span>
+<span class="normal">1060</span>
+<span class="normal">1061</span>
+<span class="normal">1062</span>
+<span class="normal">1063</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">ewe_total_system_throughput</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Total system throughput as EwE's Ecopath Statistics report it.</span>
 
 <span class="sd">    Consumption + exports + flows into detritus + respiration</span>
@@ -100072,20 +100183,7 @@ ecopath_stats.csv</code>).</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/indicators.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1053</span>
-<span class="normal">1054</span>
-<span class="normal">1055</span>
-<span class="normal">1056</span>
-<span class="normal">1057</span>
-<span class="normal">1058</span>
-<span class="normal">1059</span>
-<span class="normal">1060</span>
-<span class="normal">1061</span>
-<span class="normal">1062</span>
-<span class="normal">1063</span>
-<span class="normal">1064</span>
-<span class="normal">1065</span>
-<span class="normal">1066</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1066</span>
 <span class="normal">1067</span>
 <span class="normal">1068</span>
 <span class="normal">1069</span>
@@ -100129,7 +100227,20 @@ ecopath_stats.csv</code>).</p>
 <span class="normal">1107</span>
 <span class="normal">1108</span>
 <span class="normal">1109</span>
-<span class="normal">1110</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">system_maturity</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SystemMaturityIndices</span><span class="p">:</span>
+<span class="normal">1110</span>
+<span class="normal">1111</span>
+<span class="normal">1112</span>
+<span class="normal">1113</span>
+<span class="normal">1114</span>
+<span class="normal">1115</span>
+<span class="normal">1116</span>
+<span class="normal">1117</span>
+<span class="normal">1118</span>
+<span class="normal">1119</span>
+<span class="normal">1120</span>
+<span class="normal">1121</span>
+<span class="normal">1122</span>
+<span class="normal">1123</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">system_maturity</span><span class="p">(</span><span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SystemMaturityIndices</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Compute Odum's ecosystem maturity indicators.</span>
 
 <span class="sd">    Parameters</span>
@@ -100314,20 +100425,7 @@ One row per year.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/indicators.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1113</span>
-<span class="normal">1114</span>
-<span class="normal">1115</span>
-<span class="normal">1116</span>
-<span class="normal">1117</span>
-<span class="normal">1118</span>
-<span class="normal">1119</span>
-<span class="normal">1120</span>
-<span class="normal">1121</span>
-<span class="normal">1122</span>
-<span class="normal">1123</span>
-<span class="normal">1124</span>
-<span class="normal">1125</span>
-<span class="normal">1126</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1126</span>
 <span class="normal">1127</span>
 <span class="normal">1128</span>
 <span class="normal">1129</span>
@@ -100418,7 +100516,20 @@ One row per year.</p>
 <span class="normal">1214</span>
 <span class="normal">1215</span>
 <span class="normal">1216</span>
-<span class="normal">1217</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">ecosystem_indicators_timeseries</span><span class="p">(</span>
+<span class="normal">1217</span>
+<span class="normal">1218</span>
+<span class="normal">1219</span>
+<span class="normal">1220</span>
+<span class="normal">1221</span>
+<span class="normal">1222</span>
+<span class="normal">1223</span>
+<span class="normal">1224</span>
+<span class="normal">1225</span>
+<span class="normal">1226</span>
+<span class="normal">1227</span>
+<span class="normal">1228</span>
+<span class="normal">1229</span>
+<span class="normal">1230</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">ecosystem_indicators_timeseries</span><span class="p">(</span>
     <span class="n">output</span><span class="p">:</span> <span class="n">RsimOutput</span><span class="p">,</span>
     <span class="n">scenario</span><span class="p">:</span> <span class="n">RsimScenario</span><span class="p">,</span>
     <span class="n">rpath</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">,</span>

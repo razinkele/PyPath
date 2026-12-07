@@ -1,0 +1,1971 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Python implementation of Ecopath with Ecosim (EwE) for food web modeling">
+      
+      
+      
+        <link rel="canonical" href="https://razinkele.github.io/PyPath/guides/network-analysis/">
+      
+      
+        <link rel="prev" href="../parity/">
+      
+      
+        <link rel="next" href="../ibm-parameterization/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Ecological Network Analysis - PyPath EwE Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="teal" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#ecological-network-analysis" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="PyPath EwE Documentation" class="md-header__button md-logo" aria-label="PyPath EwE Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            PyPath EwE Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Ecological Network Analysis
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="teal" data-md-color-accent="teal"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="teal" data-md-color-accent="teal"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/razinkele/PyPath" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    razinkele/PyPath
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="PyPath EwE Documentation" class="md-nav__button md-logo" aria-label="PyPath EwE Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    PyPath EwE Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/razinkele/PyPath" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    razinkele/PyPath
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../whats-new/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What's New
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/core/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Core (Ecopath/Ecosim)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/io/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    I/O
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/spatial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Spatial (Ecospace)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/ibm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IBM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../parity/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Parity with EwE 6, EwE-F and Rpath
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ecological Network Analysis
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ecological Network Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#quick-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quick start
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-flow-network" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The flow network
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#four-throughputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Four throughputs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ascendency-capacity-and-overhead" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ascendency, capacity and overhead
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cycling-finns-indices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cycling: Finn's indices
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#average-path-length" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Average path length
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#indirect-and-direct-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Indirect and direct flow
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#when-an-index-is-not-defined" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When an index is not defined
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#transfer-efficiency" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transfer efficiency
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ecosystem-maturity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ecosystem maturity
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#food-web-structure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Food-web structure
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-indices-were-checked-against" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the indices were checked against
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#in-the-app" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In the app
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#references" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        References
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ibm-parameterization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IBM Parameterization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../autofix/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Autofix & Crash Repair
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../performance-benchmarks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Examples
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/basic-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Basic Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/ewe-database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    EwE Database Loading
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/example-models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Example Models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/spatial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Spatial Modeling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/hydrodynamic-link/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hydrodynamic Model Link
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/ibm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Individual-Based Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#quick-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quick start
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-flow-network" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The flow network
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#four-throughputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Four throughputs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ascendency-capacity-and-overhead" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ascendency, capacity and overhead
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cycling-finns-indices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cycling: Finn's indices
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#average-path-length" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Average path length
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#indirect-and-direct-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Indirect and direct flow
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#when-an-index-is-not-defined" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When an index is not defined
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#transfer-efficiency" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transfer efficiency
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ecosystem-maturity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ecosystem maturity
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#food-web-structure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Food-web structure
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-indices-were-checked-against" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the indices were checked against
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#in-the-app" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In the app
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#references" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        References
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="ecological-network-analysis">Ecological Network Analysis<a class="headerlink" href="#ecological-network-analysis" title="Permanent link">&para;</a></h1>
+<p>PyPath turns a balanced Ecopath model into a flow network and computes the
+indices of ecological network analysis (ENA) from it: Ulanowicz's
+ascendency family, Finn's cycling indices, the average path length, the
+ratios of indirect to direct flow, EwE's total system throughput and B/TST,
+and the food web's structure. This page says what each index is, how PyPath
+computes it, what it was checked against, and where the app shows it.</p>
+<p>The indices are in <code>pypath.core.indicators</code> and <code>pypath.core.analysis</code>
+(API: <a href="../../api/core/#pypath.core.indicators.flow_analysis"><code>flow_analysis</code></a>,
+<a href="../../api/core/#pypath.core.indicators.flow_analysis_from_matrix"><code>flow_analysis_from_matrix</code></a>,
+<a href="../../api/core/#pypath.core.indicators.system_maturity"><code>system_maturity</code></a>,
+<a href="../../api/core/#pypath.core.analysis.calculate_network_indices"><code>calculate_network_indices</code></a>).
+pypath-ewe 1.35 completed the flow network (imports, every compartment
+balanced, EwE's TST); 1.36 added the cycling decomposition and the indirect /
+direct ratios, and 1.37 the <code>integral_matrix_defined</code> flag. The app shows
+the indices on the Analysis page's <strong>Network Analysis</strong> tab.</p>
+<h2 id="quick-start">Quick start<a class="headerlink" href="#quick-start" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath.core.ecopath</span><span class="w"> </span><span class="kn">import</span> <span class="n">rpath</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pypath.core.indicators</span><span class="w"> </span><span class="kn">import</span> <span class="n">flow_analysis</span><span class="p">,</span> <span class="n">system_maturity</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pypath.examples</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_example_model</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">rpath</span><span class="p">(</span><span class="n">load_example_model</span><span class="p">(</span><span class="s2">"Central_Baltic"</span><span class="p">))</span>
+
+<span class="n">fa</span> <span class="o">=</span> <span class="n">flow_analysis</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>      <span class="c1"># FlowAnalysis: the flow-matrix indices</span>
+<span class="n">sm</span> <span class="o">=</span> <span class="n">system_maturity</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>    <span class="c1"># SystemMaturityIndices: EwE's TST, B/TST, ...</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Finn cycling index  </span><span class="si">{</span><span class="n">fa</span><span class="o">.</span><span class="n">finn_cycling_index</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Relative ascendency </span><span class="si">{</span><span class="n">fa</span><span class="o">.</span><span class="n">relative_ascendency</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"EwE TST             </span><span class="si">{</span><span class="n">sm</span><span class="o">.</span><span class="n">total_system_throughput</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> t/km²/yr"</span><span class="p">)</span>
+</code></pre></div>
+<p>For the shipped Central Baltic model (1974) this gives:</p>
+<table>
+<thead>
+<tr>
+<th>Index</th>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Total system throughput, all flows (T..)</td>
+<td><code>fa.total_system_throughput</code></td>
+<td>6670.2 t/km²/yr</td>
+</tr>
+<tr>
+<td>Total throughflow</td>
+<td><code>fa.total_throughflow</code></td>
+<td>5186.6 t/km²/yr</td>
+</tr>
+<tr>
+<td>Ascendency</td>
+<td><code>fa.ascendency</code></td>
+<td>13174.4 flow bits</td>
+</tr>
+<tr>
+<td>Development capacity</td>
+<td><code>fa.capacity</code></td>
+<td>33549.2 flow bits</td>
+</tr>
+<tr>
+<td>Overhead</td>
+<td><code>fa.overhead</code></td>
+<td>20374.7 flow bits</td>
+</tr>
+<tr>
+<td>Relative ascendency (A/C)</td>
+<td><code>fa.relative_ascendency</code></td>
+<td>0.393</td>
+</tr>
+<tr>
+<td>Finn cycling index (FCI)</td>
+<td><code>fa.finn_cycling_index</code></td>
+<td>0.133</td>
+</tr>
+<tr>
+<td>Cycled throughflow (TSTc)</td>
+<td><code>fa.total_cycled_throughflow</code></td>
+<td>689.0 t/km²/yr</td>
+</tr>
+<tr>
+<td>Straight throughflow (TSTs)</td>
+<td><code>fa.total_straight_throughflow</code></td>
+<td>4497.6 t/km²/yr</td>
+</tr>
+<tr>
+<td>Finn cycling index on all flows (FCIb)</td>
+<td><code>fa.finn_cycling_index_all_flows</code></td>
+<td>0.103</td>
+</tr>
+<tr>
+<td>Average path length (APL)</td>
+<td><code>fa.average_path_length</code></td>
+<td>3.50</td>
+</tr>
+<tr>
+<td>Indirect / direct flow, realized</td>
+<td><code>fa.indirect_direct_ratio</code></td>
+<td>1.50</td>
+</tr>
+<tr>
+<td>Indirect / direct flow, output oriented</td>
+<td><code>fa.indirect_direct_ratio_output</code></td>
+<td>1.48</td>
+</tr>
+<tr>
+<td>Indirect / direct flow, input oriented</td>
+<td><code>fa.indirect_direct_ratio_input</code></td>
+<td>2.05</td>
+</tr>
+<tr>
+<td>EwE total system throughput</td>
+<td><code>sm.total_system_throughput</code></td>
+<td>5191.1 t/km²/yr</td>
+</tr>
+<tr>
+<td>Living biomass / EwE TST (B/TST)</td>
+<td><code>sm.b_tst_ratio</code></td>
+<td>0.0147 yr</td>
+</tr>
+</tbody>
+</table>
+<p>The groups that cycle most are the two detritus pools and microzooplankton
+(<code>fa.node_cycled_throughflow</code>: water-column detritus 250.7, microzooplankton
+180.6, sediment detritus 142.7 t/km²/yr).</p>
+<p>To analyse a network that does not come from Ecopath, pass its flow matrix
+to <code>flow_analysis_from_matrix(T, n_internal)</code>, laid out as described below.</p>
+<h2 id="the-flow-network">The flow network<a class="headerlink" href="#the-flow-network" title="Permanent link">&para;</a></h2>
+<p><code>flow_analysis</code> builds the matrix with <code>_build_flow_matrix</code> and passes it to
+<code>flow_analysis_from_matrix</code>.</p>
+<p><strong>Layout.</strong> <code>T[destination, source]</code>, the orientation of NetIndices' <code>Tij</code>.
+Rows and columns <code>0 .. n_internal - 1</code> are the internal compartments: the
+living groups, then the detritus pools (fleets are not compartments).
+Ulanowicz's three boundary nodes follow:</p>
+<ul>
+<li>row <code>n_internal</code>: the respiration sink;</li>
+<li>row <code>n_internal + 1</code>: the export sink;</li>
+<li>column <code>n_internal + 2</code>: the import source.</li>
+</ul>
+<p><strong>Flows.</strong></p>
+<ul>
+<li>Consumption: <code>DC[prey, pred] * Q[pred]</code>, with <code>Q = QB * B</code>. Where a
+  predator's diet takes more than all of its intake from internal groups,
+  the excess goes to export (logged).</li>
+<li>A living group's deaths and egestion, <code>M0 * B + Unassim * Q</code>, go to the
+  detritus pools in its <code>DetFate</code> fractions.</li>
+<li>Discards go from the group to the detritus pools in the fractions of the
+  fleet's <code>DetFate</code> row; landings go to export.</li>
+<li>Detritus a pool passes on to other pools follows the routing of the
+  model's <code>compat</code> (EwE's or Rpath's).</li>
+<li>Respiration, <code>(1 - Unassim) * Q - P</code>, goes to the respiration sink for
+  every group with consumption (<code>QB * B &gt; 0</code>). A producer without a Q/B has
+  none, so its production enters as net primary production. A producer
+  given a Q/B gets respiration and egestion but no consumption inflow, so
+  its compartment does not balance, and nothing is logged: leave producers'
+  Q/B empty.</li>
+<li>To the export sink: landings, emigration (<code>Emigration</code> plus <code>EmigRate * B</code>),
+  positive biomass accumulation, any share of deaths, egestion or discards
+  that a fate leaves unrouted, and each detritus pool's remainder. A group
+  whose fate row is all zero (EcoBase imports and new models can leave it
+  empty) sends all of it to the first detritus pool instead, with a log
+  message.</li>
+<li>From the import column: a producer's production <code>PB * B</code>, the share of a
+  consumer's diet taken from outside the model (the diet's import row, or a
+  diet column summing below 1), immigration, negative biomass accumulation
+  and detritus import (<code>DetInput</code>).</li>
+</ul>
+<p>With these flows every compartment of a balanced model balances (inflow,
+imports included, equals outflow) as long as no flow comes out negative
+and no producer has a Q/B (see above).
+Flows that would (<code>M0 &lt; 0</code> where EE &gt; 1, negative respiration, a pool eaten
+beyond its inflow, a diet column summing above 1) are left out and logged
+with a warning, and the compartments they belong to then do not balance.</p>
+<p><strong>Group order.</strong> The flow analysis needs the groups in block order: living
+groups, then detritus, then fleets. Ecopath balances groups in any order,
+but <code>flow_analysis</code>, <code>finn_cycling_index</code> and <code>system_maturity</code> raise
+<code>ValueError</code> for a model in another order (Ecosim refuses such models too).
+Reorder the groups before analysing such a model.</p>
+<h2 id="four-throughputs">Four throughputs<a class="headerlink" href="#four-throughputs" title="Permanent link">&para;</a></h2>
+<p>Four totals carry the name "throughput" in PyPath. They measure different
+things:</p>
+<table>
+<thead>
+<tr>
+<th>Total</th>
+<th>Where</th>
+<th>Definition</th>
+<th>Central Baltic</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>All flows, T..</td>
+<td><code>FlowAnalysis.total_system_throughput</code></td>
+<td>every entry of the flow matrix, imports, exports and respiration included (NetIndices' <code>T..</code>)</td>
+<td>6670.2</td>
+</tr>
+<tr>
+<td>Total throughflow</td>
+<td><code>FlowAnalysis.total_throughflow</code></td>
+<td>the internal compartments' outflows, sinks included (NetIndices' <code>TST</code>)</td>
+<td>5186.6</td>
+</tr>
+<tr>
+<td>EwE TST</td>
+<td><code>SystemMaturityIndices.total_system_throughput</code></td>
+<td>consumption + exports + flows into detritus + respiration, as EwE's Ecopath Statistics report it</td>
+<td>5191.1</td>
+</tr>
+<tr>
+<td>Consumption + production</td>
+<td><code>NetworkIndices.total_throughput</code></td>
+<td><code>Σ (QB·B + PB·B)</code> over the living groups</td>
+<td>4366.5</td>
+</tr>
+</tbody>
+</table>
+<p>T.. is what ascendency and capacity are computed from. Total throughflow is
+the denominator of Finn's cycling index and the numerator of the path
+length. EwE's TST is a different sum (<code>ewe_total_system_throughput</code>): it adds
+consumption, exports, flows into detritus and respiration, so it counts
+discards twice (in the catch and as flow to detritus) and nets immigration
+against export. For Central Baltic it comes out close to the total
+throughflow, but the two are not the same quantity. The fourth is a quick
+sum that no reference defines; the app shows it as "Consumption +
+production, living groups".</p>
+<h2 id="ascendency-capacity-and-overhead">Ascendency, capacity and overhead<a class="headerlink" href="#ascendency-capacity-and-overhead" title="Permanent link">&para;</a></h2>
+<p>From the flow matrix, with <code>T_i.</code> the row sums (inflow to <code>i</code>), <code>T_.j</code> the
+column sums (outflow from <code>j</code>) and <code>T..</code> the total, in log base 2, as
+NetIndices computes them (see Ulanowicz, 2004, for the methods):</p>
+<div class="highlight"><pre><span></span><code>Ascendency      A = Σ_ij T_ij · log2( T_ij · T.. / (T_i. · T_.j) )
+Capacity        C = −Σ_ij T_ij · log2( T_ij / T.. )
+Overhead        Φ = C − A
+Relative ascendency = A / C
+</code></pre></div>
+<p>The units are flow × bits. Ascendency measures how organised the flows are;
+overhead is the reserve of redundant, parallel and dissipative flows (on its
+symmetry see Ulanowicz &amp; Norden, 1990). Christensen (1995) discusses such
+indices as measures of ecosystem maturity.</p>
+<div class="admonition note">
+<p class="admonition-title">Boundary nodes matter</p>
+<p>How the boundary flows are split into nodes changes A and Φ: merging two
+kinds of export into one sink row changes the ascendency. PyPath uses one
+respiration sink, one export sink and one import source. Compare values
+across models built the same way, not with numbers from software that
+splits the boundary differently.</p>
+</div>
+<h2 id="cycling-finns-indices">Cycling: Finn's indices<a class="headerlink" href="#cycling-finns-indices" title="Permanent link">&para;</a></h2>
+<p>Finn (1976) splits each compartment's throughflow into a cycled part (flow
+that comes back to the compartment it left) and a straight part. With the
+output-oriented flow intensities <code>G_ij = T_ij / T_j</code> (flow from <code>j</code> to <code>i</code>
+over <code>j</code>'s throughflow, internal flows only) and the integral flow matrix
+<code>N = (I − G)^-1</code>:</p>
+<div class="highlight"><pre><span></span><code>cycled throughflow of j   = (N_jj − 1) / N_jj · T_j
+TSTc  = Σ_j cycled throughflow of j          (total cycled throughflow)
+TSTs  = total throughflow − TSTc             (straight throughflow)
+FCI   = TSTc / total throughflow             (Finn cycling index)
+FCIb  = TSTc / T..                           (the same over all flows)
+</code></pre></div>
+<p><code>T_j</code> is the compartment's throughflow, taken as its outflow (column sum,
+sinks included); at steady state it equals the inflow. FCI is the fraction
+of the throughflow that is recycled: near 0 for a linear chain, larger where
+detritus and microbial loops recycle material. FCIb uses all flows,
+imports included, as its denominator, so it is smaller. Each compartment's
+cycled throughflow is in <code>node_cycled_throughflow</code>; the entries sum to
+TSTc, so each one's share is its contribution to cycling.</p>
+<p><code>finn_cycling_index(model)</code> returns FCI alone.</p>
+<h2 id="average-path-length">Average path length<a class="headerlink" href="#average-path-length" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code>APL = total throughflow / total imports
+</code></pre></div>
+<p>The number of compartments a unit of inflow passes through, on average,
+before it leaves the system (Finn, 1976; NetIndices' <code>APL</code>). The imports are
+the flows from the import column into the compartments. Without imports the
+path length is not defined and is NaN. It is also
+<code>SystemMaturityIndices.mean_path_length</code>.</p>
+<h2 id="indirect-and-direct-flow">Indirect and direct flow<a class="headerlink" href="#indirect-and-direct-flow" title="Permanent link">&para;</a></h2>
+<p>Flow between two compartments can go straight (direct) or pass through
+other compartments first (indirect). Following enaR's <code>enaFlow</code> (Borrett &amp;
+Lau, 2014; on indirect effects in networks see Fath &amp; Patten, 1999), direct
+flow is <code>G</code> and indirect flow <code>N − I − G</code>:</p>
+<div class="highlight"><pre><span></span><code>realized          = Σ (N − I − G)·z / Σ G·z        z = the model's imports (enaR ID.F)
+output oriented   = Σ (N − I − G)   / Σ G          unit input to every compartment (ID.F.O)
+input oriented    = Σ (N' − I − G') / Σ G'         G'_ij = T_ij / T_i, N' = (I − G')^-1 (ID.F.I)
+</code></pre></div>
+<p>A ratio above 1 means more of the flow is indirect than direct. The realized
+ratio weighs the paths by where the model's own imports enter; the two
+idealized ones give every compartment a unit input, the input-oriented one
+with the intensities over the destination's throughflow. The realized ratio
+is NaN without imports.</p>
+<h2 id="when-an-index-is-not-defined">When an index is not defined<a class="headerlink" href="#when-an-index-is-not-defined" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>No imports:</strong> the average path length and the realized indirect /
+  direct ratio are NaN.</li>
+<li><strong>Singular <code>I − G</code>:</strong> a closed loop of internal flows that loses nothing
+  makes <code>I − G</code> singular, so <code>N</code> does not exist. Then
+  <code>integral_matrix_defined</code> is <code>False</code>: TSTc, each compartment's cycled
+  throughflow, FCI and FCIb hold zeros that are not results, TSTs equals the
+  total throughflow, and all three indirect / direct ratios are NaN. A
+  warning is logged once. With nothing to invert (no compartment or no
+  throughflow) the flag stays <code>True</code>.</li>
+<li><strong>Unbalanced matrix:</strong> the cycling decomposition, the path length and the
+  ratios assume a balanced network, as NetIndices and enaR do. A matrix
+  built from a balanced Ecopath model balances, with the exceptions in
+  <a href="#the-flow-network">The flow network</a>; for another one PyPath takes
+  each throughflow as the outflow, and the references do not define the
+  result.</li>
+<li><strong>Group order:</strong> see <a href="#the-flow-network">The flow network</a>.</li>
+</ul>
+<p>The app's Cycling and Indirect Flow Indices card shows an undefined index as
+a dash with the reason. The Flow Indices card is different: it shows Finn's
+cycling index as 0.0% both when the index is zero and when it could not be
+computed (for example, groups out of block order); the log then has a
+warning. Its mean transfer efficiency for such a model is computed over the
+wrong groups, without a warning (see <a href="#food-web-structure">Food-web structure</a>).</p>
+<h2 id="transfer-efficiency">Transfer efficiency<a class="headerlink" href="#transfer-efficiency" title="Permanent link">&para;</a></h2>
+<p><code>transfer_efficiency(model)</code> (also <code>FlowAnalysis.transfer_efficiency</code>) is a
+simplification by whole trophic levels: each living group goes into the bin
+<code>floor(TL)</code>, and for each bin <code>L</code> from 2 upward</p>
+<div class="highlight"><pre><span></span><code>TE[L] = consumption of bin-L groups by bin-(L+1) groups / consumption by bin-L groups
+</code></pre></div>
+<p>Groups are assigned whole trophic levels, so compare its values only with
+values computed the same way. Like the flow analysis it needs the groups in block order: it takes the
+first <code>NUM_LIVING</code> groups as the living ones.
+<code>NetworkIndices.transfer_efficiency</code> is the mean of the non-zero bins.</p>
+<h2 id="ecosystem-maturity">Ecosystem maturity<a class="headerlink" href="#ecosystem-maturity" title="Permanent link">&para;</a></h2>
+<p><code>system_maturity(model)</code> returns <code>SystemMaturityIndices</code>, after Odum's
+(1969) attributes of ecosystem development:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Definition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>total_system_throughput</code></td>
+<td>EwE's TST, as above</td>
+</tr>
+<tr>
+<td><code>total_biomass</code></td>
+<td>biomass of the living groups (detritus left out)</td>
+</tr>
+<tr>
+<td><code>b_tst_ratio</code></td>
+<td>living biomass / EwE TST, in years</td>
+</tr>
+<tr>
+<td><code>total_production</code></td>
+<td><code>Σ PB·B</code> over the living groups</td>
+</tr>
+<tr>
+<td><code>total_respiration</code></td>
+<td>producers (type 1): <code>PB·B·(1 − EE)</code>; every other living group, mixotrophs included: <code>QB·B·(1 − Unassim) − PB·B</code> (never below 0)</td>
+</tr>
+<tr>
+<td><code>net_production</code>, <code>pr_ratio</code></td>
+<td>production − respiration, production / respiration</td>
+</tr>
+<tr>
+<td><code>mean_path_length</code></td>
+<td>Finn's average path length, as above</td>
+</tr>
+</tbody>
+</table>
+<p>EwE's TST and B/TST were checked against EwE 6.7.144. The production and
+respiration totals are PyPath's own: the producer term <code>PB·B·(1 − EE)</code> is not
+EwE's, and the flow matrix gives a producer without a Q/B no respiration. Read P/R from
+them as a rough indicator, not as EwE's value.</p>
+<h2 id="food-web-structure">Food-web structure<a class="headerlink" href="#food-web-structure" title="Permanent link">&para;</a></h2>
+<p><code>calculate_network_indices(model)</code> in <code>pypath.core.analysis</code> returns
+<code>NetworkIndices</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Definition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>n_links</code></td>
+<td>diet entries above 0 (living and detritus prey, living predators)</td>
+</tr>
+<tr>
+<td><code>connectance</code></td>
+<td>links / (living groups)²</td>
+</tr>
+<tr>
+<td><code>linkage_density</code></td>
+<td>links / living groups</td>
+</tr>
+<tr>
+<td><code>omnivory_index</code></td>
+<td>mean over consumers with more than one prey of the diet-weighted variance of their prey's trophic levels</td>
+</tr>
+<tr>
+<td><code>system_omnivory</code></td>
+<td>the same variances weighted by each consumer's consumption</td>
+</tr>
+<tr>
+<td><code>mean_trophic_level</code>, <code>max_trophic_level</code></td>
+<td>biomass-weighted mean, and maximum, of the living groups' trophic levels</td>
+</tr>
+<tr>
+<td><code>total_biomass</code></td>
+<td>living and detritus biomass</td>
+</tr>
+<tr>
+<td><code>total_throughput</code></td>
+<td>consumption + production of the living groups (see <a href="#four-throughputs">Four throughputs</a>)</td>
+</tr>
+<tr>
+<td><code>transfer_efficiency</code></td>
+<td>mean of the non-zero transfer-efficiency bins</td>
+</tr>
+<tr>
+<td><code>finn_cycling_index</code></td>
+<td>Finn's FCI, as above</td>
+</tr>
+</tbody>
+</table>
+<p>The structure indices pick groups by type and work in any group order. The
+last two need block order: for a model in another order the cycling index is
+reported as 0 (a warning is logged), and the transfer efficiency takes the
+first <code>NUM_LIVING</code> groups as the living ones, so it is computed over the
+wrong groups (often 0, without a warning).</p>
+<p>Mixed trophic impacts and keystoneness (Libralato et al., 2006) are in the
+same module; see <a href="../../api/analysis/">Analysis</a>.</p>
+<h2 id="what-the-indices-were-checked-against">What the indices were checked against<a class="headerlink" href="#what-the-indices-were-checked-against" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Reference</th>
+<th>Test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ascendency, capacity, overhead and relative ascendency (NetIndices' total row), T.., total throughflow, TSTc, TSTs, FCI, FCIb, APL, idealized output ratio</td>
+<td>NetIndices 1.4.4.1 (Kones et al., 2009) on its two example networks, Takapoto and Cone Spring; relative tolerance 1e-10</td>
+<td><code>tests/test_ena_reference.py</code></td>
+</tr>
+<tr>
+<td>Cycling decomposition and all three indirect / direct ratios</td>
+<td>a two-compartment network worked by hand with enaR's definitions; the singular and no-import cases</td>
+<td><code>tests/test_ena_indirect_cycling.py</code></td>
+</tr>
+<tr>
+<td>The flow matrix</td>
+<td>every compartment balances, the import column holds exactly the imports, the detritus pools' EE match the model, no negative flows, discards and migration reach their pools and the boundary</td>
+<td><code>tests/test_ena_flow_balance.py</code></td>
+</tr>
+<tr>
+<td>EwE's TST, B/TST and connectance</td>
+<td>EwE 6.7.144's Ecopath Statistics on test models, relative tolerance 1e-6 (the databases are not in the repository; the test skips without them)</td>
+<td><code>tests/test_ewe_ecopath_stats.py</code></td>
+</tr>
+</tbody>
+</table>
+<p>The NetIndices numbers are regenerated with
+<code>tests/data/ena_reference/make_netindices_reference.R</code>. enaR itself was not
+run: its definitions were coded and checked on the hand-worked network.</p>
+<h2 id="in-the-app">In the app<a class="headerlink" href="#in-the-app" title="Permanent link">&para;</a></h2>
+<p>The Analysis page's <strong>Network Analysis</strong> tab shows:</p>
+<ul>
+<li><strong>System Indices:</strong> "Consumption + production, living groups"; EwE's total
+  system throughput; living biomass / total throughput (EwE); living biomass;
+  mean and maximum trophic level; mean and system omnivory.</li>
+<li><strong>Flow Indices:</strong> Finn cycling index, mean transfer efficiency,
+  connectance, linkage density, number of links.</li>
+<li><strong>Cycling and Indirect Flow Indices:</strong> total, cycled and straight
+  throughflow, FCIb, average path length and the three indirect / direct
+  ratios.</li>
+<li><strong>Cycled Throughflow by Group:</strong> for each group whose throughflow cycles,
+  its cycled throughflow and its
+  share of the total.</li>
+</ul>
+<h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>
+<p>Borrett, S. R., &amp; Lau, M. K. (2014). enaR: An R package for Ecosystem
+Network Analysis. <em>Methods in Ecology and Evolution</em>, 5, 1206–1213.
+<a href="https://doi.org/10.1111/2041-210X.12282">https://doi.org/10.1111/2041-210X.12282</a></p>
+<p>Christensen, V. (1995). Ecosystem maturity — towards quantification.
+<em>Ecological Modelling</em>, 77, 3–32.
+<a href="https://doi.org/10.1016/0304-3800(93)E0073-C">https://doi.org/10.1016/0304-3800(93)E0073-C</a></p>
+<p>Fath, B. D., &amp; Patten, B. C. (1999). Review of the foundations of network
+environ analysis. <em>Ecosystems</em>, 2, 167–179.
+<a href="https://doi.org/10.1007/s100219900067">https://doi.org/10.1007/s100219900067</a></p>
+<p>Finn, J. T. (1976). Measures of ecosystem structure and function derived
+from analysis of flows. <em>Journal of Theoretical Biology</em>, 56, 363–380.
+<a href="https://doi.org/10.1016/S0022-5193(76)80080-X">https://doi.org/10.1016/S0022-5193(76)80080-X</a></p>
+<p>Kones, J. K., Soetaert, K., van Oevelen, D., &amp; Owino, J. O. (2009). Are
+network indices robust indicators of food web functioning? A Monte Carlo
+approach. <em>Ecological Modelling</em>, 220, 370–382.
+<a href="https://doi.org/10.1016/j.ecolmodel.2008.10.012">https://doi.org/10.1016/j.ecolmodel.2008.10.012</a></p>
+<p>Libralato, S., Christensen, V., &amp; Pauly, D. (2006). A method for identifying
+keystone species in food web models. <em>Ecological Modelling</em>, 195,
+153–171. <a href="https://doi.org/10.1016/j.ecolmodel.2005.11.029">https://doi.org/10.1016/j.ecolmodel.2005.11.029</a></p>
+<p>Odum, E. P. (1969). The strategy of ecosystem development. <em>Science</em>,
+164(3877), 262–270. <a href="https://doi.org/10.1126/science.164.3877.262">https://doi.org/10.1126/science.164.3877.262</a></p>
+<p>Ulanowicz, R. E. (2004). Quantitative methods for ecological network
+analysis. <em>Computational Biology and Chemistry</em>, 28, 321–339.
+<a href="https://doi.org/10.1016/j.compbiolchem.2004.09.001">https://doi.org/10.1016/j.compbiolchem.2004.09.001</a></p>
+<p>Ulanowicz, R. E., &amp; Norden, J. S. (1990). Symmetrical overhead in flow
+networks. <em>International Journal of Systems Science</em>, 21, 429–437.
+<a href="https://doi.org/10.1080/00207729008910372">https://doi.org/10.1080/00207729008910372</a></p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "search.highlight", "content.code.copy", "content.tabs.link"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
