@@ -836,6 +836,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#mixed-trophic-impacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mixed trophic impacts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#keystoneness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keystoneness
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-the-indices-were-checked-against" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1345,6 +1367,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#mixed-trophic-impacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mixed trophic impacts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#keystoneness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keystoneness
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-the-indices-were-checked-against" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1402,7 +1446,7 @@
 indices of ecological network analysis (ENA) from it: Ulanowicz's
 ascendency family, Finn's cycling indices, the average path length, the
 ratios of indirect to direct flow, EwE's total system throughput and B/TST,
-and the food web's structure. This page says what each index is, how PyPath
+the food web's structure, mixed trophic impacts and keystoneness. This page says what each index is, how PyPath
 computes it, what it was checked against, and where the app shows it.</p>
 <p>The indices are in <code>pypath.core.indicators</code> and <code>pypath.core.analysis</code>
 (API: <a href="../../api/core/#pypath.core.indicators.flow_analysis"><code>flow_analysis</code></a>,
@@ -1550,31 +1594,44 @@ Ulanowicz's three boundary nodes follow:</p>
 <li>Respiration, <code>(1 - Unassim) * Q - P</code>, goes to the respiration sink for
   every group with consumption (<code>QB * B &gt; 0</code>). A producer without a Q/B has
   none, so its production enters as net primary production. A producer
-  given a Q/B gets respiration and egestion but no consumption inflow, so
-  its compartment does not balance, and nothing is logged: leave producers'
-  Q/B empty.</li>
+  given a Q/B gets respiration when that is positive, and Ecopath sends its
+  egestion to detritus.</li>
 <li>To the export sink: landings, emigration (<code>Emigration</code> plus <code>EmigRate * B</code>),
   positive biomass accumulation, any share of deaths, egestion or discards
   that a fate leaves unrouted, and each detritus pool's remainder. A group
   whose fate row is all zero (EcoBase imports and new models can leave it
   empty) sends all of it to the first detritus pool instead, with a log
   message.</li>
-<li>From the import column: a producer's production <code>PB * B</code>, the share of a
+<li>From the import column: a producer's production <code>PB * B</code> (for a producer
+  given a Q/B, what it sends out: production, egestion and any positive
+  respiration, which is its consumption when <code>(1 - Unassim) * Q &gt;= P</code>), the
+  share of a
   consumer's diet taken from outside the model (the diet's import row, or a
   diet column summing below 1), immigration, negative biomass accumulation
   and detritus import (<code>DetInput</code>).</li>
 </ul>
 <p>With these flows every compartment of a balanced model balances (inflow,
-imports included, equals outflow) as long as no flow comes out negative
-and no producer has a Q/B (see above).
+imports included, equals outflow) as long as no flow comes out negative.
 Flows that would (<code>M0 &lt; 0</code> where EE &gt; 1, negative respiration, a pool eaten
 beyond its inflow, a diet column summing above 1) are left out and logged
 with a warning, and the compartments they belong to then do not balance.</p>
-<p><strong>Group order.</strong> The flow analysis needs the groups in block order: living
-groups, then detritus, then fleets. Ecopath balances groups in any order,
-but <code>flow_analysis</code>, <code>finn_cycling_index</code> and <code>system_maturity</code> raise
-<code>ValueError</code> for a model in another order (Ecosim refuses such models too).
-Reorder the groups before analysing such a model.</p>
+<p><strong>Group order.</strong> Ecopath balances groups in any order. <code>flow_analysis</code>
+needs them in block order (living groups, then detritus, then fleets) and
+raises <code>ValueError</code> otherwise: its per-compartment results, such as each
+group's cycled throughflow, are indexed by position. Ecosim refuses such
+models too. <code>finn_cycling_index</code>, <code>transfer_efficiency</code>, <code>system_maturity</code>
+and <code>calculate_network_indices</code> work in any order: they put the model in
+block order first, keeping each block's own order, which does not change
+their values (they return no per-group results).</p>
+<div class="admonition note">
+<p class="admonition-title">pypath-ewe 1.37.0 and earlier</p>
+<p>In these versions a producer given a Q/B imports only its production,
+so its compartment does not balance; <code>finn_cycling_index</code> and
+<code>system_maturity</code> raise for a model out of block order (and
+<code>calculate_network_indices</code> reports 0.0 for its cycling index), and
+transfer efficiency takes the first <code>NUM_LIVING</code> groups as the living
+ones.</p>
+</div>
 <h2 id="four-throughputs">Four throughputs<a class="headerlink" href="#four-throughputs" title="Permanent link">&para;</a></h2>
 <p>Four totals carry the name "throughput" in PyPath. They measure different
 things:</p>
@@ -1699,8 +1756,8 @@ is NaN without imports.</p>
   throughflow) the flag stays <code>True</code>.</li>
 <li><strong>Unbalanced matrix:</strong> the cycling decomposition, the path length and the
   ratios assume a balanced network, as NetIndices and enaR do. A matrix
-  built from a balanced Ecopath model balances, with the exceptions in
-  <a href="#the-flow-network">The flow network</a>; for another one PyPath takes
+  built from a balanced Ecopath model balances unless a flow comes out
+  negative (see <a href="#the-flow-network">The flow network</a>); for another one PyPath takes
   each throughflow as the outflow, and the references do not define the
   result.</li>
 <li><strong>Group order:</strong> see <a href="#the-flow-network">The flow network</a>.</li>
@@ -1708,18 +1765,16 @@ is NaN without imports.</p>
 <p>The app's Cycling and Indirect Flow Indices card shows an undefined index as
 a dash with the reason. The Flow Indices card is different: it shows Finn's
 cycling index as 0.0% both when the index is zero and when it could not be
-computed (for example, groups out of block order); the log then has a
-warning. Its mean transfer efficiency for such a model is computed over the
-wrong groups, without a warning (see <a href="#food-web-structure">Food-web structure</a>).</p>
+computed; the log then has a warning.</p>
 <h2 id="transfer-efficiency">Transfer efficiency<a class="headerlink" href="#transfer-efficiency" title="Permanent link">&para;</a></h2>
-<p><code>transfer_efficiency(model)</code> (also <code>FlowAnalysis.transfer_efficiency</code>) is a
+<p><code>transfer_efficiency(model)</code> (also <code>FlowAnalysis.transfer_efficiency</code>, for a
+model in block order) is a
 simplification by whole trophic levels: each living group goes into the bin
 <code>floor(TL)</code>, and for each bin <code>L</code> from 2 upward</p>
 <div class="highlight"><pre><span></span><code>TE[L] = consumption of bin-L groups by bin-(L+1) groups / consumption by bin-L groups
 </code></pre></div>
 <p>Groups are assigned whole trophic levels, so compare its values only with
-values computed the same way. Like the flow analysis it needs the groups in block order: it takes the
-first <code>NUM_LIVING</code> groups as the living ones.
+values computed the same way. It works in any group order.
 <code>NetworkIndices.transfer_efficiency</code> is the mean of the non-zero bins.</p>
 <h2 id="ecosystem-maturity">Ecosystem maturity<a class="headerlink" href="#ecosystem-maturity" title="Permanent link">&para;</a></h2>
 <p><code>system_maturity(model)</code> returns <code>SystemMaturityIndices</code>, after Odum's
@@ -1764,8 +1819,8 @@ first <code>NUM_LIVING</code> groups as the living ones.
 </table>
 <p>EwE's TST and B/TST were checked against EwE 6.7.144. The production and
 respiration totals are PyPath's own: the producer term <code>PB·B·(1 − EE)</code> is not
-EwE's, and the flow matrix gives a producer without a Q/B no respiration. Read P/R from
-them as a rough indicator, not as EwE's value.</p>
+EwE's, and the flow matrix gives a producer without a Q/B no respiration.
+Read P/R from them as a rough indicator, not as EwE's value.</p>
 <h2 id="food-web-structure">Food-web structure<a class="headerlink" href="#food-web-structure" title="Permanent link">&para;</a></h2>
 <p><code>calculate_network_indices(model)</code> in <code>pypath.core.analysis</code> returns
 <code>NetworkIndices</code>:</p>
@@ -1819,13 +1874,46 @@ them as a rough indicator, not as EwE's value.</p>
 </tr>
 </tbody>
 </table>
-<p>The structure indices pick groups by type and work in any group order. The
-last two need block order: for a model in another order the cycling index is
-reported as 0 (a warning is logged), and the transfer efficiency takes the
-first <code>NUM_LIVING</code> groups as the living ones, so it is computed over the
-wrong groups (often 0, without a warning).</p>
-<p>Mixed trophic impacts and keystoneness (Libralato et al., 2006) are in the
-same module; see <a href="../../api/analysis/">Analysis</a>.</p>
+<p>All of them work in any group order: the structure indices pick groups by
+type, and the last two are computed on the model put in block order. If
+the cycling index cannot be computed it is reported as 0, with a warning.</p>
+<h2 id="mixed-trophic-impacts">Mixed trophic impacts<a class="headerlink" href="#mixed-trophic-impacts" title="Permanent link">&para;</a></h2>
+<p><code>mixed_trophic_impacts(model)</code> in <code>pypath.core.analysis</code> gives the total
+(direct and indirect) impact of each group on every other group, fleets
+included, as Rpath 1.2.0's <code>MTI()</code> computes it (checked to 1e-7; see
+below). The direct impact of group <code>i</code> on group <code>j</code> is</p>
+<div class="highlight"><pre><span></span><code>direct[i, j] = D[i, j] - FC[j, i]
+</code></pre></div>
+<p><code>D[i, j]</code> is the share of <code>j</code>'s diet that is <code>i</code> among the model's own
+groups: the diet without its import row, each column rescaled to sum to 1
+(unlike the raw <code>DC</code> the flow matrix uses; a diet of 0.35, 0.35 and 0.30
+import becomes 0.5 and 0.5). A fleet's "diet" is its landings, rescaled the
+same way. <code>FC[j, i]</code> is the share of <code>j</code>'s outflow that <code>i</code> takes: <code>i</code>'s
+consumption of <code>j</code> (<code>B·QB</code> times the rescaled diet), or its landings plus
+discards of <code>j</code> if <code>i</code> is a fleet. Detritus is never a predator. The total
+impact is</p>
+<div class="highlight"><pre><span></span><code>MTI = pinv(I - direct) - I
+</code></pre></div>
+<p>with each detritus group's impact on itself set to 0; the pseudo-inverse
+uses the tolerance of R's <code>MASS::ginv</code>, as Rpath does. The result is a
+matrix <code>[impacting, impacted]</code> over every group in model order;
+<code>direct_impact_matrix(model)</code> returns the direct part. Positive values mean
+the impacted group gains.</p>
+<h2 id="keystoneness">Keystoneness<a class="headerlink" href="#keystoneness" title="Permanent link">&para;</a></h2>
+<p><code>keystoneness_index(model)</code> is Libralato et al.'s (2006) keystoneness
+index, one value per group in model order:</p>
+<div class="highlight"><pre><span></span><code>eps_i = sqrt( sum over the other living groups j of MTI[i, j]^2 )
+p_i   = B_i / (total living biomass)
+KS_i  = log10( eps_i * (1 - p_i) )
+</code></pre></div>
+<p><code>eps_i</code> is the group's overall effect: its impact on itself, on detritus
+and on fleets is left out. A high value marks a group whose effect is large
+for its biomass. Detritus and fleets get NaN, and so does a living group
+with no overall effect (its logarithm is undefined). The paper's logarithm
+base was not checked; it changes the scale only, not the ranking or the
+sign. Pass a computed MTI matrix as <code>mti=</code> to reuse it.</p>
+<p>For Central Baltic the highest values are cod (the "Cod 2 / Cod 3" group,
+0.011), adult sprat (-0.003) and <em>Pseudocalanus</em> (-0.229).</p>
 <h2 id="what-the-indices-were-checked-against">What the indices were checked against<a class="headerlink" href="#what-the-indices-were-checked-against" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1848,8 +1936,18 @@ same module; see <a href="../../api/analysis/">Analysis</a>.</p>
 </tr>
 <tr>
 <td>The flow matrix</td>
-<td>every compartment balances, the import column holds exactly the imports, the detritus pools' EE match the model, no negative flows, discards and migration reach their pools and the boundary</td>
+<td>every compartment balances (a producer given a Q/B included), the import column holds exactly the imports, the detritus pools' EE match the model, no negative flows, discards and migration reach their pools and the boundary</td>
 <td><code>tests/test_ena_flow_balance.py</code></td>
+</tr>
+<tr>
+<td>Group order</td>
+<td>the same model in block order and with its blocks interleaved two ways (four trophic levels, two detritus pools passing detritus, a mixotroph, two fleets, both <code>compat</code> values) gives the same Finn's cycling index, transfer efficiency and maturity indices to 1e-10; <code>flow_analysis</code> still refuses</td>
+<td><code>tests/test_network_indices_any_order.py</code></td>
+</tr>
+<tr>
+<td>Mixed trophic impacts, fleets included</td>
+<td>Rpath 1.2.0's <code>MTI()</code> on its REco model, as shipped and with seals taking 30 % of their diet as import; relative tolerance 1e-7</td>
+<td><code>tests/test_mti_rpath.py</code></td>
 </tr>
 <tr>
 <td>EwE's TST, B/TST and connectance</td>
@@ -1860,7 +1958,8 @@ same module; see <a href="../../api/analysis/">Analysis</a>.</p>
 </table>
 <p>The NetIndices numbers are regenerated with
 <code>tests/data/ena_reference/make_netindices_reference.R</code>. enaR itself was not
-run: its definitions were coded and checked on the hand-worked network.</p>
+run: its definitions were coded and checked on the hand-worked network.
+Keystoneness has not been checked against EwE's own values.</p>
 <h2 id="in-the-app">In the app<a class="headerlink" href="#in-the-app" title="Permanent link">&para;</a></h2>
 <p>The Analysis page's <strong>Network Analysis</strong> tab shows:</p>
 <ul>
@@ -1876,6 +1975,9 @@ run: its definitions were coded and checked on the hand-worked network.</p>
   its cycled throughflow and its
   share of the total.</li>
 </ul>
+<p>The <strong>Trophic Impacts</strong> tab shows the mixed trophic impacts as a heat map,
+and the <strong>Keystoneness</strong> tab plots each living group's keystoneness against
+the log of its biomass.</p>
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>
 <p>Borrett, S. R., &amp; Lau, M. K. (2014). enaR: An R package for Ecosystem
 Network Analysis. <em>Methods in Ecology and Evolution</em>, 5, 1206–1213.
