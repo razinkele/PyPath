@@ -35,7 +35,12 @@ from pypath.core.analysis import (
     keystoneness_index,
     mixed_trophic_impacts,
 )
-from pypath.core.indicators import FlowAnalysis, flow_analysis
+from pypath.core.indicators import (
+    FlowAnalysis,
+    SystemMaturityIndices,
+    flow_analysis,
+    system_maturity,
+)
 from pypath.core.plotting import (
     plot_foodweb,
     plot_trophic_spectrum,
@@ -112,6 +117,33 @@ NOT_DEFINED = "\u2014"
 
 def _is_number(value) -> bool:
     return value is not None and np.isfinite(value)
+
+
+def ewe_statistics_rows(
+    sm: SystemMaturityIndices | None,
+) -> list[tuple[str, str]]:
+    """EwE's total system throughput and biomass / throughput, formatted.
+
+    The values of EwE's Ecopath Statistics (consumption + exports + flows to
+    detritus + respiration; biomass without detritus), which the core checks
+    against EwE. ``sm`` is None when they could not be calculated: each row
+    then shows a dash with the reason, as does a ratio without throughput.
+    """
+    tst_label = "Total system throughput (EwE)"
+    ratio_label = "Living biomass / total throughput (EwE)"
+    if sm is None:
+        failed = f"{NOT_DEFINED} (could not be calculated)"
+        return [(tst_label, failed), (ratio_label, failed)]
+    ratio = sm.b_tst_ratio
+    return [
+        (tst_label, f"{sm.total_system_throughput:.3f} t/km\u00b2/yr"),
+        (
+            ratio_label,
+            f"{ratio:.4f} yr"
+            if _is_number(ratio)
+            else f"{NOT_DEFINED} (no throughput)",
+        ),
+    ]
 
 
 def cycling_index_rows(fa: FlowAnalysis) -> list[tuple[str, str]]:
@@ -225,7 +257,7 @@ def analysis_ui():
                     "own imports, idealized for a unit input to every group). "
                     "Flows are those of the model's flow matrix, imports "
                     "included; FCIb divides the cycled throughflow by all of "
-                    "them, not by the System Indices' throughput. Finn's cycling "
+                    "them, not by either throughput in System Indices. Finn's cycling "
                     "index itself is in Flow Indices.",
                     class_="text-muted small",
                 ),
@@ -438,6 +470,18 @@ def analysis_server(
             logger.error("Error calculating network indices: %s", e, exc_info=True)
             return None
 
+    @reactive.calc
+    def get_system_maturity():
+        """EwE's Ecopath Statistics figures of the balanced model."""
+        model = get_balanced_model()
+        if model is None:
+            return None
+        try:
+            return system_maturity(model)
+        except Exception as e:
+            logger.error("Error calculating EwE statistics: %s", e, exc_info=True)
+            return None
+
     # Last calculation error, so status messages can distinguish "no balanced
     # model" from "the calculation failed".
     calc_error = reactive.Value(None)
@@ -505,7 +549,7 @@ def analysis_server(
         # NetworkIndices is a dataclass, access via attributes
         # Attribute names must match pypath.core.analysis.NetworkIndices
         system_attrs = [
-            ("total_throughput", "Total System Throughput", "t/km²/yr"),
+            ("total_throughput", "Consumption + production, living groups", "t/km²/yr"),
             ("total_biomass", "Total Biomass", "t/km²"),
             ("mean_trophic_level", "Mean Trophic Level (biomass-weighted)", ""),
             ("max_trophic_level", "Max Trophic Level", ""),
@@ -522,6 +566,11 @@ def analysis_server(
                             ui.tags.td(label), ui.tags.td(f"{value:.3f} {unit}".strip())
                         )
                     )
+            if attr == "total_throughput":
+                rows.extend(
+                    ui.tags.tr(ui.tags.td(label), ui.tags.td(value))
+                    for label, value in ewe_statistics_rows(get_system_maturity())
+                )
 
         if not rows:
             return ui.p("No system indices calculated.", class_="text-muted")
