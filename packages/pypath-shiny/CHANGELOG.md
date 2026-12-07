@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.31.2 (2026-12-07)
+
+### Bug Fixes
+
+- **app**: Show the living biomass in both summary boxes
+  ([`e1d39a6`](https://github.com/razinkele/PyPath/commit/e1d39a619e34ab1fd117a5a89a766072a474c605))
+
+
 ## v1.31.1 (2026-12-07)
 
 ### Bug Fixes
