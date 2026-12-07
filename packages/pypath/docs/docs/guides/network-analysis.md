@@ -4,7 +4,7 @@ PyPath turns a balanced Ecopath model into a flow network and computes the
 indices of ecological network analysis (ENA) from it: Ulanowicz's
 ascendency family, Finn's cycling indices, the average path length, the
 ratios of indirect to direct flow, EwE's total system throughput and B/TST,
-and the food web's structure. This page says what each index is, how PyPath
+the food web's structure, mixed trophic impacts and keystoneness. This page says what each index is, how PyPath
 computes it, what it was checked against, and where the app shows it.
 
 The indices are in `pypath.core.indicators` and `pypath.core.analysis`
@@ -90,32 +90,42 @@ Ulanowicz's three boundary nodes follow:
 - Respiration, `(1 - Unassim) * Q - P`, goes to the respiration sink for
   every group with consumption (`QB * B > 0`). A producer without a Q/B has
   none, so its production enters as net primary production. A producer
-  given a Q/B gets respiration and egestion but no consumption inflow, so
-  its compartment does not balance, and nothing is logged: leave producers'
-  Q/B empty.
+  given a Q/B gets respiration, and Ecopath sends its egestion to detritus,
+  so it counts as a consumer (below).
 - To the export sink: landings, emigration (`Emigration` plus `EmigRate * B`),
   positive biomass accumulation, any share of deaths, egestion or discards
   that a fate leaves unrouted, and each detritus pool's remainder. A group
   whose fate row is all zero (EcoBase imports and new models can leave it
   empty) sends all of it to the first detritus pool instead, with a log
   message.
-- From the import column: a producer's production `PB * B`, the share of a
+- From the import column: a producer's production `PB * B` (for a producer
+  given a Q/B, its consumption instead), the share of a
   consumer's diet taken from outside the model (the diet's import row, or a
   diet column summing below 1), immigration, negative biomass accumulation
   and detritus import (`DetInput`).
 
 With these flows every compartment of a balanced model balances (inflow,
-imports included, equals outflow) as long as no flow comes out negative
-and no producer has a Q/B (see above).
+imports included, equals outflow) as long as no flow comes out negative.
 Flows that would (`M0 < 0` where EE > 1, negative respiration, a pool eaten
 beyond its inflow, a diet column summing above 1) are left out and logged
 with a warning, and the compartments they belong to then do not balance.
 
-**Group order.** The flow analysis needs the groups in block order: living
-groups, then detritus, then fleets. Ecopath balances groups in any order,
-but `flow_analysis`, `finn_cycling_index` and `system_maturity` raise
-`ValueError` for a model in another order (Ecosim refuses such models too).
-Reorder the groups before analysing such a model.
+**Group order.** Ecopath balances groups in any order. `flow_analysis`
+needs them in block order (living groups, then detritus, then fleets) and
+raises `ValueError` otherwise: its per-compartment results, such as each
+group's cycled throughflow, are indexed by position. Ecosim refuses such
+models too. `finn_cycling_index`, `transfer_efficiency`, `system_maturity`
+and `calculate_network_indices` work in any order: they put the model in
+block order first, keeping each block's own order, which does not change
+their values (they return no per-group results).
+
+!!! note "pypath-ewe 1.37.0 and earlier"
+    In these versions a producer given a Q/B imports only its production,
+    so its compartment does not balance; `finn_cycling_index` and
+    `system_maturity` raise for a model out of block order (and
+    `calculate_network_indices` reports 0.0 for its cycling index), and
+    transfer efficiency takes the first `NUM_LIVING` groups as the living
+    ones.
 
 ## Four throughputs
 
@@ -234,8 +244,8 @@ is NaN without imports.
   throughflow) the flag stays `True`.
 - **Unbalanced matrix:** the cycling decomposition, the path length and the
   ratios assume a balanced network, as NetIndices and enaR do. A matrix
-  built from a balanced Ecopath model balances, with the exceptions in
-  [The flow network](#the-flow-network); for another one PyPath takes
+  built from a balanced Ecopath model balances unless a flow comes out
+  negative (see [The flow network](#the-flow-network)); for another one PyPath takes
   each throughflow as the outflow, and the references do not define the
   result.
 - **Group order:** see [The flow network](#the-flow-network).
@@ -243,13 +253,12 @@ is NaN without imports.
 The app's Cycling and Indirect Flow Indices card shows an undefined index as
 a dash with the reason. The Flow Indices card is different: it shows Finn's
 cycling index as 0.0% both when the index is zero and when it could not be
-computed (for example, groups out of block order); the log then has a
-warning. Its mean transfer efficiency for such a model is computed over the
-wrong groups, without a warning (see [Food-web structure](#food-web-structure)).
+computed; the log then has a warning.
 
 ## Transfer efficiency
 
-`transfer_efficiency(model)` (also `FlowAnalysis.transfer_efficiency`) is a
+`transfer_efficiency(model)` (also `FlowAnalysis.transfer_efficiency`, for a
+model in block order) is a
 simplification by whole trophic levels: each living group goes into the bin
 `floor(TL)`, and for each bin `L` from 2 upward
 
@@ -258,8 +267,7 @@ TE[L] = consumption of bin-L groups by bin-(L+1) groups / consumption by bin-L g
 ```
 
 Groups are assigned whole trophic levels, so compare its values only with
-values computed the same way. Like the flow analysis it needs the groups in block order: it takes the
-first `NUM_LIVING` groups as the living ones.
+values computed the same way. It works in any group order.
 `NetworkIndices.transfer_efficiency` is the mean of the non-zero bins.
 
 ## Ecosystem maturity
@@ -279,8 +287,8 @@ first `NUM_LIVING` groups as the living ones.
 
 EwE's TST and B/TST were checked against EwE 6.7.144. The production and
 respiration totals are PyPath's own: the producer term `PB·B·(1 − EE)` is not
-EwE's, and the flow matrix gives a producer without a Q/B no respiration. Read P/R from
-them as a rough indicator, not as EwE's value.
+EwE's, and the flow matrix gives a producer without a Q/B no respiration.
+Read P/R from them as a rough indicator, not as EwE's value.
 
 ## Food-web structure
 
@@ -300,14 +308,55 @@ them as a rough indicator, not as EwE's value.
 | `transfer_efficiency` | mean of the non-zero transfer-efficiency bins |
 | `finn_cycling_index` | Finn's FCI, as above |
 
-The structure indices pick groups by type and work in any group order. The
-last two need block order: for a model in another order the cycling index is
-reported as 0 (a warning is logged), and the transfer efficiency takes the
-first `NUM_LIVING` groups as the living ones, so it is computed over the
-wrong groups (often 0, without a warning).
+All of them work in any group order: the structure indices pick groups by
+type, and the last two are computed on the model put in block order. If
+the cycling index cannot be computed it is reported as 0, with a warning.
 
-Mixed trophic impacts and keystoneness (Libralato et al., 2006) are in the
-same module; see [Analysis](../api/analysis.md).
+## Mixed trophic impacts
+
+`mixed_trophic_impacts(model)` in `pypath.core.analysis` gives the total
+(direct and indirect) impact of each group on every other group, fleets
+included, as Rpath 1.2.0's `MTI()` computes it (checked to 1e-7; see
+below). The direct impact of group `i` on group `j` is
+
+```text
+direct[i, j] = DC[i, j] - FC[j, i]
+```
+
+the share of `j`'s diet that is `i` (a fleet's "diet" is its landings) less
+the share of `j`'s outflow that `i` takes (`i`'s consumption of `j`, or its
+landings plus discards of `j` if `i` is a fleet). Detritus is never a predator. The total impact is
+
+```text
+MTI = pinv(I - direct) - I
+```
+
+with each detritus group's impact on itself set to 0; the pseudo-inverse
+uses the tolerance of R's `MASS::ginv`, as Rpath does. The result is a
+matrix `[impacting, impacted]` over every group in model order;
+`direct_impact_matrix(model)` returns the direct part. Positive values mean
+the impacted group gains.
+
+## Keystoneness
+
+`keystoneness_index(model)` is Libralato et al.'s (2006) keystoneness
+index, one value per group in model order:
+
+```text
+eps_i = sqrt( sum over the other living groups j of MTI[i, j]^2 )
+p_i   = B_i / (total living biomass)
+KS_i  = log10( eps_i * (1 - p_i) )
+```
+
+`eps_i` is the group's overall effect: its impact on itself, on detritus
+and on fleets is left out. A high value marks a group whose effect is large
+for its biomass. Detritus and fleets get NaN, and so does a living group
+with no overall effect (its logarithm is undefined). The paper's logarithm
+base was not checked; it changes the scale only, not the ranking or the
+sign. Pass a computed MTI matrix as `mti=` to reuse it.
+
+For Central Baltic the highest values are cod (the "Cod 2 / Cod 3" group,
+0.011), adult sprat (-0.003) and *Pseudocalanus* (-0.229).
 
 ## What the indices were checked against
 
@@ -316,11 +365,13 @@ same module; see [Analysis](../api/analysis.md).
 | Ascendency, capacity, overhead and relative ascendency (NetIndices' total row), T.., total throughflow, TSTc, TSTs, FCI, FCIb, APL, idealized output ratio | NetIndices 1.4.4.1 (Kones et al., 2009) on its two example networks, Takapoto and Cone Spring; relative tolerance 1e-10 | `tests/test_ena_reference.py` |
 | Cycling decomposition and all three indirect / direct ratios | a two-compartment network worked by hand with enaR's definitions; the singular and no-import cases | `tests/test_ena_indirect_cycling.py` |
 | The flow matrix | every compartment balances, the import column holds exactly the imports, the detritus pools' EE match the model, no negative flows, discards and migration reach their pools and the boundary | `tests/test_ena_flow_balance.py` |
+| Mixed trophic impacts, fleets included | Rpath 1.2.0's `MTI()` on its REco model, as shipped and with seals taking 30 % of their diet as import; relative tolerance 1e-7 | `tests/test_mti_rpath.py` |
 | EwE's TST, B/TST and connectance | EwE 6.7.144's Ecopath Statistics on test models, relative tolerance 1e-6 (the databases are not in the repository; the test skips without them) | `tests/test_ewe_ecopath_stats.py` |
 
 The NetIndices numbers are regenerated with
 `tests/data/ena_reference/make_netindices_reference.R`. enaR itself was not
 run: its definitions were coded and checked on the hand-worked network.
+Keystoneness has not been checked against EwE's own values.
 
 ## In the app
 
@@ -337,6 +388,10 @@ The Analysis page's **Network Analysis** tab shows:
 - **Cycled Throughflow by Group:** for each group whose throughflow cycles,
   its cycled throughflow and its
   share of the total.
+
+The **Trophic Impacts** tab shows the mixed trophic impacts as a heat map,
+and the **Keystoneness** tab plots each living group's keystoneness against
+the log of its biomass.
 
 ## References
 
