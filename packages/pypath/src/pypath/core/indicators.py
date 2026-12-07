@@ -198,7 +198,8 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
     From the import column: a producer's production ``PB B`` (a producer
     without a Q/B has no respiration, so this is net primary production), the
     share of a consumer's consumption its diet does not take from internal
-    groups (the diet's import row and any shortfall of the column below 1),
+    groups (a producer given a Q/B counts as a consumer here: its egestion
+    reaches detritus in Ecopath, so it imports its consumption) (the diet's import row and any shortfall of the column below 1),
     immigration, negative biomass accumulation and detritus import
     (``DetInput``). Every compartment of a balanced model then balances,
     unless a flow comes out negative (below).
@@ -384,9 +385,12 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
 
     immigration = _group_array(rpath, "Immigration", n_internal)
     for i in range(n_living):
-        if types[i] == 1:
+        if types[i] == 1 and consumption[i] <= 0:
             _import(i, pb[i] * biomass[i], "primary production")
         elif consumption[i] > 0:
+            # A producer given a Q/B is treated as consuming from outside:
+            # rpath() sends B QB Unassim of it to detritus and the matrix
+            # gives it respiration, so it imports Q, not P, to balance
             # What the internal diet does not cover comes from the import;
             # an internal diet above 1 (EwE stores diets in single
             # precision, so by up to ~3e-8) leaves the excess as export

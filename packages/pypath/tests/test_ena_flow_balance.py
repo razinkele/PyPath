@@ -4,7 +4,8 @@ For a network analysis, every internal compartment must balance: what flows
 in (``T[i, :]``, the import column included) equals what flows out
 (``T[:, i]``). The import column carries:
 
-* primary production of producers;
+* primary production of producers (a producer given a Q/B imports its
+  consumption instead, like a consumer);
 * the share of a consumer's consumption its diet does not take from
   internal groups (the diet's import row and any shortfall of the column
   below 1);
@@ -66,7 +67,7 @@ def _imports(r, n):
     out = np.zeros(n)
     for i in range(r.NUM_LIVING):
         B, Q = r.Biomass[i], r.QB[i] * r.Biomass[i]
-        if r.type[i] == 1:
+        if r.type[i] == 1 and not Q > 0:
             out[i] += r.PB[i] * B  # primary production
         elif Q > 0:
             # what the internal diet leaves uncovered: the import row and
@@ -284,6 +285,25 @@ def test_mixotroph_takes_its_producer_share_from_the_import():
     assert T[1, n + 2] == pytest.approx(0.5 * 8.0 * 40.0)
     res, outflow, _ = _residual(r)
     np.testing.assert_allclose(res / np.maximum(outflow, 1e-12), 0.0, atol=1e-12)
+
+
+def test_producer_with_a_qb_imports_its_consumption():
+    """rpath() sends B QB Unassim of a producer given a Q/B to detritus and
+    the matrix gives it respiration, so it imports its consumption Q (not
+    its production P) to balance; the detritus pool's EE still match."""
+    params = create_rpath_params(["Phyto", "Zoo", "Detritus", "Trawl"], [1, 0, 2, 3])
+    params.model.loc[0, ["Biomass", "PB", "QB", "Unassim"]] = [2.0, 2.0, 4.0, 0.2]
+    params.model.loc[1, ["Biomass", "PB", "QB", "Unassim"]] = [0.4, 1.0, 5.0, 0.2]
+    params.model.loc[2, "Biomass"] = 10.0
+    params.diet.iloc[0, 2] = 0.5
+    params.diet.iloc[2, 2] = 0.5
+    params.model.loc[[0, 1, 3], "Detritus"] = 1.0
+    r = _balanced(params)
+    T, n = _build_flow_matrix(r)
+    assert T[0, n + 2] == pytest.approx(2.0 * 4.0)
+    _assert_balanced(r)
+    ee, expected = _detritus_ee(r)
+    np.testing.assert_allclose(ee, expected, rtol=1e-9)
 
 
 def _ordered_model(order):
