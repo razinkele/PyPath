@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.31.0 (2026-12-07)
+
+### Features
+
+- **analysis**: Show EwE's total system throughput and B/TST
+  ([`7f6d99c`](https://github.com/razinkele/PyPath/commit/7f6d99c752ae6177db5598ccd48f8557df8a1835))
+
+
 ## v1.30.1 (2026-12-07)
 
 ### Refactoring
