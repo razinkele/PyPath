@@ -110,6 +110,21 @@ def living_production_sum(biomass, pb, types) -> float:
     return float(np.nansum(biomass[living] * pb[living]))
 
 
+def diet_matrix_labels(model) -> Tuple[List[str], List[str]]:
+    """(prey row names, predator column names) of a balanced model's ``DC``.
+
+    Ecopath keeps the model's group order. ``DC`` has one row per group in
+    that order, fleets included (their rows stay zero), then an Import row;
+    and one column per living group (type below 2), in the same order. So
+    the labels come from the groups' types, not from the first
+    ``NUM_LIVING`` or ``NUM_LIVING + NUM_DEAD`` positions.
+    """
+    groups = [str(g) for g in model.Group]
+    types = np.asarray(model.type, dtype=float)[: len(groups)]
+    predators = [g for g, t in zip(groups, types) if t < 2]
+    return groups + ["Import"], predators
+
+
 def is_balanced_model(model) -> bool:
     """Check if model is a balanced Rpath model.
 

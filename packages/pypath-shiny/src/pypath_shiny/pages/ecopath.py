@@ -79,6 +79,7 @@ from .utils import (
     SHADE_DISCARDS,
     SHADE_LANDINGS,
     create_cell_styles,
+    diet_matrix_labels,
     format_dataframe_for_display,
     is_balanced_model,
     is_rpath_params,
@@ -241,14 +242,11 @@ def _recreate_params_from_model(model: Rpath) -> RpathParams:
     # Set types
     params.model["Type"] = types
 
-    # Reconstruct diet matrix from DC (diet composition).
-    # DC is (n_living + n_dead + 1, n_living): one row per prey group (living,
-    # then detritus) plus a trailing Import row; one column per living predator.
-    # Assign by name so non-canonical group ordering is handled.
-    nliving = model.NUM_LIVING
-    n_prey = model.NUM_LIVING + model.NUM_DEAD
-    prey_names = [str(g) for g in model.Group[:n_prey]] + ["Import"]
-    pred_names = [str(g) for g in model.Group[:nliving]]
+    # Reconstruct diet matrix from DC (diet composition), by name: DC rows
+    # follow every group in the model's order (fleets included) and end with
+    # Import; its columns are the living groups (type below 2), in order.
+    prey_names, pred_names = diet_matrix_labels(model)
+    nliving = len(pred_names)
     dc = np.asarray(model.DC, dtype=float)
     if dc.shape[0] >= len(prey_names) and dc.shape[1] >= nliving:
         diet = params.diet.set_index("Group")

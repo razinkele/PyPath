@@ -48,7 +48,11 @@ from pypath.core.plotting import (
 
 from pypath_shiny.components import download_icon
 from pypath_shiny.config import UI
-from pypath_shiny.pages.utils import is_balanced_model, living_biomass_sum
+from pypath_shiny.pages.utils import (
+    diet_matrix_labels,
+    is_balanced_model,
+    living_biomass_sum,
+)
 from pypath_shiny.services.cell_tables import as_cell_table
 from pypath_shiny.services.page_theme import page_themed
 from pypath_shiny.services.plotly_viz import (
@@ -117,6 +121,25 @@ NOT_DEFINED = "\u2014"
 
 def _is_number(value) -> bool:
     return value is not None and np.isfinite(value)
+
+
+def diet_matrix_frame(model) -> pd.DataFrame:
+    """A balanced model's diet matrix: prey in rows, predators in columns.
+
+    Rows are the living and detritus groups (fleets and Import left out),
+    columns the living groups, both picked by type: Ecopath keeps the
+    model's group order, so the first ``NUM_LIVING`` groups need not be the
+    living ones.
+    """
+    prey_names, pred_names = diet_matrix_labels(model)
+    types = np.asarray(model.type, dtype=float)[: len(prey_names) - 1]
+    rows = [i for i, t in enumerate(types) if t < 3]
+    dc = np.asarray(model.DC, dtype=float)
+    return pd.DataFrame(
+        dc[rows, : len(pred_names)],
+        index=[prey_names[i] for i in rows],
+        columns=pred_names,
+    )
 
 
 def living_biomass(model) -> float:
@@ -1011,14 +1034,7 @@ def analysis_server(
             return pd.DataFrame({"Message": ["No model available"]})
 
         try:
-            n_living = model.NUM_LIVING
-            n_bio = model.NUM_LIVING + model.NUM_DEAD
-            groups = model.Group
-            diet = pd.DataFrame(
-                model.DC[:n_bio, :n_living],
-                index=groups[:n_bio],
-                columns=groups[:n_living],
-            )
+            diet = diet_matrix_frame(model)
             # Each row is a prey: name it, as the table shows no index
             diet.insert(0, "Prey", diet.index)
             return diet
