@@ -351,3 +351,24 @@ def test_the_system_indices_card_is_wired_to_ewes_statistics():
     # the card's own sum is not EwE's TST and must not carry its name
     assert '"Total System Throughput"' not in source
     assert '"Consumption + production, living groups"' in source
+
+
+def test_the_biomass_row_counts_the_living_groups_only():
+    # the ratio beside it is EwE's living biomass / throughput: the row must
+    # show the same biomass, not the detritus-inclusive total
+    import numpy as np
+    from pypath.core.indicators import system_maturity
+
+    from pypath_shiny.pages.analysis import living_biomass
+
+    model = _balanced_example()
+    expected = float(np.sum(np.asarray(model.Biomass)[np.asarray(model.type) < 2]))
+    assert living_biomass(model) == expected
+    assert living_biomass(model) == system_maturity(model).total_biomass
+
+
+def test_the_system_indices_card_labels_the_living_biomass():
+    source = inspect.getsource(analysis_server)
+    assert '"Living biomass"' in source
+    assert '"Total Biomass"' not in source
+    assert "living_biomass(model)" in source
