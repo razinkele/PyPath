@@ -81,6 +81,20 @@ COLUMN_TOOLTIPS: Dict[str, str] = {
 # =============================================================================
 
 
+def living_biomass_sum(biomass, types) -> float:
+    """Biomass of the living groups (type below 2), detritus and fleets
+    left out.
+
+    Groups are picked by type, not position: Ecopath keeps the model's group
+    order. Biomass still to be estimated (NaN) is skipped. This is the
+    biomass EwE divides by its total system throughput ("Total biomass
+    (excluding detritus)").
+    """
+    biomass = np.asarray(biomass, dtype=float)
+    living = np.asarray(types, dtype=float)[: biomass.size] < 2
+    return float(np.nansum(biomass[living]))
+
+
 def is_balanced_model(model) -> bool:
     """Check if model is a balanced Rpath model.
 

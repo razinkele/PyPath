@@ -48,7 +48,7 @@ from pypath.core.plotting import (
 
 from pypath_shiny.components import download_icon
 from pypath_shiny.config import UI
-from pypath_shiny.pages.utils import is_balanced_model
+from pypath_shiny.pages.utils import is_balanced_model, living_biomass_sum
 from pypath_shiny.services.cell_tables import as_cell_table
 from pypath_shiny.services.page_theme import page_themed
 from pypath_shiny.services.plotly_viz import (
@@ -127,9 +127,7 @@ def living_biomass(model) -> float:
     the detritus pools too. Picked by type, as Ecopath keeps the model's
     group order.
     """
-    biomass = np.asarray(model.Biomass, dtype=float)
-    living = np.asarray(model.type, dtype=float)[: biomass.size] < 2
-    return float(np.sum(biomass[living]))
+    return living_biomass_sum(model.Biomass, model.type)
 
 
 def ewe_statistics_rows(
