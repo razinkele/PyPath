@@ -7,6 +7,8 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from pypath_shiny.pages.utils import living_biomass_sum
+
 
 def format_model_summary(params, include_diet: bool = True) -> pd.DataFrame:
     """Format model parameters as a summary table for export."""
@@ -45,9 +47,12 @@ def create_results_metadata(
             metadata["model_info"]["producers"] = int((type_col == 1).sum())
             metadata["model_info"]["detritus"] = int((type_col == 2).sum())
             metadata["model_info"]["fleets"] = int((type_col == 3).sum())
-        if "Biomass" in model_summary.columns:
-            metadata["model_info"]["total_biomass"] = float(
-                model_summary["Biomass"].sum()
+        if {"Biomass", "Type"} <= set(model_summary.columns):
+            # Living groups only, picked by type: detritus and fleets left out,
+            # as in the app's biomass boxes.
+            metadata["model_info"]["living_biomass"] = living_biomass_sum(
+                pd.to_numeric(model_summary["Biomass"], errors="coerce"),
+                pd.to_numeric(model_summary["Type"], errors="coerce"),
             )
 
     if simulation_output is not None:

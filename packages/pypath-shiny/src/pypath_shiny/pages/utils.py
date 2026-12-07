@@ -95,6 +95,21 @@ def living_biomass_sum(biomass, types) -> float:
     return float(np.nansum(biomass[living]))
 
 
+def living_production_sum(biomass, pb, types) -> float:
+    """Production (B x P/B) of the living groups (type below 2), detritus
+    and fleets left out.
+
+    Groups are picked by type, not position, as in ``living_biomass_sum``:
+    Ecopath keeps the model's group order, so the first ``NUM_LIVING`` rows
+    need not be the living groups. Values still to be estimated (NaN) are
+    skipped.
+    """
+    biomass = np.asarray(biomass, dtype=float)
+    pb = np.asarray(pb, dtype=float)[: biomass.size]
+    living = np.asarray(types, dtype=float)[: biomass.size] < 2
+    return float(np.nansum(biomass[living] * pb[living]))
+
+
 def is_balanced_model(model) -> bool:
     """Check if model is a balanced Rpath model.
 
