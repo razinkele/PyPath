@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+### Documentation
+
+- **docs**: New guide "Ecological Network Analysis": the flow network, the four throughputs,
+  ascendency, Finn's cycling indices, path length, indirect/direct ratios, maturity and food-web
+  structure, with what each was checked against; a parity row for EwE's Ecopath Statistics
+  ([#247](https://github.com/razinkele/PyPath/pull/247)). The guide also describes mixed trophic
+  impacts and keystoneness
+
 ## v1.37.0 (2026-12-07)
 
 ### Features
