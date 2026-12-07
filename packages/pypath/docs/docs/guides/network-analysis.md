@@ -57,7 +57,7 @@ For the shipped Central Baltic model (1974) this gives:
 
 The groups that cycle most are the two detritus pools and microzooplankton
 (`fa.node_cycled_throughflow`: water-column detritus 250.7, microzooplankton
-180.7, sediment detritus 142.7 t/km²/yr).
+180.6, sediment detritus 142.7 t/km²/yr).
 
 To analyse a network that does not come from Ecopath, pass its flow matrix
 to `flow_analysis_from_matrix(T, n_internal)`, laid out as described below.
