@@ -86,3 +86,20 @@ def test_the_export_metadata_leaves_out_biomass_without_types():
     info = create_results_metadata(model_summary=model)["model_info"]
     assert "living_biomass" not in info
     assert "total_biomass" not in info
+
+
+def test_a_block_ordered_model_keeps_its_total_production():
+    import pytest
+    from pypath.core.ecopath import rpath
+    from pypath.core.indicators import system_maturity
+
+    from pypath_shiny.pages.home import build_example_params
+    from pypath_shiny.pages.utils import living_production_sum
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = rpath(build_example_params())
+    n = model.NUM_LIVING
+    by_type = living_production_sum(model.Biomass, model.PB, model.type)
+    assert by_type == pytest.approx(np.sum(model.Biomass[:n] * model.PB[:n]))
+    assert by_type == pytest.approx(system_maturity(model).total_production)
