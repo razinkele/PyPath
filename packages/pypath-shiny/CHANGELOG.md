@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.31.5 (2026-12-07)
+
+### Bug Fixes
+
+- **app**: Pick the Results page groups by type
+  ([`61d3b3b`](https://github.com/razinkele/PyPath/commit/61d3b3b87a488736f5efc559fceceb96f1373a3f))
+
+
 ## v1.31.4 (2026-12-07)
 
 ### Bug Fixes
