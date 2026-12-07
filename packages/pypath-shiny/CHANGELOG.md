@@ -6,6 +6,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.31.4 (2026-12-07)
+
+### Bug Fixes
+
+- **app**: Label the diet matrix by group type
+  ([`a697467`](https://github.com/razinkele/PyPath/commit/a697467bd486b9174ae5d132f8ade5893f822111))
+
+- **app**: Pick the trophic-level and EE plot groups by type
+  ([`3598393`](https://github.com/razinkele/PyPath/commit/359839372cfa018672c2f66a519d8afdb930bddb))
+
+
 ## v1.31.3 (2026-12-07)
 
 ### Bug Fixes
