@@ -89,20 +89,24 @@ Ulanowicz's three boundary nodes follow:
   model's `compat` (EwE's or Rpath's).
 - Respiration, `(1 - Unassim) * Q - P`, goes to the respiration sink for
   every group with consumption (`QB * B > 0`). A producer without a Q/B has
-  none, so its production enters as net primary production.
+  none, so its production enters as net primary production. A producer
+  given a Q/B gets respiration and egestion but no consumption inflow, so
+  its compartment does not balance, and nothing is logged: leave producers'
+  Q/B empty.
 - To the export sink: landings, emigration (`Emigration` plus `EmigRate * B`),
   positive biomass accumulation, any share of deaths, egestion or discards
   that a fate leaves unrouted, and each detritus pool's remainder. A group
   whose fate row is all zero (EcoBase imports and new models can leave it
   empty) sends all of it to the first detritus pool instead, with a log
-  message, as EwE's import does.
+  message.
 - From the import column: a producer's production `PB * B`, the share of a
   consumer's diet taken from outside the model (the diet's import row, or a
   diet column summing below 1), immigration, negative biomass accumulation
   and detritus import (`DetInput`).
 
 With these flows every compartment of a balanced model balances (inflow,
-imports included, equals outflow) as long as no flow comes out negative.
+imports included, equals outflow) as long as no flow comes out negative
+and no producer has a Q/B (see above).
 Flows that would (`M0 < 0` where EE > 1, negative respiration, a pool eaten
 beyond its inflow, a diet column summing above 1) are left out and logged
 with a warning, and the compartments they belong to then do not balance.
@@ -230,7 +234,8 @@ is NaN without imports.
   throughflow) the flag stays `True`.
 - **Unbalanced matrix:** the cycling decomposition, the path length and the
   ratios assume a balanced network, as NetIndices and enaR do. A matrix
-  built from a balanced Ecopath model balances; for another one PyPath takes
+  built from a balanced Ecopath model balances, with the exceptions in
+  [The flow network](#the-flow-network); for another one PyPath takes
   each throughflow as the outflow, and the references do not define the
   result.
 - **Group order:** see [The flow network](#the-flow-network).
@@ -239,7 +244,8 @@ The app's Cycling and Indirect Flow Indices card shows an undefined index as
 a dash with the reason. The Flow Indices card is different: it shows Finn's
 cycling index as 0.0% both when the index is zero and when it could not be
 computed (for example, groups out of block order); the log then has a
-warning.
+warning. Its mean transfer efficiency for such a model is computed over the
+wrong groups, without a warning (see [Food-web structure](#food-web-structure)).
 
 ## Transfer efficiency
 
@@ -267,13 +273,13 @@ first `NUM_LIVING` groups as the living ones.
 | `total_biomass` | biomass of the living groups (detritus left out) |
 | `b_tst_ratio` | living biomass / EwE TST, in years |
 | `total_production` | `Σ PB·B` over the living groups |
-| `total_respiration` | consumers: `QB·B·(1 − Unassim) − PB·B` (never below 0); producers: `PB·B·(1 − EE)` |
+| `total_respiration` | producers (type 1): `PB·B·(1 − EE)`; every other living group, mixotrophs included: `QB·B·(1 − Unassim) − PB·B` (never below 0) |
 | `net_production`, `pr_ratio` | production − respiration, production / respiration |
 | `mean_path_length` | Finn's average path length, as above |
 
 EwE's TST and B/TST were checked against EwE 6.7.144. The production and
 respiration totals are PyPath's own: the producer term `PB·B·(1 − EE)` is not
-EwE's, and the flow matrix gives producers no respiration. Read P/R from
+EwE's, and the flow matrix gives a producer without a Q/B no respiration. Read P/R from
 them as a rough indicator, not as EwE's value.
 
 ## Food-web structure
