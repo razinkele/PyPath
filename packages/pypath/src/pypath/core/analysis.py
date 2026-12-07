@@ -254,13 +254,12 @@ class NetworkIndices:
     transfer_efficiency : float
         Mean of the non-zero per-trophic-level transfer efficiencies
         (:func:`pypath.core.indicators.transfer_efficiency`); 0.0 if there
-        are none. It takes the first ``NUM_LIVING`` groups as the living
-        ones, so it needs the groups in block order
+        are none. Any group order.
     finn_cycling_index : float
         Finn's cycling index, the fraction of the total throughflow that is
-        recycled (:func:`pypath.core.indicators.finn_cycling_index`); 0.0,
-        with a warning logged, for a model whose groups are not in block
-        order (living, detritus, fleets), which flow analysis refuses
+        recycled (:func:`pypath.core.indicators.finn_cycling_index`), in
+        any group order; 0.0, with a warning logged, if it cannot be
+        computed
     """
 
     n_groups: int = 0

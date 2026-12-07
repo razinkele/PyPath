@@ -129,6 +129,64 @@ def _group_array(rpath: Rpath, name: str, n: int) -> np.ndarray:
     return np.nan_to_num(values[:n])
 
 
+# Rpath fields with one entry per group, in model order
+_PER_GROUP_FIELDS = (
+    "Group",
+    "type",
+    "TL",
+    "Biomass",
+    "PB",
+    "QB",
+    "EE",
+    "GE",
+    "M0",
+    "BA",
+    "Unassim",
+    "DetInput",
+    "Immigration",
+    "Emigration",
+    "EmigRate",
+    # one row per group; columns are the detritus pools or fleets
+    "DetFate",
+    "Landings",
+    "Discards",
+)
+
+
+def _in_block_order(rpath: Rpath) -> Rpath:
+    """The model with its groups in block order: living, detritus, fleets.
+
+    The reorder is stable, so the living groups, the detritus pools and the
+    fleets each keep their model order. The columns of ``DC`` (the living
+    predators) and of ``DetFate``, ``Landings`` and ``Discards`` (the pools
+    and fleets) follow that order already; only rows move, and ``DC``'s
+    trailing Import row stays last. A model already in block order comes
+    back unchanged (the same object).
+
+    For results with no per-group axis (Finn's cycling index, transfer
+    efficiency, the maturity indices); anything indexed by compartment would come back in block
+    order, not the model's.
+    """
+    types = np.asarray(rpath.type, dtype=float)
+    block = np.where(types < 2, 0, np.where(types == 2, 1, 2))
+    perm = np.argsort(block, kind="stable")
+    if np.array_equal(perm, np.arange(perm.size)):
+        return rpath
+    n = rpath.NUM_GROUPS
+    changes = {}
+    for name in _PER_GROUP_FIELDS:
+        values = getattr(rpath, name, None)
+        if values is None or np.shape(values)[:1] != (n,):
+            continue  # a field the model leaves empty
+        if hasattr(values, "iloc"):
+            changes[name] = values.iloc[perm].reset_index(drop=True)
+        else:
+            changes[name] = np.asarray(values)[perm]
+    dc = np.asarray(rpath.DC)
+    changes["DC"] = np.vstack([dc[:n][perm], dc[n:]])
+    return replace(rpath, **changes)
+
+
 def _route_detritus(
     first_inflow: np.ndarray,
     eaten: np.ndarray,
@@ -707,6 +765,10 @@ def finn_cycling_index(rpath: Rpath) -> float:
     (Finn 1976; NetIndices' FCI). Values near 0 indicate linear flow;
     values near 1 indicate high recycling.
 
+    Works in any group order: a model not in block order (living groups,
+    then detritus, then fleets) is reordered first, which does not change
+    the index.
+
     Parameters
     ----------
     rpath : Rpath
@@ -716,14 +778,8 @@ def finn_cycling_index(rpath: Rpath) -> float:
     -------
     float
         Finn Cycling Index in [0, 1].
-
-    Raises
-    ------
-    ValueError
-        If the groups are not in block order (living groups, then
-        detritus, then fleets).
     """
-    T, n_internal = _build_flow_matrix(rpath)
+    T, n_internal = _build_flow_matrix(_in_block_order(rpath))
     return _finn_cycling_index_from_matrix(T, n_internal)
 
 
@@ -801,6 +857,10 @@ def transfer_efficiency(rpath: Rpath) -> np.ndarray:
     floor(TL), and efficiency is computed as the ratio of flow
     from level L to level L+1 divided by total input to level L.
 
+    Works in any group order: a model not in block order (living groups,
+    then detritus, then fleets) is reordered first, which does not change
+    the result.
+
     Parameters
     ----------
     rpath : Rpath
@@ -812,7 +872,7 @@ def transfer_efficiency(rpath: Rpath) -> np.ndarray:
         Transfer efficiency per TL bin (starting from TL 2).
         Empty array if no groups at TL >= 2.
     """
-    return _transfer_efficiency_from_rpath(rpath)
+    return _transfer_efficiency_from_rpath(_in_block_order(rpath))
 
 
 @dataclass
@@ -1070,6 +1130,10 @@ def ewe_total_system_throughput(rpath: Rpath) -> float:
 def system_maturity(rpath: Rpath) -> SystemMaturityIndices:
     """Compute Odum's ecosystem maturity indicators.
 
+    Works in any group order: a model not in block order (living groups,
+    then detritus, then fleets) is reordered first; every result is a
+    single number, so the reorder does not change it.
+
     Parameters
     ----------
     rpath : Rpath
@@ -1079,6 +1143,7 @@ def system_maturity(rpath: Rpath) -> SystemMaturityIndices:
     -------
     SystemMaturityIndices
     """
+    rpath = _in_block_order(rpath)
     n_living = rpath.NUM_LIVING
 
     # Total production: Σ PB[i] × B[i] for all living groups
