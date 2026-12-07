@@ -54,6 +54,7 @@ from pypath_shiny.services.tasks import (  # noqa: E402
 # Import shared utilities
 from .utils import (  # noqa: E402
     format_dataframe_for_display,
+    living_biomass_sum,
 )
 
 
@@ -888,7 +889,11 @@ def import_server(
         model = params.model
 
         # Calculate summary stats
-        biomass_sum = model["Biomass"].sum() if "Biomass" in model.columns else 0
+        biomass_sum = (
+            living_biomass_sum(model["Biomass"], model["Type"])
+            if {"Biomass", "Type"} <= set(model.columns)
+            else 0
+        )
 
         living = model[model["Type"] <= 1]
         if len(living) > 0 and "Biomass" in living.columns and "PB" in living.columns:
@@ -905,7 +910,7 @@ def import_server(
             ui.h5("Model Summary"),
             ui.layout_columns(
                 ui.value_box(
-                    "Total Biomass",
+                    "Living biomass",
                     f"{biomass_sum:.2f} t/km²",
                     showcase=ui.tags.i(class_="bi bi-box"),
                 ),
