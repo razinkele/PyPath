@@ -12,7 +12,7 @@ Python implementation of Ecopath with Ecosim (EwE) for food web modeling.
 - **Monte Carlo / Pedigree** -- uncertainty analysis with pedigree-based sampling
 - **Contaminant tracer** -- simplified contaminant tracking coupled to Ecosim dynamics (not a port of EwE's Ecotracer)
 - **Fleet Dynamics** -- profit-driven effort allocation and quota management
-- **Ecological Indicators** -- ascendency, cycling index, transfer efficiency, system maturity
+- **Ecological Network Analysis** -- ascendency, Finn's cycling indices, average path length, indirect/direct flow ratios, EwE's total system throughput and B/TST, transfer efficiency ([guide](https://razinkele.github.io/PyPath/guides/network-analysis/))
 - **Stanza groups** -- multi-stanza (age-structured) population modeling
 - **EwE I/O** -- parity-audited against a frozen 84-table target set (see `docs/parity/ewe_parity_matrix.csv`)
 - **EcoBase** -- import models from online databases
