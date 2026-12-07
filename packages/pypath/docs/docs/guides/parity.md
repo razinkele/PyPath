@@ -35,6 +35,7 @@ The oracle runs EwE 6.7.144's own code (`EwECore`) without its user interface, o
 | Part | Result |
 |---|---|
 | **Ecopath** | Biomass, EE and the other estimated parameters match to 1e-5 relative, including migration, biomass accumulation rates and other mortality entered in place of EE. |
+| **Ecopath Statistics** | Total system throughput, biomass / total throughput and connectance match EwE's Statistics to 1e-6 relative on the LT2022 cases and the Black Sea test case (EwE computes in single precision). See [Ecological Network Analysis](network-analysis.md). |
 | **Ecosim** (LT2022 Baltic model, scenarios 16, 15 and 7) | Median monthly biomass deviation 0.01–0.02 %, every group under 0.5 %. Multi-stanza age tables match EwE's stored values to 1e-6. EwE's own fit statistic for scenario 16 is 75.223; PyPath's run gives 75.211. |
 | **Ecospace** (Black Sea test case) | Median deviation about 2.4 %, largest 26 %. Ecospace parity is the least complete part. |
 

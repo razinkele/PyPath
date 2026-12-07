@@ -54,7 +54,7 @@ Network analysis functions for food web structure: connectance, omnivory
 index, mean trophic level, and system throughput.
 
 See also [Core API: Analysis & Network Indices](core.md#analysis-network-indices)
-for `mixed_trophic_impact()` and `summarize_ecosim_output()`.
+for `mixed_trophic_impacts()` and `summarize_ecosim_output()`.
 
 
 ## Keystoneness
