@@ -299,3 +299,55 @@ def test_a_failed_analysis_does_not_ask_to_balance_a_balanced_model():
     table = table[: table.index("@render", 1)] if "@render" in table[1:] else table
     assert "The cycling could not be calculated for this model" in table
     assert table.index("if model is None") < table.index("if fa is None")
+
+
+def test_the_system_indices_show_ewes_throughput_and_biomass_ratio():
+    # the figures EwE's Ecopath Statistics report (oracle-checked in the core)
+    from pypath.core.indicators import system_maturity
+
+    from pypath_shiny.pages.analysis import ewe_statistics_rows
+
+    sm = system_maturity(_balanced_example())
+    rows = dict(ewe_statistics_rows(sm))
+    assert list(rows) == [
+        "Total system throughput (EwE)",
+        "Living biomass / total throughput (EwE)",
+    ]
+    assert rows["Total system throughput (EwE)"] == (
+        f"{sm.total_system_throughput:.3f} t/km²/yr"
+    )
+    assert rows["Living biomass / total throughput (EwE)"] == f"{sm.b_tst_ratio:.4f} yr"
+
+
+def test_a_missing_ewe_ratio_shows_a_dash_not_nan():
+    from dataclasses import replace
+
+    from pypath.core.indicators import system_maturity
+
+    from pypath_shiny.pages.analysis import ewe_statistics_rows
+
+    sm = replace(
+        system_maturity(_balanced_example()),
+        total_system_throughput=0.0,
+        b_tst_ratio=float("nan"),
+    )
+    rows = dict(ewe_statistics_rows(sm))
+    assert rows["Living biomass / total throughput (EwE)"] == "— (no throughput)"
+    assert "nan" not in " ".join(rows.values())
+
+
+def test_a_failed_ewe_statistics_calculation_keeps_the_card():
+    from pypath_shiny.pages.analysis import ewe_statistics_rows
+
+    rows = dict(ewe_statistics_rows(None))
+    assert set(rows.values()) == {"— (could not be calculated)"}
+    assert len(rows) == 2
+
+
+def test_the_system_indices_card_is_wired_to_ewes_statistics():
+    source = inspect.getsource(analysis_server)
+    assert "system_maturity(model)" in source
+    assert "ewe_statistics_rows(get_system_maturity())" in source
+    # the card's own sum is not EwE's TST and must not carry its name
+    assert '"Total System Throughput"' not in source
+    assert '"Consumption + production, living groups"' in source
