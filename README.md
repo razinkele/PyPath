@@ -173,7 +173,7 @@ ibm.initialize_from_ecosim(biomass=1.0, params={})
 - **Monte Carlo / Pedigree**: Uncertainty analysis with Morris/Sobol sensitivity
 - **Contaminant tracer**: Simplified contaminant tracking through the food web (not a port of EwE's Ecotracer)
 - **Fleet Dynamics / MSE**: Profit-driven effort, quota management
-- **Ecological Indicators**: Ascendency, cycling index, system maturity
+- **Ecological Network Analysis**: Ascendency, Finn's cycling indices, average path length, indirect/direct flow ratios, EwE's total system throughput and B/TST, system maturity ([guide](https://razinkele.github.io/PyPath/guides/network-analysis/))
 - **Autofix**: Automatic crash diagnostics and parameter repair
 
 ### EwE Feature Parity (audited 84-table scope)

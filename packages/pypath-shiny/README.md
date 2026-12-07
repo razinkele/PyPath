@@ -47,8 +47,10 @@ The left-hand menu is organised as follows.
 
 **Output**
 
-- **Analysis**: network indices, trophic structure, mixed trophic impacts,
-  keystoneness and balance checks.
+- **Analysis**: network indices (ascendency, Finn's cycling, cycled
+  throughflow by group, indirect/direct flow, EwE's total system throughput and
+  B/TST; see the [network analysis guide](https://razinkele.github.io/PyPath/guides/network-analysis/)),
+  trophic structure, mixed trophic impacts, keystoneness and balance checks.
 - **Results**: model summary, food-web diagram, simulation results, scenario
   comparison and data tables. Download model and simulation results as CSV.
 

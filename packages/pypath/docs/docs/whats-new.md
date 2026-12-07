@@ -97,6 +97,9 @@ To install the current version, see [Installation](installation.md).
   average path length and the three indirect / direct flow ratios (1.36),
   and `integral_matrix_defined` (1.37). Checked against NetIndices and
   EwE 6.7.144; see [Ecological Network Analysis](guides/network-analysis.md).
+- **EwE pedigree (1.33.5–1.34):** an EwE database's pedigree confidence
+  interval sets each parameter's CV (1.33.5), and `model_pedigree_index`
+  gives EwE's pedigree index and measure of fit (1.34).
 - **Keystoneness (1.29):** `keystoneness_index` as Libralato et al. (2006),
   EwE's KS1.
 - **SESPy link (1.30):** press interventions and loop strengths on an Ecopath
@@ -130,7 +133,9 @@ See [Individual-Based Model](examples/ibm.md).
 - Box output from SHYFEM models on the Ecospace page.
 - Network indices on the Analysis page (pypath-shiny 1.30–1.31): cycling and
   indirect-flow indices, each group's cycled throughflow, EwE's total system
-  throughput and B/TST, and living biomass; the Ecopath and Results plots
-  pick groups by type in any group order (from 1.31.3).
+  throughput and B/TST, and living biomass. Since 1.31.3 and 1.31.4 the
+  Ecopath page's Total Production box and trophic-level and EE plots, and the
+  Analysis page's diet matrix, pick groups by type, so they are right in any
+  group order.
 - A dark theme, theme-aware charts, cell tooltips, tables with fixed
   headings, a collapsible menu and refreshed Home and About pages.

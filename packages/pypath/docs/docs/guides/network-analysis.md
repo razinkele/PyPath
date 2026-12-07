@@ -7,10 +7,15 @@ ratios of indirect to direct flow, EwE's total system throughput and B/TST,
 and the food web's structure. This page says what each index is, how PyPath
 computes it, what it was checked against, and where the app shows it.
 
-The indices are in `pypath.core.indicators` (since pypath-ewe 1.35; the
-cycling decomposition and the indirect / direct ratios since 1.36, the
-`integral_matrix_defined` flag since 1.37) and `pypath.core.analysis`. The
-app shows them on the Analysis page's **Network Analysis** tab.
+The indices are in `pypath.core.indicators` and `pypath.core.analysis`
+(API: [`flow_analysis`](../api/core.md#pypath.core.indicators.flow_analysis),
+[`flow_analysis_from_matrix`](../api/core.md#pypath.core.indicators.flow_analysis_from_matrix),
+[`system_maturity`](../api/core.md#pypath.core.indicators.system_maturity),
+[`calculate_network_indices`](../api/core.md#pypath.core.analysis.calculate_network_indices)).
+pypath-ewe 1.35 completed the flow network (imports, every compartment
+balanced, EwE's TST); 1.36 added the cycling decomposition and the indirect /
+direct ratios, and 1.37 the `integral_matrix_defined` flag. The app shows
+the indices on the Analysis page's **Network Analysis** tab.
 
 ## Quick start
 
@@ -117,17 +122,19 @@ things:
 
 T.. is what ascendency and capacity are computed from. Total throughflow is
 the denominator of Finn's cycling index and the numerator of the path
-length. EwE's TST is close to the total throughflow, but it counts discards
-twice (in the catch and as flow to detritus) and nets immigration against
-export (`ewe_total_system_throughput`). The fourth is a quick sum that no
-reference defines; the app shows it as "Consumption + production, living
-groups".
+length. EwE's TST is a different sum (`ewe_total_system_throughput`): it adds
+consumption, exports, flows into detritus and respiration, so it counts
+discards twice (in the catch and as flow to detritus) and nets immigration
+against export. For Central Baltic it comes out close to the total
+throughflow, but the two are not the same quantity. The fourth is a quick
+sum that no reference defines; the app shows it as "Consumption +
+production, living groups".
 
 ## Ascendency, capacity and overhead
 
 From the flow matrix, with `T_i.` the row sums (inflow to `i`), `T_.j` the
-column sums (outflow from `j`) and `T..` the total, in log base 2 (Ulanowicz,
-2004):
+column sums (outflow from `j`) and `T..` the total, in log base 2, as
+NetIndices computes them (see Ulanowicz, 2004, for the methods):
 
 ```text
 Ascendency      A = Σ_ij T_ij · log2( T_ij · T.. / (T_i. · T_.j) )
@@ -138,8 +145,8 @@ Relative ascendency = A / C
 
 The units are flow × bits. Ascendency measures how organised the flows are;
 overhead is the reserve of redundant, parallel and dissipative flows (on its
-symmetry see Ulanowicz & Norden, 1990). Christensen (1995) relates relative
-ascendency and other indices to ecosystem maturity.
+symmetry see Ulanowicz & Norden, 1990). Christensen (1995) discusses such
+indices as measures of ecosystem maturity.
 
 !!! note "Boundary nodes matter"
     How the boundary flows are split into nodes changes A and Φ: merging two
@@ -236,9 +243,8 @@ simplification by whole trophic levels: each living group goes into the bin
 TE[L] = consumption of bin-L groups by bin-(L+1) groups / consumption by bin-L groups
 ```
 
-It is not EwE's Lindeman spine, which splits each group's flows over
-fractional trophic levels; use it to compare models computed the same way.
-Like the flow analysis it needs the groups in block order: it takes the
+Groups are assigned whole trophic levels, so compare its values only with
+values computed the same way. Like the flow analysis it needs the groups in block order: it takes the
 first `NUM_LIVING` groups as the living ones.
 `NetworkIndices.transfer_efficiency` is the mean of the non-zero bins.
 
@@ -296,7 +302,7 @@ same module; see [Analysis](../api/analysis.md).
 | Ascendency, capacity, overhead and relative ascendency (NetIndices' total row), T.., total throughflow, TSTc, TSTs, FCI, FCIb, APL, idealized output ratio | NetIndices 1.4.4.1 (Kones et al., 2009) on its two example networks, Takapoto and Cone Spring; relative tolerance 1e-10 | `tests/test_ena_reference.py` |
 | Cycling decomposition and all three indirect / direct ratios | a two-compartment network worked by hand with enaR's definitions; the singular and no-import cases | `tests/test_ena_indirect_cycling.py` |
 | The flow matrix | every compartment balances, the import column holds exactly the imports, the detritus pools' EE match the model, no negative flows, discards and migration reach their pools and the boundary | `tests/test_ena_flow_balance.py` |
-| EwE's TST and B/TST | EwE 6.7.144's Ecopath Statistics on test models (the databases are not in the repository; the test skips without them) | `tests/test_ewe_ecopath_stats.py` |
+| EwE's TST, B/TST and connectance | EwE 6.7.144's Ecopath Statistics on test models, relative tolerance 1e-6 (the databases are not in the repository; the test skips without them) | `tests/test_ewe_ecopath_stats.py` |
 
 The NetIndices numbers are regenerated with
 `tests/data/ena_reference/make_netindices_reference.R`. enaR itself was not
