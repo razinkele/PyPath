@@ -125,6 +125,38 @@ def diet_matrix_labels(model) -> Tuple[List[str], List[str]]:
     return groups + ["Import"], predators
 
 
+def diet_matrix_frame(model) -> pd.DataFrame:
+    """A balanced model's diet matrix: prey in rows, predators in columns.
+
+    Rows are the living and detritus groups (fleets and Import left out),
+    columns the living groups, both picked by type: Ecopath keeps the
+    model's group order, so the first ``NUM_LIVING`` groups need not be the
+    living ones.
+    """
+    prey_names, pred_names = diet_matrix_labels(model)
+    types = np.asarray(model.type, dtype=float)[: len(prey_names) - 1]
+    rows = [i for i, t in enumerate(types) if t < 3]
+    dc = np.asarray(model.DC, dtype=float)
+    return pd.DataFrame(
+        dc[rows, : len(pred_names)],
+        index=[prey_names[i] for i in rows],
+        columns=pred_names,
+    )
+
+
+def group_rows_by_type(model) -> Tuple[np.ndarray, np.ndarray]:
+    """(living rows, detritus rows) of a balanced model, each in model order.
+
+    Living groups have type below 2, detritus type 2; fleets (type 3) are
+    left out. Ecopath keeps the model's group order, so these are picked by
+    type rather than as the first ``NUM_LIVING`` and next ``NUM_DEAD`` rows.
+    """
+    types = np.asarray(model.type, dtype=float)[: len(model.Group)]
+    living = np.flatnonzero(types < 2)
+    detritus = np.flatnonzero((types >= 2) & (types < 3))
+    return living, detritus
+
+
 def is_balanced_model(model) -> bool:
     """Check if model is a balanced Rpath model.
 

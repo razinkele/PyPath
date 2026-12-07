@@ -41,7 +41,13 @@ from ..services.plotly_viz import (
 )
 
 # Import shared utilities (pypath path setup handled by app/__init__.py)
-from .utils import get_model_info, is_balanced_model, is_rpath_params
+from .utils import (
+    diet_matrix_frame,
+    get_model_info,
+    group_rows_by_type,
+    is_balanced_model,
+    is_rpath_params,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -339,11 +345,12 @@ def results_server(
         info = get_model_info(model_data.get())
         if info is None or not info["is_balanced"] or info["trophic_level"] is None:
             return _styled(build_tl_bar_figure([], []))
-        n_bio = info["num_living"] + info["num_dead"]
+        # Living and detritus groups by type, in model order (fleets left out)
+        rows = np.sort(np.concatenate(group_rows_by_type(model_data.get())))
         return _styled(
             build_tl_bar_figure(
-                info["groups"][:n_bio],
-                info["trophic_level"][:n_bio],
+                [info["groups"][i] for i in rows],
+                np.asarray(info["trophic_level"], dtype=float)[rows],
                 palette=input.color_palette(),
             )
         )
@@ -355,11 +362,13 @@ def results_server(
         info = get_model_info(model)
         if info is None or not info["is_balanced"] or info["trophic_level"] is None:
             return _styled(build_trophic_pyramid_figure([], []))
-        n_living = info["num_living"]
-        biomass = np.asarray(model.Biomass[:n_living], dtype=float)
-        production = biomass * np.asarray(model.PB[:n_living], dtype=float)
+        living, _ = group_rows_by_type(model)
+        biomass = np.asarray(model.Biomass, dtype=float)[living]
+        production = biomass * np.asarray(model.PB, dtype=float)[living]
         return _styled(
-            build_trophic_pyramid_figure(info["trophic_level"][:n_living], production)
+            build_trophic_pyramid_figure(
+                np.asarray(info["trophic_level"], dtype=float)[living], production
+            )
         )
 
     def _foodweb_settings() -> tuple:
@@ -429,14 +438,18 @@ def results_server(
         info = get_model_info(model)
         if info is None or not info["is_balanced"]:
             return _styled(build_foodweb_figure([], [], [], [], 0))
-        n_bio = info["num_living"] + info["num_dead"]
+        # The diagram reads DC's column k as its k-th group, so hand it the
+        # living groups first (DC's columns, in model order), then detritus,
+        # with DC's rows reordered to match: picked by type, not position.
+        living, detritus = group_rows_by_type(model)
+        rows = np.concatenate([living, detritus])
         return _styled(
             build_foodweb_figure(
-                info["groups"][:n_bio],
-                model.TL[:n_bio],
-                model.Biomass[:n_bio],
-                model.DC,
-                n_living=info["num_living"],
+                [info["groups"][i] for i in rows],
+                np.asarray(model.TL, dtype=float)[rows],
+                np.asarray(model.Biomass, dtype=float)[rows],
+                np.asarray(model.DC, dtype=float)[rows, :],
+                n_living=len(living),
                 min_flow=min_flow,
                 size_by_biomass=size_by_biomass,
                 width_by_flow=width_by_flow,
@@ -541,15 +554,7 @@ def results_server(
             else:
                 df = pd.DataFrame({"Message": ["Balance model to see diet matrix"]})
         else:
-            n_living = info["num_living"]
-            n_bio = info["num_living"] + info["num_dead"]
-            groups = info["groups"]
-
-            df = pd.DataFrame(
-                model.DC[:n_bio, :n_living],
-                index=groups[:n_bio],
-                columns=groups[:n_living],
-            )
+            df = diet_matrix_frame(model)
             df.insert(0, "Prey", df.index)
 
         if df.empty:
