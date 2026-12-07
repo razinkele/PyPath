@@ -55,7 +55,7 @@ Since 1.0, PyPath has gained:
 - **Ecospace linked to hydrodynamic models:** SHYFEM meshes and box models, water transport, monthly habitat capacity.
 - **EwE databases in SQLite and EwE-F models:** read without Access or ODBC, and Fortran EwE cases as examples.
 - **Individual-based models coupled monthly,** including visiting stocks and temperature-dependent appetite.
-- **New analyses:** keystoneness (Libralato et al., 2006) and a link to SESPy.
+- **New analyses:** ecological network analysis (ascendency, Finn's cycling, indirect / direct flow, EwE's TST; see [Ecological Network Analysis](guides/network-analysis.md)), keystoneness (Libralato et al., 2006) and a link to SESPy.
 
 See [What's new since 1.0](whats-new.md) for the full summary.
 

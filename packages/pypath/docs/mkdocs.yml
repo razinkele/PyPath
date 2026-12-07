@@ -64,6 +64,7 @@ nav:
       - Analysis: api/analysis.md
   - Guides:
       - Parity with EwE 6, EwE-F and Rpath: guides/parity.md
+      - Ecological Network Analysis: guides/network-analysis.md
       - IBM Parameterization: guides/ibm-parameterization.md
       - Autofix & Crash Repair: guides/autofix.md
       - Performance Benchmarks: guides/performance-benchmarks.md

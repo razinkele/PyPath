@@ -526,6 +526,8 @@ Dynamic fleet effort response to profitability with quota management.
 
 Ecosystem-level indicators including Ulanowicz flow analysis,
 Finn Cycling Index, transfer efficiency, and system maturity indices.
+What each index means, how the flow network is built and what the
+indices were checked against: [Ecological Network Analysis](../guides/network-analysis.md).
 
 ::: pypath.core.indicators
     options:

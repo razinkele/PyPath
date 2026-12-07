@@ -1,6 +1,6 @@
 # What's new since 1.0
 
-A summary by theme of pypath-ewe 1.1 to 1.33 and the matching pypath-shiny
+A summary by theme of pypath-ewe 1.1 to 1.37 and the matching pypath-shiny
 releases. Each release's own entries are in the
 [changelog](https://github.com/razinkele/PyPath/blob/main/packages/pypath/CHANGELOG.md).
 To install the current version, see [Installation](installation.md).
@@ -89,6 +89,14 @@ To install the current version, see [Installation](installation.md).
 
 ## Analysis
 
+- **Ecological network analysis (1.35–1.37):** a complete flow network
+  built from the balanced model (imports, respiration and export as boundary
+  nodes, every compartment balanced), with ascendency, capacity and
+  overhead, Finn's cycling index (`flow_analysis`), EwE's total system
+  throughput and B/TST (`system_maturity`), the cycling decomposition,
+  average path length and the three indirect / direct flow ratios (1.36),
+  and `integral_matrix_defined` (1.37). Checked against NetIndices and
+  EwE 6.7.144; see [Ecological Network Analysis](guides/network-analysis.md).
 - **Keystoneness (1.29):** `keystoneness_index` as Libralato et al. (2006),
   EwE's KS1.
 - **SESPy link (1.30):** press interventions and loop strengths on an Ecopath
@@ -120,5 +128,9 @@ See [Individual-Based Model](examples/ibm.md).
 - Per-predator prey switching on the Ecosim page, a run's notes in the
   results, and a choice of fast-group rule for imported databases.
 - Box output from SHYFEM models on the Ecospace page.
+- Network indices on the Analysis page (pypath-shiny 1.30–1.31): cycling and
+  indirect-flow indices, each group's cycled throughflow, EwE's total system
+  throughput and B/TST, and living biomass; the Ecopath and Results plots
+  pick groups by type in any group order (from 1.31.3).
 - A dark theme, theme-aware charts, cell tooltips, tables with fixed
   headings, a collapsible menu and refreshed Home and About pages.
