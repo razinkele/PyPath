@@ -245,13 +245,22 @@ class NetworkIndices:
     max_trophic_level : float
         Maximum trophic level
     total_biomass : float
-        Sum of all biomass
+        Biomass of the living and detritus groups
     total_throughput : float
-        Sum of all flows
+        Consumption + production of the living groups, ``sum(QB B + PB B)``.
+        Not a throughput any reference defines: the flow matrix's totals are
+        in :class:`pypath.core.indicators.FlowAnalysis` and EwE's TST is
+        :attr:`pypath.core.indicators.SystemMaturityIndices.total_system_throughput`.
     transfer_efficiency : float
-        Mean trophic transfer efficiency
+        Mean of the non-zero per-trophic-level transfer efficiencies
+        (:func:`pypath.core.indicators.transfer_efficiency`); 0.0 if there
+        are none. It takes the first ``NUM_LIVING`` groups as the living
+        ones, so it needs the groups in block order
     finn_cycling_index : float
-        Fraction of throughput recycled
+        Finn's cycling index, the fraction of the total throughflow that is
+        recycled (:func:`pypath.core.indicators.finn_cycling_index`); 0.0,
+        with a warning logged, for a model whose groups are not in block
+        order (living, detritus, fleets), which flow analysis refuses
     """
 
     n_groups: int = 0
@@ -358,7 +367,7 @@ def calculate_network_indices(rpath: Rpath) -> NetworkIndices:
     # Total biomass and throughput
     total_biomass = np.sum(rpath.Biomass[bio])
 
-    # Throughput: sum of consumption + respiration + flow to detritus
+    # Consumption + production of the living groups
     total_throughput = 0.0
     for grp in living:
         if rpath.QB[grp] > 0:
