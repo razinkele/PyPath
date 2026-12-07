@@ -91,14 +91,15 @@ To install the current version, see [Installation](installation.md).
 
 - **Ecological network analysis (1.35–1.37):** a complete flow network
   built from the balanced model (imports, respiration and export as boundary
-  nodes, every compartment balanced), with ascendency, capacity and
-  overhead, Finn's cycling index (`flow_analysis`), EwE's total system
+  nodes, every compartment balanced unless a flow comes out negative), with
+  ascendency, capacity and overhead, Finn's cycling index (`flow_analysis`), EwE's total system
   throughput and B/TST (`system_maturity`), the cycling decomposition,
   average path length and the three indirect / direct flow ratios (1.36),
   and `integral_matrix_defined` (1.37). Checked against NetIndices and
   EwE 6.7.144; see [Ecological Network Analysis](guides/network-analysis.md).
 - **EwE pedigree (1.33.5–1.34):** an EwE database's pedigree confidence
-  interval sets each parameter's CV (1.33.5), and `model_pedigree_index`
+  interval sets the CV of the biomass, P/B, Q/B, diet and catch entries it
+  assigns, and unassigned entries keep their default (1.33.5), and `model_pedigree_index`
   gives EwE's pedigree index and measure of fit (1.34).
 - **Keystoneness (1.29):** `keystoneness_index` as Libralato et al. (2006),
   EwE's KS1.
@@ -132,7 +133,8 @@ See [Individual-Based Model](examples/ibm.md).
   results, and a choice of fast-group rule for imported databases.
 - Box output from SHYFEM models on the Ecospace page.
 - Network indices on the Analysis page (pypath-shiny 1.30–1.31): cycling and
-  indirect-flow indices, each group's cycled throughflow, EwE's total system
+  indirect-flow indices, the cycled throughflow of each group where flow
+  cycles, EwE's total system
   throughput and B/TST, and living biomass. Since 1.31.3 and 1.31.4 the
   Ecopath page's Total Production box and trophic-level and EE plots, and the
   Analysis page's diet matrix, pick groups by type, so they are right in any
