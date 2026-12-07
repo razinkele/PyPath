@@ -49,7 +49,7 @@ from pypath.core.plotting import (
 from pypath_shiny.components import download_icon
 from pypath_shiny.config import UI
 from pypath_shiny.pages.utils import (
-    diet_matrix_labels,
+    diet_matrix_frame,
     is_balanced_model,
     living_biomass_sum,
 )
@@ -121,25 +121,6 @@ NOT_DEFINED = "\u2014"
 
 def _is_number(value) -> bool:
     return value is not None and np.isfinite(value)
-
-
-def diet_matrix_frame(model) -> pd.DataFrame:
-    """A balanced model's diet matrix: prey in rows, predators in columns.
-
-    Rows are the living and detritus groups (fleets and Import left out),
-    columns the living groups, both picked by type: Ecopath keeps the
-    model's group order, so the first ``NUM_LIVING`` groups need not be the
-    living ones.
-    """
-    prey_names, pred_names = diet_matrix_labels(model)
-    types = np.asarray(model.type, dtype=float)[: len(prey_names) - 1]
-    rows = [i for i, t in enumerate(types) if t < 3]
-    dc = np.asarray(model.DC, dtype=float)
-    return pd.DataFrame(
-        dc[rows, : len(pred_names)],
-        index=[prey_names[i] for i in rows],
-        columns=pred_names,
-    )
 
 
 def living_biomass(model) -> float:
