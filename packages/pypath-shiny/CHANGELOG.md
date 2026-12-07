@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.30.1 (2026-12-07)
+
+### Refactoring
+
+- **analysis**: Read the integral-matrix flag from the core
+  ([`0014fa6`](https://github.com/razinkele/PyPath/commit/0014fa6d7175821a8bef7693e6f45797b409fea3))
+
+
 ## v1.30.0 (2026-12-06)
 
 ### Bug Fixes
