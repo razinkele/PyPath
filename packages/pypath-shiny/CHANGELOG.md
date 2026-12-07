@@ -6,6 +6,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.31.3 (2026-12-07)
+
+### Bug Fixes
+
+- **app**: Pick living groups by type for Total Production and the export
+  ([`97c4406`](https://github.com/razinkele/PyPath/commit/97c44060d6980d6af89b3b8e1f5f4bcb1aec1d0a))
+
+
 ## v1.31.2 (2026-12-07)
 
 ### Bug Fixes
