@@ -90,8 +90,8 @@ Ulanowicz's three boundary nodes follow:
 - Respiration, `(1 - Unassim) * Q - P`, goes to the respiration sink for
   every group with consumption (`QB * B > 0`). A producer without a Q/B has
   none, so its production enters as net primary production. A producer
-  given a Q/B gets respiration, and Ecopath sends its egestion to detritus,
-  so it counts as a consumer (below).
+  given a Q/B gets respiration when that is positive, and Ecopath sends its
+  egestion to detritus.
 - To the export sink: landings, emigration (`Emigration` plus `EmigRate * B`),
   positive biomass accumulation, any share of deaths, egestion or discards
   that a fate leaves unrouted, and each detritus pool's remainder. A group
@@ -99,7 +99,9 @@ Ulanowicz's three boundary nodes follow:
   empty) sends all of it to the first detritus pool instead, with a log
   message.
 - From the import column: a producer's production `PB * B` (for a producer
-  given a Q/B, its consumption instead), the share of a
+  given a Q/B, what it sends out: production, egestion and any positive
+  respiration, which is its consumption when `(1 - Unassim) * Q >= P`), the
+  share of a
   consumer's diet taken from outside the model (the diet's import row, or a
   diet column summing below 1), immigration, negative biomass accumulation
   and detritus import (`DetInput`).

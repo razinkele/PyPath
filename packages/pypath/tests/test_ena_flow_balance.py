@@ -4,8 +4,8 @@ For a network analysis, every internal compartment must balance: what flows
 in (``T[i, :]``, the import column included) equals what flows out
 (``T[:, i]``). The import column carries:
 
-* primary production of producers (a producer given a Q/B imports its
-  consumption instead, like a consumer);
+* primary production of producers (a producer given a Q/B imports what it
+  sends out instead: production, egestion and any positive respiration);
 * the share of a consumer's consumption its diet does not take from
   internal groups (the diet's import row and any shortfall of the column
   below 1);
@@ -69,6 +69,11 @@ def _imports(r, n):
         B, Q = r.Biomass[i], r.QB[i] * r.Biomass[i]
         if r.type[i] == 1 and not Q > 0:
             out[i] += r.PB[i] * B  # primary production
+        elif r.type[i] == 1:
+            # a producer given a Q/B: production, egestion and any
+            # positive respiration
+            P, U = r.PB[i] * B, r.Unassim[i] * Q
+            out[i] += P + U + max(Q - U - P, 0.0)
         elif Q > 0:
             # what the internal diet leaves uncovered: the import row and
             # any shortfall below 1
@@ -287,12 +292,21 @@ def test_mixotroph_takes_its_producer_share_from_the_import():
     np.testing.assert_allclose(res / np.maximum(outflow, 1e-12), 0.0, atol=1e-12)
 
 
-def test_producer_with_a_qb_imports_its_consumption():
+@pytest.mark.parametrize(
+    "qb, imported",
+    [
+        (4.0, 8.0),  # (1 - Unassim) Q = 6.4 >= P = 4: imports Q = 8
+        (0.5, 4.2),  # respiration would be negative: P + egestion = 4 + 0.2
+    ],
+)
+def test_producer_with_a_qb_imports_what_it_sends_out(qb, imported):
     """rpath() sends B QB Unassim of a producer given a Q/B to detritus and
-    the matrix gives it respiration, so it imports its consumption Q (not
-    its production P) to balance; the detritus pool's EE still match."""
+    the matrix gives it respiration when that is positive, so it imports
+    production, egestion and that respiration (its consumption Q when
+    (1 - Unassim) Q >= P) and balances; the detritus pool's EE still
+    match."""
     params = create_rpath_params(["Phyto", "Zoo", "Detritus", "Trawl"], [1, 0, 2, 3])
-    params.model.loc[0, ["Biomass", "PB", "QB", "Unassim"]] = [2.0, 2.0, 4.0, 0.2]
+    params.model.loc[0, ["Biomass", "PB", "QB", "Unassim"]] = [2.0, 2.0, qb, 0.2]
     params.model.loc[1, ["Biomass", "PB", "QB", "Unassim"]] = [0.4, 1.0, 5.0, 0.2]
     params.model.loc[2, "Biomass"] = 10.0
     params.diet.iloc[0, 2] = 0.5
@@ -300,7 +314,7 @@ def test_producer_with_a_qb_imports_its_consumption():
     params.model.loc[[0, 1, 3], "Detritus"] = 1.0
     r = _balanced(params)
     T, n = _build_flow_matrix(r)
-    assert T[0, n + 2] == pytest.approx(2.0 * 4.0)
+    assert T[0, n + 2] == pytest.approx(imported)
     _assert_balanced(r)
     ee, expected = _detritus_ee(r)
     np.testing.assert_allclose(ee, expected, rtol=1e-9)
