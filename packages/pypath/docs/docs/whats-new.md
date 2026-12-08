@@ -91,9 +91,9 @@ To install the current version, see [Installation](installation.md).
 - **EcoBase (1.37.2):** an import takes each group's type from EcoBase
   (detritus groups had come in as consumers), reads `-9999` as missing, and
   keeps the fleets' discards and the stored detritus and discard fates, with
-  the groups in EwE's order. Real imports now build and hold an Ecosim
-  scenario; a model that stores no fate at all sends its detritus to the
-  first detritus group.
+  the groups in EwE's order. Once balanced, a real import can now be made
+  into an Ecosim scenario that runs steadily; a model that stores no fate at
+  all sends its detritus to the first detritus group.
 
 ## Analysis
 
