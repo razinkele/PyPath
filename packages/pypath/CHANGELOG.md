@@ -6,6 +6,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.37.2 (2026-12-08)
+
+### Bug Fixes
+
+- **core**: A group with no detritus fate exports its detritus in the flow matrix
+  ([`5730c82`](https://github.com/razinkele/PyPath/commit/5730c8244681c69074745e32c558c3f6d33846c6))
+
+- **core**: Ecosim fishes the discards no detritus fate routes
+  ([`a759ff2`](https://github.com/razinkele/PyPath/commit/a759ff274a39082377f72c468e65c26f92954ef7))
+
+- **io**: An EcoBase import with no detritus fate sends its detritus to the first detritus group
+  ([`2e4fcde`](https://github.com/razinkele/PyPath/commit/2e4fcdea0163c842ca9ac5440123b496c98d3f00))
+
+- **io**: EcoBase imports keep their detritus groups, discards and fates
+  ([`9678410`](https://github.com/razinkele/PyPath/commit/9678410cf2b9f0e871d22f58651ca34d2a207abf))
+
+
 ## v1.37.1 (2026-12-08)
 
 ### Bug Fixes
