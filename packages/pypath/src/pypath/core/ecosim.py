@@ -152,6 +152,11 @@ class RsimParams:
         Destination (0=outside, or detritus)
     NumFishingLinks : int
         Number of fishing links
+    FishDiscard : np.ndarray, optional
+        True where a link carries discards, False where it carries landings.
+        Discards can leave to Outside too (the share no detritus fate routes,
+        or all discards in a model without detritus), so the destination
+        alone does not tell them apart
 
     Detritus Link Arrays
     --------------------
@@ -214,6 +219,11 @@ class RsimParams:
     # Fleet group indices (0-based) for resolving gear indices from FishThrough.
     # Required when groups are in non-canonical order (e.g. detritus first).
     fleet_idx: np.ndarray = None
+
+    # True where a fishing link carries discards (see the docstring); None
+    # for parameters built before it existed: then a link to Outside counts
+    # as landings
+    FishDiscard: np.ndarray = None
 
     # Integration parameters
     BURN_YEARS: int = -1
@@ -938,6 +948,7 @@ def rsim_params(
     fish_through = [0]
     fish_q = [0.0]
     fish_to = [0]
+    fish_discard = [False]
 
     for gear_idx in range(ngear):
         # Use fleet_idx_arr to get the actual 0-based group index of this fleet,
@@ -951,6 +962,7 @@ def rsim_params(
                 fish_through.append(fleet_grp_1based)
                 fish_q.append(landing / b_baseref[grp_idx + 1])
                 fish_to.append(0)  # Landings go Outside
+                fish_discard.append(False)
 
             discard = rpath.Discards[grp_idx, gear_idx]
             if discard > 0 and b_baseref[grp_idx + 1] > 0:
@@ -967,6 +979,7 @@ def rsim_params(
                     fish_through.append(fleet_grp_1based)
                     fish_q.append(discard / b_baseref[grp_idx + 1])
                     fish_to.append(0)  # Outside
+                    fish_discard.append(True)
                     continue
                 # Discards go to detritus based on fate
                 routed = 0.0
@@ -983,6 +996,7 @@ def rsim_params(
                         fish_q.append(discard * det_frac / b_baseref[grp_idx + 1])
                         # Use dead global indices to avoid arithmetic/indexing ambiguity
                         fish_to.append(nliving + det_idx + 1)
+                        fish_discard.append(True)
                 # The share no fate routes (a fate row summing below 1, or
                 # all zero) leaves the system, as in Ecopath's balance; the
                 # fleet still catches it, so it keeps a fishing link
@@ -991,11 +1005,13 @@ def rsim_params(
                     fish_through.append(fleet_grp_1based)
                     fish_q.append(discard * (1.0 - routed) / b_baseref[grp_idx + 1])
                     fish_to.append(0)  # Outside
+                    fish_discard.append(True)
 
     fish_from = np.array(fish_from)
     fish_through = np.array(fish_through)
     fish_q = np.array(fish_q)
     fish_to = np.array(fish_to)
+    fish_discard = np.array(fish_discard, dtype=bool)
     if fast_group_rule == "ewe":
         _warn_detritus_fishery(rpath, fish_from)
 
@@ -1166,6 +1182,7 @@ def rsim_params(
         NumDetLinks=len(det_from) - 1,
         PP_type=pp_type,
         fleet_idx=fleet_idx_arr,
+        FishDiscard=fish_discard,
     )
 
 
@@ -4363,7 +4380,12 @@ def rsim_run(
             for i in range(len(params.FishThrough))
         ]
     )
-    gear_catch_disp = np.where(params.FishTo == 0, "Landings", "Discards")
+    fish_discard = getattr(params, "FishDiscard", None)
+    if fish_discard is not None and len(fish_discard) == len(params.FishTo):
+        gear_catch_disp = np.where(fish_discard, "Discards", "Landings")
+    else:
+        # Parameters without the flag: a link to Outside counts as landings
+        gear_catch_disp = np.where(params.FishTo == 0, "Landings", "Discards")
 
     # Return full monthly time series including the initial snapshot (index 0).
     # Tests and downstream code expect the initial state to be included as row 0.
