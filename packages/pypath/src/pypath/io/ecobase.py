@@ -25,7 +25,7 @@ from __future__ import annotations
 import logging
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 
@@ -305,6 +305,11 @@ def get_ecobase_model(model_id: int, timeout: int = 60) -> Dict[str, Any]:
         - 'metadata': Model metadata
         - 'groups': List of group data dictionaries
         - 'diet': Diet matrix as nested dict
+        - 'detritus_fate': {group: {detritus group: share}}, the positive
+          detritus fates
+        - 'discard_fate': {fleet: {k: share}}, k numbering the detritus
+          groups from 1 in ``group_seq`` order
+        - 'fate_given': whether the data hold any fate field, zero or not
         - 'raw_xml': Raw XML string for debugging
 
     Example
@@ -332,6 +337,13 @@ def get_ecobase_model(model_id: int, timeout: int = 60) -> Dict[str, Any]:
         "diet": {},
         "fleets": [],
         "catches": {},
+        # detritus_fate[group][detritus group] = share of the group's
+        # detritus; discard_fate[fleet][k] = share of its discards going to
+        # the k-th detritus group (1-based, as EcoBase numbers them)
+        "detritus_fate": {},
+        "discard_fate": {},
+        # True once any detritus or discard fate field is seen, zero or not
+        "fate_given": False,
         "raw_xml": xml_content,
     }
 
@@ -370,6 +382,7 @@ def get_ecobase_model(model_id: int, timeout: int = 60) -> Dict[str, Any]:
                 for diet_elem in child.iter("diet"):
                     prey_seq = None
                     proportion = 0.0
+                    fate = None
 
                     for diet_child in diet_elem:
                         if diet_child.tag == "prey_seq":
@@ -386,6 +399,21 @@ def get_ecobase_model(model_id: int, timeout: int = 60) -> Dict[str, Any]:
                                 )
                             except ValueError:
                                 proportion = 0.0
+                        elif diet_child.tag == "detritus_fate":
+                            # -9999 is EcoBase's placeholder, not a fate
+                            fate = _value(diet_child.text)
+
+                    # The detritus fate rides on the diet entry of the
+                    # receiving detritus group (whose proportion is often 0)
+                    if prey_seq is not None and pred_name and fate is not None:
+                        result["fate_given"] = True
+                        if fate > 0:
+                            prey_name = group_seq_to_name.get(
+                                prey_seq, f"Group_{prey_seq}"
+                            )
+                            result["detritus_fate"].setdefault(pred_name, {})[
+                                prey_name
+                            ] = fate
 
                     # Map prey_seq to prey_name and store diet
                     if prey_seq is not None and proportion > 0 and pred_name:
@@ -619,6 +647,18 @@ def get_ecobase_model(model_id: int, timeout: int = 60) -> Dict[str, Any]:
                             result["catches"][group_name][fleet_name]["prop_mort"] = (
                                 catch_value
                             )
+            elif child.tag == "discard_fate_descr":
+                for fate_elem in child.findall("discard_fate"):
+                    # -9999 is EcoBase's placeholder, not a fate
+                    index = _value(fate_elem.findtext("group_seq"))
+                    amount = _value(fate_elem.findtext("amount"))
+                    if amount is not None:
+                        result["fate_given"] = True
+                    if fleet_name and index is not None and amount:
+                        result["discard_fate"].setdefault(fleet_name, {})[
+                            int(index)
+                        ] = amount
+                fleet_data[child.tag] = None
             else:
                 fleet_data[child.tag] = child.text
 
@@ -668,14 +708,55 @@ def get_ecobase_model(model_id: int, timeout: int = 60) -> Dict[str, Any]:
     return result
 
 
+def _value(x: Any, default: Optional[float] = None) -> Optional[float]:
+    """A number from EcoBase, with its -9999 placeholder read as missing."""
+    v = safe_float(x)
+    if v is None or v <= -9998:
+        return default
+    return v
+
+
+def _apply_detritus_fate(
+    params: RpathParams,
+    model_data: Dict[str, Any],
+    include_fleets: bool,
+    groups: List[Tuple[Dict[str, Any], str]],
+) -> None:
+    """Fill the detritus fate EcoBase stores: each group's share of its
+    detritus per detritus group, and each fleet's share of its discards per
+    detritus group (numbered from 1 in EcoBase's group order).
+
+    ``groups`` pairs each group's data with the name its model row was given,
+    in the model's order; discard fates number the detritus groups in it.
+    """
+    model = params.model
+    det_groups = model.loc[model["Type"] == 2, "Group"].tolist()
+    if not det_groups:
+        return
+    row_of = {g: i for i, g in zip(model.index, model["Group"])}
+    for group, fates in model_data.get("detritus_fate", {}).items():
+        for det, share in fates.items():
+            if group in row_of and det in det_groups:
+                model.loc[row_of[group], det] = share
+    discard_fate = model_data.get("discard_fate", {})
+    if not include_fleets or not discard_fate:
+        return
+    # The model's own group order: group_seq order when every group has one
+    # (as EcoBase gives them), else the order the groups came in
+    det_by_number = [name for _, name in groups if name in det_groups]
+    for fleet, fates in discard_fate.items():
+        for number, share in fates.items():
+            if fleet in row_of and 1 <= number <= len(det_by_number):
+                model.loc[row_of[fleet], det_by_number[number - 1]] = share
+
+
 def _default_detritus_fate(params: RpathParams) -> None:
     """Send every living group's and fleet's detritus to the first detritus
     group when the model has no detritus fate at all.
 
-    This importer does not yet read the detritus fates EcoBase stores, and
-    a group whose fate row is empty has its detritus exported by Ecopath
-    (rpath() and EwE alike), so without this the detritus pools would
-    receive nothing. A model that already has any fate is left as it is.
+    A model that stores no fate at all would otherwise have all its
+    detritus exported by Ecopath (rpath() and EwE alike), so the detritus
+    pools would receive nothing. A model with any fate is left as it is.
     """
     model = params.model
     det_groups = model.loc[model["Type"] == 2, "Group"].tolist()
@@ -701,10 +782,16 @@ def ecobase_to_rpath(
 ) -> RpathParams:
     """Convert EcoBase model data to RpathParams.
 
-    The detritus fates EcoBase stores are not read yet, so when the model
-    has detritus groups and no fate, each living group's and fleet's
-    detritus is sent to the first detritus group (logged); without a fate
-    Ecopath would export it all.
+    Group types come from EcoBase's ``pp`` field (0 consumer, 1 producer,
+    2 detritus, a fraction for a mixotroph), its -9999 placeholders are read
+    as missing, and a detritus group gets its biomass and detritus import
+    only, as the EwE database reader gives one. The detritus fates (on each
+    group's diet entries) and each fleet's discards and discard fates
+    (numbered among the detritus groups in ``group_seq`` order) are filled
+    in. Only when the data hold no fate field at all (as the EwE database
+    reader decides) does each living group's and fleet's detritus go to the
+    first detritus group (logged); fates given as zero stay zero, so
+    Ecopath exports that detritus.
 
     Parameters
     ----------
@@ -729,6 +816,11 @@ def ecobase_to_rpath(
     >>> balanced = rpath(params)
     """
     groups_data = model_data.get("groups", [])
+    # EcoBase's group list is not in group_seq order (it can list detritus
+    # groups among the living ones); EwE's order puts them after the living
+    # groups, and Ecosim needs that block order
+    if groups_data and all(_value(g.get("group_seq")) is not None for g in groups_data):
+        groups_data = sorted(groups_data, key=lambda g: _value(g.get("group_seq")))
     diet_data = model_data.get("diet", {})
     fleets_data = model_data.get("fleets", [])
     catches_data = model_data.get("catches", {})
@@ -743,6 +835,13 @@ def ecobase_to_rpath(
     for g in groups_data:
         name = g.get("group_name", g.get("name", f"Group_{len(group_names) + 1}"))
         group_names.append(name)
+
+        # EcoBase marks the type in pp, as EwE does: 0 consumer, 1 producer,
+        # 2 detritus, a fraction for a mixotroph
+        pp = safe_float(g.get("pp"))
+        if pp is not None and 0 <= pp <= 2:
+            group_types.append(pp if 0 < pp < 1 else int(pp))
+            continue
 
         # Determine type from various possible fields
         gtype = g.get("group_type", g.get("type", 0))
@@ -783,39 +882,51 @@ def ecobase_to_rpath(
     # - Boolean flags (*_input) indicate if user entered the value or it was calculated
     # The actual values are ALWAYS in pb, qb, ee, biomass - the _input suffix is a boolean flag!
     for i, g in enumerate(groups_data):
+        if group_types[i] == 2:
+            # A detritus group as the EwE database reader gives one: biomass
+            # and detritus import, no rates or EE (EcoBase's EE for it is
+            # EwE's result, and its pb and qb are -9999 placeholders)
+            params.model.loc[i, "Biomass"] = _value(g.get("biomass", g.get("b")))
+            params.model.loc[i, "BioAcc"] = _value(
+                g.get("biomass_accum", g.get("biomass_acc", g.get("ba"))), 0.0
+            )
+            params.model.loc[i, "Unassim"] = 0.0
+            params.model.loc[i, "DetInput"] = _value(g.get("detritus_import"), 0.0)
+            continue
+
         # Biomass - the numeric value is in 'biomass', not 'biomass_input'
         biomass = g.get("biomass", g.get("b", None))
-        biomass_val = safe_float(biomass)
+        biomass_val = _value(biomass)
         if biomass_val is not None:
             params.model.loc[i, "Biomass"] = biomass_val
 
         # PB (P/B ratio) - the numeric value is in 'pb', not 'pb_input'
         pb = g.get("pb", g.get("prod_biom", None))
-        pb_val = safe_float(pb)
+        pb_val = _value(pb)
         if pb_val is not None:
             params.model.loc[i, "PB"] = pb_val
 
         # QB (Q/B ratio) - the numeric value is in 'qb', not 'qb_input'
         qb = g.get("qb", g.get("cons_biom", None))
-        qb_val = safe_float(qb)
+        qb_val = _value(qb)
         if qb_val is not None and group_types[i] != 1:  # Not for producers
             params.model.loc[i, "QB"] = qb_val
 
         # EE (Ecotrophic efficiency) - the numeric value is in 'ee', not 'ee_input'
         ee = g.get("ee", g.get("ecotrophic_eff", None))
-        ee_val = safe_float(ee)
+        ee_val = _value(ee)
         if ee_val is not None:
             params.model.loc[i, "EE"] = ee_val
 
         # Unassimilated fraction (GS in EcoBase)
         unassim = g.get("gs", g.get("unassim_cons", 0.2))
-        unassim_val = safe_float(unassim, default=0.2)
+        unassim_val = _value(unassim, 0.2)
         if unassim_val is not None:
             params.model.loc[i, "Unassim"] = unassim_val
 
         # Biomass accumulation
         ba = g.get("biomass_accum", g.get("biomass_acc", g.get("ba", 0.0)))
-        ba_val = safe_float(ba, default=0.0)
+        ba_val = _value(ba, 0.0)
         if ba_val is not None:
             params.model.loc[i, "BioAcc"] = ba_val
 
@@ -843,13 +954,25 @@ def ecobase_to_rpath(
                 group_idx = params.model[params.model["Group"] == group_name].index[0]
                 for fleet_name, catch_data in fleet_catches.items():
                     if fleet_name in params.model.columns:
-                        landings = safe_float(
-                            catch_data.get("landings", 0), default=0.0
-                        )
-                        if landings is not None:
-                            params.model.loc[group_idx, fleet_name] = landings
+                        # -9999 is EcoBase's placeholder, not a catch
+                        landings = _value(catch_data.get("landings", 0), 0.0)
+                        params.model.loc[group_idx, fleet_name] = landings
+                        discards = _value(catch_data.get("discards", 0), 0.0)
+                        disc_col = f"{fleet_name}.disc"
+                        if discards and disc_col in params.model.columns:
+                            params.model.loc[group_idx, disc_col] = discards
 
-    _default_detritus_fate(params)
+    _apply_detritus_fate(
+        params,
+        model_data,
+        include_fleets,
+        list(zip(groups_data, group_names[: len(groups_data)])),
+    )
+
+    # As the EwE database reader: the default only when the data hold no
+    # fate field at all; fates given as zero stay zero (Ecopath exports)
+    if not model_data.get("fate_given"):
+        _default_detritus_fate(params)
 
     # Store model name
     params.model_name = f"EcoBase Model {model_data.get('model_id', 'Unknown')}"

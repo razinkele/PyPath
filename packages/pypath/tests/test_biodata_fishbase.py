@@ -939,3 +939,16 @@ def test_live_non_fish_and_synonym():
     assert renamed.scientific_name == "Tetranematichthys quadrifilis"
 
     assert _fetch_fishbase_traits("Ignotus ignotus", cache=False, timeout=60) is None
+
+
+def test_every_group_sends_its_detritus_to_the_detritus_group():
+    """Every group eats detritus in this model; without a fate Ecopath would
+    export all deaths and egestion, and the detritus would come only from
+    its import."""
+    params = biodata.biodata_to_rpath(
+        _info("Piscis exemplar", "fishbase", 0.2),
+        biomass_estimates={"Piscis exemplar": 1.0},
+    )
+    model = params.model.set_index("Group")
+    assert model.loc["Piscis exemplar", "Detritus"] == 1.0
+    assert model.loc["Detritus", "Detritus"] == 0.0
