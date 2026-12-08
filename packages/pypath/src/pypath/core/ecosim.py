@@ -969,6 +969,7 @@ def rsim_params(
                     fish_to.append(0)  # Outside
                     continue
                 # Discards go to detritus based on fate
+                routed = 0.0
                 for det_idx in range(ndead):
                     det_frac = (
                         rpath.DetFate[fleet_grp_0based, det_idx]
@@ -976,11 +977,20 @@ def rsim_params(
                         else 1.0 / ndead
                     )
                     if det_frac > 0:
+                        routed += det_frac
                         fish_from.append(grp_idx + 1)
                         fish_through.append(fleet_grp_1based)
                         fish_q.append(discard * det_frac / b_baseref[grp_idx + 1])
                         # Use dead global indices to avoid arithmetic/indexing ambiguity
                         fish_to.append(nliving + det_idx + 1)
+                # The share no fate routes (a fate row summing below 1, or
+                # all zero) leaves the system, as in Ecopath's balance; the
+                # fleet still catches it, so it keeps a fishing link
+                if routed < 1.0 - 1e-9:
+                    fish_from.append(grp_idx + 1)
+                    fish_through.append(fleet_grp_1based)
+                    fish_q.append(discard * (1.0 - routed) / b_baseref[grp_idx + 1])
+                    fish_to.append(0)  # Outside
 
     fish_from = np.array(fish_from)
     fish_through = np.array(fish_through)
