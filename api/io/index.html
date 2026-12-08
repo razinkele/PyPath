@@ -3786,8 +3786,7 @@ AGROCAMPUS OUEST (France).</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>pypath/io/ecobase.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">105</span>
-<span class="normal">106</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">106</span>
 <span class="normal">107</span>
 <span class="normal">108</span>
 <span class="normal">109</span>
@@ -3827,7 +3826,8 @@ AGROCAMPUS OUEST (France).</p>
 <span class="normal">143</span>
 <span class="normal">144</span>
 <span class="normal">145</span>
-<span class="normal">146</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+<span class="normal">146</span>
+<span class="normal">147</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">EcoBaseGroupData</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Data for a single functional group from EcoBase.</span>
 
@@ -4047,8 +4047,7 @@ AGROCAMPUS OUEST (France).</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>pypath/io/ecobase.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 65</span>
-<span class="normal"> 66</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 66</span>
 <span class="normal"> 67</span>
 <span class="normal"> 68</span>
 <span class="normal"> 69</span>
@@ -4084,7 +4083,8 @@ AGROCAMPUS OUEST (France).</p>
 <span class="normal"> 99</span>
 <span class="normal">100</span>
 <span class="normal">101</span>
-<span class="normal">102</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+<span class="normal">102</span>
+<span class="normal">103</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">EcoBaseModel</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Container for EcoBase model metadata.</span>
 
@@ -4240,24 +4240,7 @@ AGROCAMPUS OUEST (France).</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/io/ecobase.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1038</span>
-<span class="normal">1039</span>
-<span class="normal">1040</span>
-<span class="normal">1041</span>
-<span class="normal">1042</span>
-<span class="normal">1043</span>
-<span class="normal">1044</span>
-<span class="normal">1045</span>
-<span class="normal">1046</span>
-<span class="normal">1047</span>
-<span class="normal">1048</span>
-<span class="normal">1049</span>
-<span class="normal">1050</span>
-<span class="normal">1051</span>
-<span class="normal">1052</span>
-<span class="normal">1053</span>
-<span class="normal">1054</span>
-<span class="normal">1055</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1055</span>
 <span class="normal">1056</span>
 <span class="normal">1057</span>
 <span class="normal">1058</span>
@@ -4279,7 +4262,24 @@ AGROCAMPUS OUEST (France).</p>
 <span class="normal">1074</span>
 <span class="normal">1075</span>
 <span class="normal">1076</span>
-<span class="normal">1077</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">download_ecobase_model_to_file</span><span class="p">(</span>
+<span class="normal">1077</span>
+<span class="normal">1078</span>
+<span class="normal">1079</span>
+<span class="normal">1080</span>
+<span class="normal">1081</span>
+<span class="normal">1082</span>
+<span class="normal">1083</span>
+<span class="normal">1084</span>
+<span class="normal">1085</span>
+<span class="normal">1086</span>
+<span class="normal">1087</span>
+<span class="normal">1088</span>
+<span class="normal">1089</span>
+<span class="normal">1090</span>
+<span class="normal">1091</span>
+<span class="normal">1092</span>
+<span class="normal">1093</span>
+<span class="normal">1094</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">download_ecobase_model_to_file</span><span class="p">(</span>
     <span class="n">model_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">output_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">format</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"csv"</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Download EcoBase model and save to file(s).</span>
@@ -4345,7 +4345,11 @@ as missing, and a detritus group gets its biomass and detritus import
 only, as the EwE database reader gives one. The detritus fates (on each
 group's diet entries) and each fleet's discards and discard fates
 (numbered among the detritus groups in <code>group_seq</code> order) are filled
-in. Only when the data hold no fate field at all (as the EwE database
+in. Of the discards only the share that dies (EcoBase's "prop mort",
+EwE's discard mortality) is kept, as EwE's Ecopath counts it as catch.
+A catch EcoBase stores with no prop mort (or -9999) is read as 0, as
+EwE's database reader reads a missing value; data that carry no
+<code>prop_mort</code> key at all keep every discard. Only when the data hold no fate field at all (as the EwE database
 reader decides) does each living group's and fleet's detritus go to the
 first detritus group (logged); fates given as zero stay zero, so
 Ecopath exports that detritus.</p>
@@ -4459,14 +4463,7 @@ balanced = rpath(params)</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/io/ecobase.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">778</span>
-<span class="normal">779</span>
-<span class="normal">780</span>
-<span class="normal">781</span>
-<span class="normal">782</span>
-<span class="normal">783</span>
-<span class="normal">784</span>
-<span class="normal">785</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">785</span>
 <span class="normal">786</span>
 <span class="normal">787</span>
 <span class="normal">788</span>
@@ -4662,7 +4659,24 @@ balanced = rpath(params)</p>
 <span class="normal">978</span>
 <span class="normal">979</span>
 <span class="normal">980</span>
-<span class="normal">981</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">ecobase_to_rpath</span><span class="p">(</span>
+<span class="normal">981</span>
+<span class="normal">982</span>
+<span class="normal">983</span>
+<span class="normal">984</span>
+<span class="normal">985</span>
+<span class="normal">986</span>
+<span class="normal">987</span>
+<span class="normal">988</span>
+<span class="normal">989</span>
+<span class="normal">990</span>
+<span class="normal">991</span>
+<span class="normal">992</span>
+<span class="normal">993</span>
+<span class="normal">994</span>
+<span class="normal">995</span>
+<span class="normal">996</span>
+<span class="normal">997</span>
+<span class="normal">998</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">ecobase_to_rpath</span><span class="p">(</span>
     <span class="n">model_data</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
     <span class="n">include_fleets</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
     <span class="n">use_input_values</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
@@ -4675,7 +4689,11 @@ balanced = rpath(params)</p>
 <span class="sd">    only, as the EwE database reader gives one. The detritus fates (on each</span>
 <span class="sd">    group's diet entries) and each fleet's discards and discard fates</span>
 <span class="sd">    (numbered among the detritus groups in ``group_seq`` order) are filled</span>
-<span class="sd">    in. Only when the data hold no fate field at all (as the EwE database</span>
+<span class="sd">    in. Of the discards only the share that dies (EcoBase's "prop mort",</span>
+<span class="sd">    EwE's discard mortality) is kept, as EwE's Ecopath counts it as catch.</span>
+<span class="sd">    A catch EcoBase stores with no prop mort (or -9999) is read as 0, as</span>
+<span class="sd">    EwE's database reader reads a missing value; data that carry no</span>
+<span class="sd">    ``prop_mort`` key at all keep every discard. Only when the data hold no fate field at all (as the EwE database</span>
 <span class="sd">    reader decides) does each living group's and fleet's detritus go to the</span>
 <span class="sd">    first detritus group (logged); fates given as zero stay zero, so</span>
 <span class="sd">    Ecopath exports that detritus.</span>
@@ -4844,7 +4862,13 @@ balanced = rpath(params)</p>
                         <span class="c1"># -9999 is EcoBase's placeholder, not a catch</span>
                         <span class="n">landings</span> <span class="o">=</span> <span class="n">_value</span><span class="p">(</span><span class="n">catch_data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"landings"</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mf">0.0</span><span class="p">)</span>
                         <span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">group_idx</span><span class="p">,</span> <span class="n">fleet_name</span><span class="p">]</span> <span class="o">=</span> <span class="n">landings</span>
+                        <span class="c1"># Only the discards that die are catch, as in EwE's</span>
+                        <span class="c1"># Ecopath and PyPath's EwE database reader</span>
                         <span class="n">discards</span> <span class="o">=</span> <span class="n">_value</span><span class="p">(</span><span class="n">catch_data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"discards"</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="mf">0.0</span><span class="p">)</span>
+                        <span class="c1"># Data with no prop_mort at all (built by hand, or a</span>
+                        <span class="c1"># catch list without it) keep every discard</span>
+                        <span class="n">mort</span> <span class="o">=</span> <span class="n">_value</span><span class="p">(</span><span class="n">catch_data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"prop_mort"</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">)</span>
+                        <span class="n">discards</span> <span class="o">*=</span> <span class="nb">min</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">mort</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">)</span>
                         <span class="n">disc_col</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">fleet_name</span><span class="si">}</span><span class="s2">.disc"</span>
                         <span class="k">if</span> <span class="n">discards</span> <span class="ow">and</span> <span class="n">disc_col</span> <span class="ow">in</span> <span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">columns</span><span class="p">:</span>
                             <span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">group_idx</span><span class="p">,</span> <span class="n">disc_col</span><span class="p">]</span> <span class="o">=</span> <span class="n">discards</span>
@@ -4981,8 +5005,7 @@ print(f"Model has {len(model_data['groups'])} groups")</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/io/ecobase.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">291</span>
-<span class="normal">292</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">292</span>
 <span class="normal">293</span>
 <span class="normal">294</span>
 <span class="normal">295</span>
@@ -5398,7 +5421,13 @@ print(f"Model has {len(model_data['groups'])} groups")</p>
 <span class="normal">705</span>
 <span class="normal">706</span>
 <span class="normal">707</span>
-<span class="normal">708</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_ecobase_model</span><span class="p">(</span><span class="n">model_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">timeout</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">60</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="normal">708</span>
+<span class="normal">709</span>
+<span class="normal">710</span>
+<span class="normal">711</span>
+<span class="normal">712</span>
+<span class="normal">713</span>
+<span class="normal">714</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_ecobase_model</span><span class="p">(</span><span class="n">model_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">timeout</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">60</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Download a specific model from EcoBase.</span>
 
 <span class="sd">    Parameters</span>
@@ -5737,6 +5766,10 @@ print(f"Model has {len(model_data['groups'])} groups")</p>
                                 <span class="s2">"discards"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span>
                                 <span class="s2">"discard_mort"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span>
                                 <span class="s2">"market"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span>
+                                <span class="c1"># Share of the discards that die (EwE's</span>
+                                <span class="c1"># discard mortality). Not stored means 0, as</span>
+                                <span class="c1"># EwE's database reader reads a missing value:</span>
+                                <span class="c1"># it reproduces EwE's results (model 780)</span>
                                 <span class="s2">"prop_mort"</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span>
                             <span class="p">}</span>
 
@@ -5754,8 +5787,9 @@ print(f"Model has {len(model_data['groups'])} groups")</p>
                                 <span class="n">catch_value</span>
                             <span class="p">)</span>
                         <span class="k">elif</span> <span class="n">catch_type</span> <span class="o">==</span> <span class="s2">"prop mort"</span><span class="p">:</span>
+                            <span class="n">mort</span> <span class="o">=</span> <span class="n">_value</span><span class="p">(</span><span class="n">catch_value</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
                             <span class="n">result</span><span class="p">[</span><span class="s2">"catches"</span><span class="p">][</span><span class="n">group_name</span><span class="p">][</span><span class="n">fleet_name</span><span class="p">][</span><span class="s2">"prop_mort"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
-                                <span class="n">catch_value</span>
+                                <span class="nb">min</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">mort</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">)</span>
                             <span class="p">)</span>
             <span class="k">elif</span> <span class="n">child</span><span class="o">.</span><span class="n">tag</span> <span class="o">==</span> <span class="s2">"discard_fate_descr"</span><span class="p">:</span>
                 <span class="k">for</span> <span class="n">fate_elem</span> <span class="ow">in</span> <span class="n">child</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="s2">"discard_fate"</span><span class="p">):</span>
@@ -5934,8 +5968,7 @@ print(f"Found {len(models)} public models")</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/io/ecobase.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">149</span>
-<span class="normal">150</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">150</span>
 <span class="normal">151</span>
 <span class="normal">152</span>
 <span class="normal">153</span>
@@ -6073,7 +6106,8 @@ print(f"Found {len(models)} public models")</p>
 <span class="normal">285</span>
 <span class="normal">286</span>
 <span class="normal">287</span>
-<span class="normal">288</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">list_ecobase_models</span><span class="p">(</span><span class="n">filter_public</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="n">timeout</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">60</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">:</span>
+<span class="normal">288</span>
+<span class="normal">289</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">list_ecobase_models</span><span class="p">(</span><span class="n">filter_public</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="n">timeout</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">60</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Get list of available Ecopath models from EcoBase.</span>
 
 <span class="sd">    Connects to the EcoBase SOAP API and retrieves metadata for</span>
@@ -6335,24 +6369,7 @@ results = search_ecobase_models("coral", field="ecosystem_type")</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/io/ecobase.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 984</span>
-<span class="normal"> 985</span>
-<span class="normal"> 986</span>
-<span class="normal"> 987</span>
-<span class="normal"> 988</span>
-<span class="normal"> 989</span>
-<span class="normal"> 990</span>
-<span class="normal"> 991</span>
-<span class="normal"> 992</span>
-<span class="normal"> 993</span>
-<span class="normal"> 994</span>
-<span class="normal"> 995</span>
-<span class="normal"> 996</span>
-<span class="normal"> 997</span>
-<span class="normal"> 998</span>
-<span class="normal"> 999</span>
-<span class="normal">1000</span>
-<span class="normal">1001</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1001</span>
 <span class="normal">1002</span>
 <span class="normal">1003</span>
 <span class="normal">1004</span>
@@ -6386,7 +6403,24 @@ results = search_ecobase_models("coral", field="ecosystem_type")</p>
 <span class="normal">1032</span>
 <span class="normal">1033</span>
 <span class="normal">1034</span>
-<span class="normal">1035</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">search_ecobase_models</span><span class="p">(</span>
+<span class="normal">1035</span>
+<span class="normal">1036</span>
+<span class="normal">1037</span>
+<span class="normal">1038</span>
+<span class="normal">1039</span>
+<span class="normal">1040</span>
+<span class="normal">1041</span>
+<span class="normal">1042</span>
+<span class="normal">1043</span>
+<span class="normal">1044</span>
+<span class="normal">1045</span>
+<span class="normal">1046</span>
+<span class="normal">1047</span>
+<span class="normal">1048</span>
+<span class="normal">1049</span>
+<span class="normal">1050</span>
+<span class="normal">1051</span>
+<span class="normal">1052</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">search_ecobase_models</span><span class="p">(</span>
     <span class="n">query</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">field</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"all"</span><span class="p">,</span> <span class="n">models_df</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Search EcoBase models by keyword.</span>
