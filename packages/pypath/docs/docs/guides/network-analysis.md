@@ -95,9 +95,14 @@ Ulanowicz's three boundary nodes follow:
 - To the export sink: landings, emigration (`Emigration` plus `EmigRate * B`),
   positive biomass accumulation, any share of deaths, egestion or discards
   that a fate leaves unrouted, and each detritus pool's remainder. A group
-  whose fate row is all zero (EcoBase imports and new models can leave it
-  empty) sends all of it to the first detritus pool instead, with a log
-  message.
+  or fleet whose fate row is all zero (a new model can leave it empty)
+  exports all of it, as `rpath()` and EwE's Ecopath do, with a log message
+  when the model has detritus groups (without any, all detritus leaves the
+  system anyway). An EcoBase import whose model has detritus groups the
+  importer recognises and no fate at all has each living group's and
+  fleet's detritus sent to the first detritus group. The importer does not
+  yet read EcoBase's group types (its `pp` field), so real imports come in
+  without detritus groups and do not reach this.
 - From the import column: a producer's production `PB * B` (for a producer
   given a Q/B, what it sends out: production, egestion and any positive
   respiration, which is its consumption when `(1 - Unassim) * Q >= P`), the
@@ -128,6 +133,12 @@ their values (they return no per-group results).
     `calculate_network_indices` reports 0.0 for its cycling index), and
     transfer efficiency takes the first `NUM_LIVING` groups as the living
     ones.
+
+!!! note "pypath-ewe 1.37.1 and earlier"
+    In these versions the flow network sends the detritus of a group or
+    fleet with no detritus fate to the first detritus pool, though the
+    model's own balance exports it, and an EcoBase import is given no
+    detritus fate.
 
 ## Four throughputs
 
