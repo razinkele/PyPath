@@ -1593,6 +1593,12 @@ def biodata_to_rpath(
     # Set detritus parameters
     det_params.model.loc[len(group_names), "DetInput"] = 1.0
 
+    # Every group's deaths and egestion go to the detritus group; without a
+    # fate Ecopath exports them, and the detritus every group eats below
+    # would come only from DetInput
+    det_params.model[detritus_name] = 0.0
+    det_params.model.loc[det_params.model["Type"] != 2, detritus_name] = 1.0
+
     # Initialize diet matrix (simplified - set to detritus by default)
     # In practice, would use FishBase diet items
     diet_groups = det_params.diet["Group"].tolist()
