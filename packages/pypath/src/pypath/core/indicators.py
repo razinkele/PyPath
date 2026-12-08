@@ -240,10 +240,9 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
       detritus pools in its ``DetFate`` fractions;
     * discards, from the group to the detritus pools in the fractions of
       the fleet's ``DetFate`` row; landings to export;
-    * a group or fleet with no detritus fate at all sends its detritus to
-      the first pool (logged), as EwE's import does; the model's own
-      balance then gave that pool nothing, so its EE differs from the
-      matrix's;
+    * a group or fleet with no detritus fate at all exports its detritus
+      (logged), as ``rpath()`` and EwE's Ecopath do, so the pools' inflows
+      still match the model's balance;
     * detritus a pool passes on to other pools (the routing of the
       model's ``compat``, see :func:`_route_detritus`);
     * respiration, ``(1 - Unassim) Q - P``, to the respiration sink;
@@ -349,16 +348,15 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
             if dc_frac > 0:
                 T[pred, prey] = dc_frac * consumption[pred]
 
-    def _fate_or_first_pool(src: int) -> np.ndarray:
-        """The source's DetFate row; all to the first pool if it has none
-        (EcoBase imports and new models can leave detritus fate empty;
-        EwE's import makes the same choice)."""
+    def _fate(src: int) -> np.ndarray:
+        """The source's DetFate row. A row that is all zero (EcoBase imports
+        and new models can leave detritus fate empty) sends nothing to the
+        pools, so the source's detritus is exported, as in rpath()'s balance
+        and EwE's Ecopath; the source is logged."""
         fate = det_fate[src, :n_dead] if src < len(det_fate) else np.zeros(n_dead)
         if n_dead > 0 and fate.sum() == 0:
             if str(rpath.Group[src]) not in unrouted:
                 unrouted.append(str(rpath.Group[src]))
-            fate = np.zeros(n_dead)
-            fate[0] = 1.0
         return fate
 
     # Living groups: deaths and egestion to detritus by DetFate, as rpath()
@@ -372,7 +370,7 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
             if loss < -tol:
                 negative.append(f"flow to detritus of {rpath.Group[i]}")
             continue
-        fate = _fate_or_first_pool(i)
+        fate = _fate(i)
         for k in range(n_dead):
             _add(dead[k], i, loss * fate[k], "flow to detritus")
             first_inflow[k] += max(loss * fate[k], 0.0)
@@ -387,11 +385,7 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
             d = discards[i, f_col]
             if d == 0:
                 continue
-            fate = (
-                _fate_or_first_pool(fleets[f_col])
-                if f_col < len(fleets)
-                else np.zeros(n_dead)
-            )
+            fate = _fate(fleets[f_col]) if f_col < len(fleets) else np.zeros(n_dead)
             for k in range(n_dead):
                 _add(dead[k], i, d * fate[k], "discards")
                 first_inflow[k] += max(d * fate[k], 0.0)
@@ -487,8 +481,8 @@ def _build_flow_matrix(rpath: Rpath) -> tuple[np.ndarray, int]:
         )
     if unrouted:
         logger.warning(
-            "No detritus fate for %s: the flow matrix sends their detritus "
-            "to the first detritus pool",
+            "No detritus fate for %s: their detritus is exported, as in "
+            "the model's balance",
             ", ".join(unrouted),
         )
     if negative:

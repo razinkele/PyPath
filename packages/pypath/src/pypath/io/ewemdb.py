@@ -758,8 +758,12 @@ def _apply_detritus_fate(
     in ``EcopathDiscardFate`` (GroupID = detritus group, FleetID = fleet).
     Cells without data become 0 (the remainder of a row is exported). Explicit
     zero fates are kept. Only when a database holds no fate cells at all do
-    living groups (or fleets) send everything to the first detritus group,
-    which is EwE's default.
+    living groups (or fleets) send everything to the first detritus group.
+    That is this reader's choice: EwE's Ecopath exports the detritus of a
+    group whose fate is all zero (it scales the flow to each pool by the
+    fate), and EwE's database reader reads the fates as stored; its Ecosim
+    sends every living group's detritus to the pool when the model has a
+    single detritus group.
     """
     model = params.model
     det_groups = model.loc[model["Type"] == 2, "Group"].tolist()

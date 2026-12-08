@@ -242,14 +242,47 @@ def test_unbalanced_inputs_are_left_out_with_a_warning(kind, message, caplog):
     assert calculate_network_indices(r).finn_cycling_index == finn_cycling_index(r)
 
 
-def test_no_fate_goes_to_the_first_pool():
-    """Without any detritus fate the matrix routes detritus as if every
-    group and fleet sent it all to the first pool."""
-    np.testing.assert_allclose(
-        _build_flow_matrix(_small_model(fate=False))[0],
-        _build_flow_matrix(_small_model(fate=True))[0],
-        rtol=1e-12,
-    )
+def test_a_group_with_no_fate_exports_its_detritus():
+    """rpath() gives the pools nothing from a group whose fate row is all
+    zero, as EwE's Ecopath does; the matrix exports that detritus too, so
+    the compartments balance and the pool's EE still match the model."""
+    params = create_rpath_params(["Phyto", "Zoo", "Detritus", "Trawl"], [1, 0, 2, 3])
+    params.model.loc[0, ["Biomass", "PB"]] = [2.0, 2.0]
+    params.model.loc[1, ["Biomass", "PB", "QB", "Unassim"]] = [0.4, 1.0, 5.0, 0.2]
+    params.model.loc[2, "Biomass"] = 10.0
+    params.diet.iloc[0, 1] = 0.6
+    params.diet.iloc[2, 1] = 0.4
+    params.model.loc[[1, 3], "Detritus"] = 1.0  # Phyto: no fate
+    r = _balanced(params)
+    T, n = _build_flow_matrix(r)
+    phyto_detritus = r.M0[0] * r.Biomass[0]
+    assert phyto_detritus > 0
+    assert T[2, 0] == 0.0
+    assert T[n + 1, 0] == pytest.approx(phyto_detritus)
+    _assert_balanced(r)
+    ee, expected = _detritus_ee(r)
+    np.testing.assert_allclose(ee, expected, rtol=1e-9)
+
+
+def test_a_fleet_with_no_fate_exports_its_discards():
+    """The same for a fleet: its discards leave the system, as in rpath()'s
+    balance, and the pool's EE still match the model."""
+    params = create_rpath_params(["Phyto", "Zoo", "Detritus", "Trawl"], [1, 0, 2, 3])
+    params.model.loc[0, ["Biomass", "PB"]] = [2.0, 2.0]
+    params.model.loc[1, ["Biomass", "PB", "QB", "Unassim"]] = [0.4, 1.0, 5.0, 0.2]
+    params.model.loc[2, "Biomass"] = 10.0
+    params.model.loc[1, ["Trawl", "Trawl.disc"]] = [0.05, 0.02]
+    params.diet.iloc[0, 1] = 0.6
+    params.diet.iloc[2, 1] = 0.4
+    params.model.loc[[0, 1], "Detritus"] = 1.0  # Trawl: no fate
+    r = _balanced(params)
+    T, n = _build_flow_matrix(r)
+    zoo_to_detritus = r.M0[1] * r.Biomass[1] + 0.2 * 5.0 * 0.4
+    assert T[2, 1] == pytest.approx(zoo_to_detritus)
+    assert T[n + 1, 1] == pytest.approx(0.05 + 0.02)  # landings + discards
+    _assert_balanced(r)
+    ee, expected = _detritus_ee(r)
+    np.testing.assert_allclose(ee, expected, rtol=1e-9)
 
 
 def test_routed_detritus_cycles():
