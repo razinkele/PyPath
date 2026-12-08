@@ -39,7 +39,7 @@ packages/
         smelt.py                   # SmeltIBM concrete implementation for Baltic smelt
         development.py             # Early life stage params (EggParams, YolkSacParams, LarvalParams, OxygenParams, ZoneParams)
         calibration_els.py         # ELS calibration, LHS sensitivity, PRCC analysis
-    tests/                         # 551 core tests + 229 IBM tests
+    tests/                         # ~4,300 core tests (IBM included)
     example_model_data/            # CSV example model files
     docs/                          # MkDocs API documentation
     pyproject.toml                 # pypath-ewe
@@ -53,7 +53,7 @@ packages/
         validation.py, analysis.py, data_import.py, results.py,
         home.py, about.py, utils.py, ibm.py, ...
       static/                      # CSS, logos, icons
-    tests/                         # 115 app tests
+    tests/                         # ~1,400 app tests
       ui/                          # Playwright UI tests (optional)
     pyproject.toml                 # pypath-shiny
 ```
