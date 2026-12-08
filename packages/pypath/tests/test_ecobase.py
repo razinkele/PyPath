@@ -470,10 +470,22 @@ REAL_SHAPE_XML = (
     "<catch><group_seq>3</group_seq><catch_value>0.3</catch_value>"
     "<catch_type>total landings</catch_type></catch>"
     "<catch><group_seq>3</group_seq><catch_value>0.1</catch_value>"
-    "<catch_type>discards</catch_type></catch></catch_descr>"
+    "<catch_type>discards</catch_type></catch>"
+    "<catch><group_seq>3</group_seq><catch_value>1</catch_value>"
+    "<catch_type>prop mort</catch_type></catch></catch_descr>"
     "<discard_fate_descr><discard_fate><group_seq>1</group_seq><amount>1</amount>"
     "</discard_fate></discard_fate_descr></fleet></EcoBaseModel>"
 )
+
+
+_PROP_MORT_1 = (
+    "<catch><group_seq>3</group_seq><catch_value>1</catch_value>"
+    "<catch_type>prop mort</catch_type></catch>"
+)
+
+
+def _prop_mort(value):
+    return _PROP_MORT_1.replace("<catch_value>1<", f"<catch_value>{value}<")
 
 
 class TestRealShape:
@@ -631,6 +643,43 @@ class TestRealShape:
         model = ecobase_to_rpath(data).model.set_index("Group")
         assert model.loc["Zoo", "Unassim"] == pytest.approx(0.2)
         assert model.loc["Zoo", "BioAcc"] == pytest.approx(0)
+
+    def test_only_the_discards_that_die_are_kept(self):
+        """EcoBase's "prop mort" is EwE's discard mortality: the share of the
+        discards that die. As in EwE's Ecopath (and the EwE database
+        reader), only that share is catch."""
+        xml = REAL_SHAPE_XML.replace(_PROP_MORT_1, _prop_mort("0.25"))
+        with patch("pypath.io.ecobase.fetch_url", return_value=xml):
+            data = get_ecobase_model(1)
+        assert data["catches"]["Fish"]["Trawl"]["prop_mort"] == pytest.approx(0.25)
+        model = ecobase_to_rpath(data).model.set_index("Group")
+        assert model.loc["Fish", "Trawl"] == pytest.approx(0.3)
+        assert model.loc["Fish", "Trawl.disc"] == pytest.approx(0.025)
+
+    def test_a_missing_or_placeholder_prop_mort_means_none_die(self):
+        """EcoBase stores no prop mort for some catches; EwE's database
+        reader reads a missing discard mortality as 0, which reproduces
+        EwE's results (EcoBase model 780)."""
+        for stored in ("", _prop_mort("-9999"), _prop_mort("nan"), _prop_mort("")):
+            xml = REAL_SHAPE_XML.replace(_PROP_MORT_1, stored)
+            with patch("pypath.io.ecobase.fetch_url", return_value=xml):
+                data = get_ecobase_model(1)
+            assert data["catches"]["Fish"]["Trawl"]["prop_mort"] == 0.0, stored
+            model = ecobase_to_rpath(data).model.set_index("Group")
+            assert model.loc["Fish", "Trawl"] == pytest.approx(0.3)
+            assert not model.loc["Fish", "Trawl.disc"] > 0
+
+    def test_data_without_prop_mort_keep_every_discard(self):
+        with patch("pypath.io.ecobase.fetch_url", return_value=REAL_SHAPE_XML):
+            data = get_ecobase_model(1)
+        for value in ("drop", None, -9999, float("nan"), 2.0):
+            catch = data["catches"]["Fish"]["Trawl"]
+            if value == "drop":
+                catch.pop("prop_mort", None)
+            else:
+                catch["prop_mort"] = value
+            model = ecobase_to_rpath(data).model.set_index("Group")
+            assert model.loc["Fish", "Trawl.disc"] == pytest.approx(0.1), value
 
     def test_the_discards_reach_their_pool(self, params):
         from pypath.core.ecopath import rpath

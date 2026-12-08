@@ -23,6 +23,7 @@ Example:
 from __future__ import annotations
 
 import logging
+import math
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
@@ -627,6 +628,10 @@ def get_ecobase_model(model_id: int, timeout: int = 60) -> Dict[str, Any]:
                                 "discards": 0.0,
                                 "discard_mort": 0.0,
                                 "market": 0.0,
+                                # Share of the discards that die (EwE's
+                                # discard mortality). Not stored means 0, as
+                                # EwE's database reader reads a missing value:
+                                # it reproduces EwE's results (model 780)
                                 "prop_mort": 0.0,
                             }
 
@@ -644,8 +649,9 @@ def get_ecobase_model(model_id: int, timeout: int = 60) -> Dict[str, Any]:
                                 catch_value
                             )
                         elif catch_type == "prop mort":
+                            mort = _value(catch_value, 0.0)
                             result["catches"][group_name][fleet_name]["prop_mort"] = (
-                                catch_value
+                                min(max(mort, 0.0), 1.0)
                             )
             elif child.tag == "discard_fate_descr":
                 for fate_elem in child.findall("discard_fate"):
@@ -709,9 +715,10 @@ def get_ecobase_model(model_id: int, timeout: int = 60) -> Dict[str, Any]:
 
 
 def _value(x: Any, default: Optional[float] = None) -> Optional[float]:
-    """A number from EcoBase, with its -9999 placeholder read as missing."""
+    """A number from EcoBase, with its -9999 placeholder (and NaN or an
+    infinity) read as missing."""
     v = safe_float(x)
-    if v is None or v <= -9998:
+    if v is None or not math.isfinite(v) or v <= -9998:
         return default
     return v
 
@@ -788,7 +795,11 @@ def ecobase_to_rpath(
     only, as the EwE database reader gives one. The detritus fates (on each
     group's diet entries) and each fleet's discards and discard fates
     (numbered among the detritus groups in ``group_seq`` order) are filled
-    in. Only when the data hold no fate field at all (as the EwE database
+    in. Of the discards only the share that dies (EcoBase's "prop mort",
+    EwE's discard mortality) is kept, as EwE's Ecopath counts it as catch.
+    A catch EcoBase stores with no prop mort (or -9999) is read as 0, as
+    EwE's database reader reads a missing value; data that carry no
+    ``prop_mort`` key at all keep every discard. Only when the data hold no fate field at all (as the EwE database
     reader decides) does each living group's and fleet's detritus go to the
     first detritus group (logged); fates given as zero stay zero, so
     Ecopath exports that detritus.
@@ -957,7 +968,13 @@ def ecobase_to_rpath(
                         # -9999 is EcoBase's placeholder, not a catch
                         landings = _value(catch_data.get("landings", 0), 0.0)
                         params.model.loc[group_idx, fleet_name] = landings
+                        # Only the discards that die are catch, as in EwE's
+                        # Ecopath and PyPath's EwE database reader
                         discards = _value(catch_data.get("discards", 0), 0.0)
+                        # Data with no prop_mort at all (built by hand, or a
+                        # catch list without it) keep every discard
+                        mort = _value(catch_data.get("prop_mort"), 1.0)
+                        discards *= min(max(mort, 0.0), 1.0)
                         disc_col = f"{fleet_name}.disc"
                         if discards and disc_col in params.model.columns:
                             params.model.loc[group_idx, disc_col] = discards
