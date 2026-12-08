@@ -1602,11 +1602,10 @@ Ulanowicz's three boundary nodes follow:</p>
   or fleet whose fate row is all zero (a new model can leave it empty)
   exports all of it, as <code>rpath()</code> and EwE's Ecopath do, with a log message
   when the model has detritus groups (without any, all detritus leaves the
-  system anyway). An EcoBase import whose model has detritus groups the
-  importer recognises and no fate at all has each living group's and
-  fleet's detritus sent to the first detritus group. The importer does not
-  yet read EcoBase's group types (its <code>pp</code> field), so real imports come in
-  without detritus groups and do not reach this.</li>
+  system anyway). An EcoBase import takes its group types and the detritus
+  and discard fates EcoBase stores; only one that holds no fate field at
+  all has each living group's and fleet's detritus sent to the first
+  detritus group.</li>
 <li>From the import column: a producer's production <code>PB * B</code> (for a producer
   given a Q/B, what it sends out: production, egestion and any positive
   respiration, which is its consumption when <code>(1 - Unassim) * Q &gt;= P</code>), the
@@ -1641,8 +1640,8 @@ ones.</p>
 <p class="admonition-title">pypath-ewe 1.37.1 and earlier</p>
 <p>In these versions the flow network sends the detritus of a group or
 fleet with no detritus fate to the first detritus pool, though the
-model's own balance exports it, and an EcoBase import is given no
-detritus fate.</p>
+model's own balance exports it, and an EcoBase import has no detritus
+groups (they are read as consumers), no discards and no fates.</p>
 </div>
 <h2 id="four-throughputs">Four throughputs<a class="headerlink" href="#four-throughputs" title="Permanent link">&para;</a></h2>
 <p>Four totals carry the name "throughput" in PyPath. They measure different
