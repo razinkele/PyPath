@@ -86,6 +86,14 @@ To install the current version, see [Installation](installation.md).
   month labels as monthly data.
 - **Species data (1.11–1.12):** WoRMS vernacular-name lookup, FishBase from
   parquet snapshots, and SeaLifeBase for non-fish species with synonym lookup.
+  Since 1.37.2 a model built from species data sends every group's detritus
+  to its detritus group.
+- **EcoBase (1.37.2):** an import takes each group's type from EcoBase
+  (detritus groups had come in as consumers), reads `-9999` as missing, and
+  keeps the fleets' discards and the stored detritus and discard fates, with
+  the groups in EwE's order. Real imports now build and hold an Ecosim
+  scenario; a model that stores no fate at all sends its detritus to the
+  first detritus group.
 
 ## Analysis
 
@@ -100,7 +108,9 @@ To install the current version, see [Installation](installation.md).
   Since 1.37.1 `finn_cycling_index`, transfer efficiency and
   `system_maturity` work in any group order (`flow_analysis` still needs
   living groups, then detritus, then fleets), and a producer given a Q/B
-  balances in the flow network.
+  balances in the flow network. Since 1.37.2 detritus that no fate routes
+  (a fate row left empty) is exported, as in Ecopath's balance, and Ecosim
+  fishes the discards no fate routes, so its catch matches Ecopath's.
 - **EwE pedigree (1.33.5–1.34):** an EwE database's pedigree confidence
   interval sets the CV of the biomass, P/B, Q/B, diet and catch entries it
   assigns, and unassigned entries keep their default (1.33.5), and `model_pedigree_index`
