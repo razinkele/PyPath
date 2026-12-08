@@ -6,6 +6,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.37.1 (2026-12-08)
+
+### Bug Fixes
+
+- **core**: A producer given a Q/B balances in the flow matrix
+  ([`537fa93`](https://github.com/razinkele/PyPath/commit/537fa93a7737bcf11f56e2b092460baa3f66deab))
+
+- **core**: A producer with a small Q/B keeps its primary production
+  ([`f4c4f35`](https://github.com/razinkele/PyPath/commit/f4c4f35f0b861a1d9eaa8249b83c26d2187de852))
+
+- **core**: Network and maturity indices in any group order
+  ([`6f2ae72`](https://github.com/razinkele/PyPath/commit/6f2ae7262d13388ef01f46315f7d19d5027629ed))
+
+
 ### Documentation
 
 - **docs**: New guide "Ecological Network Analysis": the flow network, the four throughputs,
