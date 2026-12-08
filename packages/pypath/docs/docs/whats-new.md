@@ -97,6 +97,10 @@ To install the current version, see [Installation](installation.md).
   average path length and the three indirect / direct flow ratios (1.36),
   and `integral_matrix_defined` (1.37). Checked against NetIndices and
   EwE 6.7.144; see [Ecological Network Analysis](guides/network-analysis.md).
+  Since 1.37.1 `finn_cycling_index`, transfer efficiency and
+  `system_maturity` work in any group order (`flow_analysis` still needs
+  living groups, then detritus, then fleets), and a producer given a Q/B
+  balances in the flow network.
 - **EwE pedigree (1.33.5–1.34):** an EwE database's pedigree confidence
   interval sets the CV of the biomass, P/B, Q/B, diet and catch entries it
   assigns, and unassigned entries keep their default (1.33.5), and `model_pedigree_index`
@@ -135,9 +139,10 @@ See [Individual-Based Model](examples/ibm.md).
 - Network indices on the Analysis page (pypath-shiny 1.30–1.31): cycling and
   indirect-flow indices, the cycled throughflow of each group where flow
   cycles, EwE's total system
-  throughput and B/TST, and living biomass. Since 1.31.3 and 1.31.4 the
-  Ecopath page's Total Production box and trophic-level and EE plots, and the
-  Analysis page's diet matrix, pick groups by type, so they are right in any
-  group order.
+  throughput and B/TST, and living biomass. From 1.31.3 to 1.31.5 the
+  Ecopath page's Total Production box and trophic-level and EE plots, the
+  Analysis page's diet matrix, and the Results page's trophic-level plot,
+  trophic pyramid, food-web diagram and diet table pick groups by type, so
+  they are right in any group order.
 - A dark theme, theme-aware charts, cell tooltips, tables with fixed
   headings, a collapsible menu and refreshed Home and About pages.
