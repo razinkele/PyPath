@@ -6,6 +6,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.37.3 (2026-12-08)
+
+### Bug Fixes
+
+- **core**: Rsim_run labels discards that leave the system as discards
+  ([`0d09e0d`](https://github.com/razinkele/PyPath/commit/0d09e0d03cbb646efb033e0a384922a3a705b68c))
+
+- **io**: An EcoBase import keeps only the discards that die
+  ([`eb88f3e`](https://github.com/razinkele/PyPath/commit/eb88f3e327a36b78735044bfdaf5b46fdef72739))
+
+
 ## v1.37.2 (2026-12-08)
 
 ### Bug Fixes
