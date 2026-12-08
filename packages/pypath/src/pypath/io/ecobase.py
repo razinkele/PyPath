@@ -668,12 +668,43 @@ def get_ecobase_model(model_id: int, timeout: int = 60) -> Dict[str, Any]:
     return result
 
 
+def _default_detritus_fate(params: RpathParams) -> None:
+    """Send every living group's and fleet's detritus to the first detritus
+    group when the model has no detritus fate at all.
+
+    This importer does not yet read the detritus fates EcoBase stores, and
+    a group whose fate row is empty has its detritus exported by Ecopath
+    (rpath() and EwE alike), so without this the detritus pools would
+    receive nothing. A model that already has any fate is left as it is.
+    """
+    model = params.model
+    det_groups = model.loc[model["Type"] == 2, "Group"].tolist()
+    if not det_groups:
+        return
+    sources = model["Type"] != 2
+    fates = model.loc[sources, det_groups].apply(pd.to_numeric, errors="coerce")
+    if (fates.fillna(0.0) != 0).any().any():
+        return
+    model.loc[sources, det_groups] = 0.0
+    model.loc[sources, det_groups[0]] = 1.0
+    logger.info(
+        "EcoBase model has no detritus fate: each living group's and fleet's "
+        "detritus goes to %s",
+        det_groups[0],
+    )
+
+
 def ecobase_to_rpath(
     model_data: Dict[str, Any],
     include_fleets: bool = True,
     use_input_values: bool = True,
 ) -> RpathParams:
     """Convert EcoBase model data to RpathParams.
+
+    The detritus fates EcoBase stores are not read yet, so when the model
+    has detritus groups and no fate, each living group's and fleet's
+    detritus is sent to the first detritus group (logged); without a fate
+    Ecopath would export it all.
 
     Parameters
     ----------
@@ -817,6 +848,8 @@ def ecobase_to_rpath(
                         )
                         if landings is not None:
                             params.model.loc[group_idx, fleet_name] = landings
+
+    _default_detritus_fate(params)
 
     # Store model name
     params.model_name = f"EcoBase Model {model_data.get('model_id', 'Unknown')}"

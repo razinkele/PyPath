@@ -372,6 +372,70 @@ class TestEcobaseToRpath:
         # Check that detritus is properly typed
         assert "Detritus" in params.model["Group"].values
 
+    @staticmethod
+    def _cycling_model():
+        group = {"trophic_level": 1.0, "prod_biom": 0.0, "cons_biom": 0.0}
+        return {
+            "metadata": {"model_name": "Test"},
+            "groups": [
+                {**group, "group_name": "Phyto", "biomass": 10.0, "prod_biom": 50.0},
+                {
+                    **group,
+                    "group_name": "Zoo",
+                    "biomass": 2.0,
+                    "prod_biom": 20.0,
+                    "cons_biom": 80.0,
+                },
+                {
+                    **group,
+                    "group_name": "Detritus",
+                    "biomass": 50.0,
+                    "group_type": "detritus",
+                },
+                {
+                    **group,
+                    "group_name": "Sediment",
+                    "biomass": 50.0,
+                    "group_type": "detritus",
+                },
+            ],
+            "diet": {"Zoo": {"Phyto": 0.7, "Detritus": 0.3}},
+            "fleets": [{"fleet_name": "Trawl"}],
+            "catches": {"Zoo": {"Trawl": {"landings": 0.5}}},
+        }
+
+    def test_no_detritus_fate_goes_to_the_first_detritus_group(self, caplog):
+        """EcoBase gives no detritus fate; without one Ecopath exports all
+        detritus, so the import sends it to the first detritus group, the
+        detritus eaten has an inflow and the flow network cycles."""
+        import logging
+
+        from pypath.core.ecopath import rpath
+        from pypath.core.indicators import finn_cycling_index
+
+        with caplog.at_level(logging.INFO, logger="pypath.io.ecobase"):
+            params = ecobase_to_rpath(self._cycling_model())
+        assert "no detritus fate" in caplog.text
+        model = params.model.set_index("Group")
+        for group in ("Phyto", "Zoo", "Trawl"):
+            assert model.loc[group, "Detritus"] == 1.0
+            assert model.loc[group, "Sediment"] == 0.0
+        balanced = rpath(params)
+        det = list(balanced.Group).index("Detritus")
+        assert 0 < balanced.EE[det] < 1
+        assert finn_cycling_index(balanced) > 0
+
+    def test_a_detritus_fate_already_given_is_kept(self):
+        from pypath.io.ecobase import _default_detritus_fate
+
+        params = ecobase_to_rpath(self._cycling_model())
+        model = params.model
+        model.loc[:, ["Detritus", "Sediment"]] = 0.0
+        model.loc[model["Group"] == "Zoo", "Sediment"] = 0.5
+        before = model[["Detritus", "Sediment"]].copy()
+        _default_detritus_fate(params)
+        pd.testing.assert_frame_equal(model[["Detritus", "Sediment"]], before)
+
 
 class TestIntegration:
     """Integration tests (require network, skip by default)."""
