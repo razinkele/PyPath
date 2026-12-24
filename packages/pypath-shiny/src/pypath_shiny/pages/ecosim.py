@@ -51,6 +51,7 @@ from pypath_shiny.services.balanced_source import (
     stanza_tables_for,
 )
 from pypath_shiny.services.cell_tables import as_cell_table, info_tip
+from pypath_shiny.services.crash_report import crash_message, crash_verdict
 from pypath_shiny.services.ecosim_controls import (
     apply_fishing_management_control,
     apply_metabolism_control,
@@ -1885,13 +1886,14 @@ def ecosim_server(
                         f" No crashes detected. All groups maintained biomass above threshold ({THRESHOLDS.crash_threshold}).",
                     ),
                     ui.tags.li(
-                        ui.tags.strong("Low biomass detected (groups recovered):"),
-                        " Some groups briefly dipped below threshold but bounced back. This is often okay - "
+                        ui.tags.strong("Low biomass detected (recovered):"),
+                        " Some groups dipped below the threshold and every one of them came back. This is often okay - "
                         "it's a transient adjustment rather than a real crash. Check biomass plots to confirm recovery.",
                     ),
                     ui.tags.li(
-                        ui.tags.strong("Population crash (groups did not recover):"),
-                        " Groups went to near-zero biomass and stayed there. This indicates a real problem - "
+                        ui.tags.strong("Population crash:"),
+                        " At least one group went to near-zero biomass and stayed there; the message counts "
+                        "those that came back. This indicates a real problem - "
                         "check your model parameters and Ecopath balance.",
                     ),
                 ),
@@ -1912,7 +1914,8 @@ def ecosim_server(
                     ),
                     ui.tags.li(
                         ui.tags.strong("Recovery:"),
-                        f" Whether groups bounced back (final biomass > {THRESHOLDS.recovery_threshold})",
+                        " Whether each of those groups ended the run above "
+                        f"{THRESHOLDS.recovery_threshold:.0%} of its baseline biomass",
                     ),
                 ),
                 ui.h6("Solver diagnostics"),
@@ -2824,6 +2827,10 @@ def ecosim_server(
                     "prey_switching": output.switching_used,
                 }
             setattr(output, "applied_controls_metadata", controls_metadata)
+            # The verdict on a crash is made here, once, from the scenario
+            # that ran; the status card shows the same one.
+            verdict = crash_verdict(output, scen.params)
+            output.crash_verdict = verdict
 
             sim_output.set(output)
             sim_results.set(output)
@@ -2831,45 +2838,9 @@ def ecosim_server(
             for note in getattr(output, "notes", None) or []:
                 notify_warning(note, duration=12)
 
-            # Build informative crash message
-            if output.crash_year > 0:
-                # Get crashed group names
-                crashed_names = [scen.params.spname[i] for i in output.crashed_groups]
-
-                # Format group list
-                if len(crashed_names) <= 3:
-                    groups_str = ", ".join(crashed_names)
-                else:
-                    groups_str = f"{', '.join(crashed_names[:3])}, +{len(crashed_names) - 3} more"
-
-                # Check if groups recovered, relative to their baseline biomass:
-                # an absolute floor would exclude naturally small groups.
-                base = getattr(scen.params, "B_BaseRef", None)
-
-                def _recovered(i):
-                    end = output.end_state.Biomass[i]
-                    if base is not None and len(base) > i and base[i] > 0:
-                        return end > THRESHOLDS.recovery_threshold * base[i]
-                    return end > THRESHOLDS.crash_threshold
-
-                recovered = [
-                    name
-                    for i, name in zip(output.crashed_groups, crashed_names)
-                    if _recovered(i)
-                ]
-
-                if recovered:
-                    msg = f"Low biomass detected in year {output.crash_year} ({groups_str}). "
-                    msg += "Groups recovered - check plots for details."
-                    msg_type = "info"
-                else:
-                    msg = (
-                        f"Population crash at year {output.crash_year}: {groups_str}. "
-                    )
-                    msg += "Groups did not recover."
-                    msg_type = "warning"
-
-                if msg_type == "warning":
+            if verdict is not None:
+                level, msg = crash_message(verdict)
+                if level == "warning":
                     notify_warning(msg, duration=10)
                 else:
                     notify_info(msg, duration=10)
@@ -3005,42 +2976,19 @@ def ecosim_server(
             alert_class, icon_class, msg = build_task_status_alert(task_state)
             return ui.div(ui.tags.i(class_=icon_class), msg, class_=alert_class)
 
-        if output.crash_year > 0:
-            # Get crashed group names
-            crashed_names = (
-                [scen.params.spname[i] for i in output.crashed_groups]
-                if scen is not None
-                else []
-            )
-
-            # Format group list
-            if len(crashed_names) <= 3:
-                groups_str = ", ".join(crashed_names)
-            else:
-                groups_str = (
-                    f"{', '.join(crashed_names[:3])}, +{len(crashed_names) - 3} more"
-                )
-
-            # Check if groups recovered
-            recovered = [
-                name
-                for i, name in zip(output.crashed_groups, crashed_names)
-                if output.end_state.Biomass[i] > THRESHOLDS.recovery_threshold
-            ]
-
-            if recovered:
-                msg = f"Low biomass detected in year {output.crash_year} for: {groups_str}. "
-                msg += f"{len(recovered)}/{len(crashed_names)} group(s) recovered."
-                alert_class = "alert alert-info"
-                icon_class = "bi bi-info-circle me-2"
-            else:
-                msg = (
-                    f"Population crash at year {output.crash_year} for: {groups_str}. "
-                )
-                msg += "Groups did not recover."
+        # The verdict the run landed with; an output that did not come
+        # through _land_result is judged by the same rule.
+        verdict = getattr(output, "crash_verdict", None)
+        if verdict is None and scen is not None:
+            verdict = crash_verdict(output, scen.params)
+        if verdict is not None:
+            level, msg = crash_message(verdict)
+            if level == "warning":
                 alert_class = "alert alert-warning"
                 icon_class = "bi bi-exclamation-triangle me-2"
-
+            else:
+                alert_class = "alert alert-info"
+                icon_class = "bi bi-info-circle me-2"
             return ui.div(ui.tags.i(class_=icon_class), msg, class_=alert_class)
 
         return ui.div(
