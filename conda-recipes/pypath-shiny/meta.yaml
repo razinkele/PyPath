@@ -27,7 +27,7 @@ requirements:
     - geopandas >=0.12
     - folium >=0.14
     - shapely >=2.0
-    - shiny >=1.9.0
+    - shiny >=1.10.0
     - shinywidgets >=0.8.2
     - great_tables >=0.1.0
     - shiny-deckgl >=1.16.1  # razinka channel
