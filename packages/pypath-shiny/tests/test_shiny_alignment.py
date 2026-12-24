@@ -1,8 +1,10 @@
 """The app is written for the Shiny and shiny-deckgl it declares.
 
-Shiny 1.9 (ARIA landmark sidebars, concurrent effects, uvicorn >= 0.50) and
-shiny-deckgl 1.16 are the floors; these tests keep the declared floors, the
-deploy's pinned tag and the code's use of the newer API in step.
+Shiny 1.10 and shiny-deckgl 1.16 are the floors (Shiny 1.9 brought the ARIA
+landmark sidebars, concurrent effects and the need for uvicorn >= 0.50; 1.10
+is the oldest Shiny that shiny-deckgl 1.21 installs with). These tests keep
+the declared floors, the deploy's pinned tag and the code's use of the newer
+API in step.
 """
 
 import ast
@@ -20,7 +22,7 @@ SRC = Path(pypath_shiny.__file__).resolve().parent
 REPO = SRC.parents[3]
 PAGES = sorted((SRC / "pages").glob("*.py"))
 
-FLOORS = {"shiny": "1.9.0", "shiny-deckgl": "1.16.1", "uvicorn": "0.50"}
+FLOORS = {"shiny": "1.10.0", "shiny-deckgl": "1.16.1", "uvicorn": "0.50"}
 
 
 def _floor(requirements, name):

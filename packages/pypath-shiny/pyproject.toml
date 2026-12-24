@@ -24,7 +24,7 @@ classifiers = [
 
 dependencies = [
     "pypath-ewe[interactive,spatial]>=1.37.3",
-    "shiny>=1.9.0",
+    "shiny>=1.10.0",
     "shinywidgets>=0.8.2",
     "plotly>=5.17.0",
     "great-tables>=0.1.0",
