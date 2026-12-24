@@ -41,7 +41,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e 'packages/pypath[interactive,spatial]'
-          pip install -e 'packages/pypath-shiny'
+          # [network] is pyvis-optimized: without it the food-web network
+          # tests of the Results page are skipped, not run
+          pip install -e 'packages/pypath-shiny[network]'
           pip install pytest playwright
           python -m playwright install --with-deps chromium
 

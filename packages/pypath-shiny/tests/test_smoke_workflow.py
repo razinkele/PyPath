@@ -98,3 +98,9 @@ def test_the_smoke_script_clicks_what_the_page_has():
     assert f'id="{navset}"' in html
     assert f'data-value="{page}"' in html
     assert f'id="{button}"' in html
+
+
+def test_the_workflow_installs_the_food_web_network():
+    """Without pyvis the Results page's network tests are skipped, not run."""
+    install = "\n".join(_step("Install dependencies"))
+    assert "'packages/pypath-shiny[network]'" in install
