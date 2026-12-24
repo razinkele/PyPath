@@ -46,10 +46,12 @@ class TestDemoCodeBuilders:
         compile(code, "<diet_example>", "exec")
 
     def test_optimization_code(self):
-        code = build_optimization_code("PB", "rmse", 50, "ei")
-        assert "'param': 'PB'" in code
-        assert "n_iterations=50" in code
-        assert "params.PB[group_idx]" in code
+        # the interface this once pinned did not exist: see
+        # test_optimization_demo_code.py for the sample as it is now
+        code = build_optimization_code("vulnerabilities", "rmse", 50, "EI")
+        assert "from pypath.core.optimization import EcosimOptimizer" in code
+        assert "n_calls=50" in code
+        assert "objective=rmse" in code
         compile(code, "<opt_example>", "exec")
 
 

@@ -196,6 +196,12 @@ def optimization_demo_ui():
 
                         ### Parameters You Can Optimize
 
+                        This page shows the method on a synthetic problem, so the four
+                        choices below are examples of what a calibration can address.
+                        PyPath's own optimiser, `EcosimOptimizer`, tunes the vulnerability
+                        (one value for every predator-prey link) and single entries of the
+                        Ecosim parameters: see the Code Example tab.
+
                         #### 1. Vulnerabilities
                         **What they control**: Predation efficiency
                         - Low (1.0): Hard to catch (prey refuge)
@@ -286,35 +292,34 @@ def optimization_demo_ui():
                         ### Example Workflow
 
                         ```python
-                        from pypath.core.optimization import bayesian_optimize_ecosim
+                        from pypath.core.optimization import EcosimOptimizer
 
-                        # 1. Set up optimization
-                        result = bayesian_optimize_ecosim(
-                            model=model,
-                            params=params,
-                            observed_data=observed_biomass,
-                            param_config=[
-                                {
-                                    'param': 'vulnerabilities',
-                                    'bounds': (1.0, 3.0),
-                                    'groups': [0, 1, 2, 3]
-                                }
-                            ],
-                            n_iterations=50,
-                            n_initial=10,
-                            objective='nrmse',
-                            acquisition='EI'
+                        # 1. Set up: observed annual biomass per group, keyed by the
+                        #    group's Ecosim number, one value per simulated year
+                        optimizer = EcosimOptimizer(
+                            model,
+                            params,
+                            observed_data={5: observed_biomass},
+                            years=range(1, 11),
+                            objective="nrmse",
                         )
 
-                        # 2. Get results
-                        best_params = result['best_params']
-                        best_score = result['best_score']
-                        convergence = result['convergence']
+                        # 2. Optimise
+                        result = optimizer.optimize(
+                            {"vulnerability": (1.0, 5.0)},
+                            n_calls=50,
+                            n_initial_points=10,
+                        )
 
-                        # 3. Apply to model
-                        for group_idx, value in best_params.items():
-                            params.vulnerabilities[group_idx] = value
+                        # 3. Get results
+                        best_params = result.best_params
+                        best_score = result.best_score
+                        convergence = result.convergence
                         ```
+
+                        It needs scikit-optimize, which PyPath does not install
+                        (`pip install scikit-optimize`). The Code Example tab has a
+                        complete script that runs as it is.
 
                         ### Tips for Success
 
@@ -334,9 +339,8 @@ def optimization_demo_ui():
                         ### Computational Cost
 
                         - **Single iteration**: 1 full Ecosim simulation
-                        - **50 iterations**: ~5-10 minutes (typical)
-                        - **Parallelization**: Supported for initial points
-                        - **Caching**: Previous results reused
+                        - **Run time**: about the number of iterations times one Ecosim run
+                        - **One run at a time**: the evaluations are not run in parallel
 
                         ### When to Use
 
@@ -356,28 +360,29 @@ def optimization_demo_ui():
 
                         #### Multi-Parameter Optimization
                         ```python
-                        param_config=[
-                            {'param': 'vulnerabilities', 'bounds': (1.0, 3.0), 'groups': [0,1]},
-                            {'param': 'search_rates', 'bounds': (0.1, 1.0), 'groups': [0,1]},
-                            {'param': 'Q0', 'bounds': (0.2, 0.8), 'groups': [2,3]}
-                        ]
+                        result = optimizer.optimize(
+                            {"vulnerability": (1.0, 5.0), "PB_5": (24.0, 36.0)},
+                            n_calls=60,
+                        )
                         ```
+                        `PB_5` is the P/B of the group with Ecosim number 5.
 
-                        #### Custom Constraints
+                        #### Your Own Objective
                         ```python
-                        # Ensure total Q/B stays within bounds
-                        def constraint(params_dict):
-                            total_qb = sum(params_dict.values())
-                            return 10.0 <= total_qb <= 30.0
+                        def relative_error(y_true, y_pred):
+                            return float(np.mean(((y_true - y_pred) / y_true) ** 2))
+
+                        optimizer = EcosimOptimizer(
+                            model, params, observed, years, objective=relative_error
+                        )
                         ```
 
                         #### Progress Tracking
                         ```python
-                        result = bayesian_optimize_ecosim(
-                            ...,
-                            verbose=True,  # Print progress
-                            log_file='optimization.log'  # Save log
-                        )
+                        import logging
+
+                        # with verbose=True (the default) each evaluation is logged
+                        logging.basicConfig(level=logging.INFO)
                         ```
 
                         ## Scientific Background
@@ -400,59 +405,128 @@ def optimization_demo_ui():
     )
 
 
-def build_optimization_code(param_type, objective, n_iterations, acquisition):
+#: The page's "Parameter to Optimize" choices, as a sentence names them.
+_PAGE_PARAMETERS = {
+    "vulnerabilities": "vulnerabilities",
+    "search_rates": "search rates",
+    "Q0": "feeding time",
+    "mortality": "mortality rates",
+}
+
+#: Objectives of the page that ``EcosimOptimizer`` does not know by name; it
+#: takes any function of (observed, predicted), so the script writes them out.
+_WRITTEN_OBJECTIVES = {
+    "rmse": (
+        "def rmse(y_true, y_pred):\n"
+        '    """Root mean square error."""\n'
+        "    return float(np.sqrt(np.mean((y_true - y_pred) ** 2)))\n"
+    ),
+    "mae": (
+        "def mae(y_true, y_pred):\n"
+        '    """Mean absolute error."""\n'
+        "    return float(np.mean(np.abs(y_true - y_pred)))\n"
+    ),
+}
+
+
+def build_optimization_code(
+    param_type, objective, n_iterations, acquisition, n_initial=10
+):
     """Build the example script shown on the optimization demo page.
 
     A plain function (no reactive reads) so the code renderer and the
-    download handler can share it.
+    download handler can share it. The script is complete: it runs as
+    downloaded, on a shipped example model, with the library's own
+    ``EcosimOptimizer``. What the page offers and the optimiser does not
+    have (three of the four parameter choices, the acquisition function) is
+    said in a comment instead of being written as code that cannot run.
     """
-    return f"""# Bayesian Optimization Example
-# Generated from PyPath Demo
+    remarks = ""
+    if param_type != "vulnerabilities":
+        called = _PAGE_PARAMETERS.get(param_type, param_type)
+        remarks += (
+            f"#\n# EcosimOptimizer cannot tune {called}. It tunes the vulnerability\n"
+            "# (one value for every predator-prey link) and single entries of the\n"
+            "# Ecosim parameters, so this example tunes the vulnerability.\n"
+        )
+    remarks += (
+        f"#\n# The acquisition function chosen on the page ({acquisition}) belongs to\n"
+        "# the page's illustration: EcosimOptimizer has no such option and leaves\n"
+        "# the choice to scikit-optimize.\n"
+    )
 
-from pypath.core.optimization import bayesian_optimize_ecosim
+    written = _WRITTEN_OBJECTIVES.get(objective)
+    if written is None:
+        objective_definition = ""
+        objective_argument = f'"{objective}"'
+    else:
+        objective_definition = (
+            "# The objective to minimise, written out: the optimiser knows\n"
+            '# "mse", "mape", "nrmse" and "loglik" by name.\n'
+            f"{written}\n"
+        )
+        objective_argument = objective
+    n_initial = min(int(n_initial), int(n_iterations))
 
-# Set up optimization
-result = bayesian_optimize_ecosim(
-    model=model,
-    params=params,
-    observed_data=observed_biomass,
-    param_config=[
-        {{
-            'param': '{param_type}',
-            'bounds': (1.0, 3.0),
-            'groups': [0, 1, 2, 3]
-        }}
-    ],
-    n_iterations={n_iterations},
-    n_initial=10,
-    objective='{objective}',
-    acquisition='{acquisition}',
-    verbose=True
-)
+    return f"""# Calibrating Ecosim by Bayesian optimisation
+# Generated by the PyPath optimisation demo.
+#
+# Needs scikit-optimize, which PyPath does not install:
+#     pip install scikit-optimize
+{remarks}
+import logging
 
-# Get best parameters
-best_params = result['best_params']
-best_score = result['best_score']
-
-print(f"Best parameters: {{best_params}}")
-print(f"Best score: {{best_score:.4f}}")
-
-# Apply optimized parameters to model
-for group_idx, value in best_params.items():
-    params.{param_type}[group_idx] = value
-
-# Run simulation with optimized parameters
-optimized_scenario = rsim_scenario(model, params)
-optimized_result = rsim_run(optimized_scenario)
-
-# Plot convergence
 import matplotlib.pyplot as plt
+import numpy as np
+from pypath.core.ecopath import rpath
+from pypath.core.ecosim import rsim_run, rsim_scenario
+from pypath.core.optimization import EcosimOptimizer
+from pypath.examples import load_example_model
 
+logging.basicConfig(level=logging.INFO)  # each evaluation is logged
+
+# 1. A balanced model. A shipped example here: use your own parameters.
+params = load_example_model("Central_Baltic")
+model = rpath(params)
+years = range(1, 11)
+
+# 2. Observed annual biomass: one series per group, one value per year,
+#    keyed by the group's Ecosim number (1 is the model's first group).
+#    These "observations" are the model itself run with a vulnerability
+#    of 3, so the answer is known. Replace them with your data.
+GROUP = 5
+truth = rsim_scenario(model, params, years=years)
+truth.params.VV[:] = 3.0
+observed = {{GROUP: rsim_run(truth, method="RK4").annual_Biomass[:, GROUP]}}
+
+{objective_definition}# 3. Optimise: each evaluation is one Ecosim run.
+optimizer = EcosimOptimizer(
+    model,
+    params,
+    observed_data=observed,
+    years=years,
+    objective={objective_argument},
+    verbose=True,
+)
+result = optimizer.optimize(
+    {{"vulnerability": (1.0, 5.0)}},
+    n_calls={n_iterations},
+    n_initial_points={n_initial},
+)
+print("Best parameters:", result.best_params)
+print(f"Best score: {{result.best_score:.4g}}")
+
+# 4. Ecosim with the fitted value.
+fitted = rsim_scenario(model, params, years=years)
+fitted.params.VV[:] = result.best_params["vulnerability"]
+fitted_run = rsim_run(fitted, method="RK4")
+
+# 5. Convergence: the best score after each evaluation.
 plt.figure(figsize=(10, 5))
-plt.plot(result['convergence'])
-plt.xlabel('Iteration')
-plt.ylabel('Best Objective Value')
-plt.title('Optimization Convergence')
+plt.plot(result.convergence)
+plt.xlabel("Evaluation")
+plt.ylabel("Best objective value")
+plt.title("Optimisation convergence")
 plt.grid(True)
 plt.show()
 """
@@ -840,6 +914,7 @@ Objective Function: {cfg["objective"].upper()}
             input.objective(),
             input.n_iterations(),
             input.acquisition(),
+            n_initial=input.n_initial(),
         )
 
     @render.code
