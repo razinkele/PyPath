@@ -22,6 +22,7 @@ from pypath_shiny.services.deckgl_maps import (
     polygon_area_km2,
     study_area_layers,
 )
+from pypath_shiny.services.habitat_suggestions import auto_preference_note
 from pypath_shiny.services.notifications import (
     notify_error,
     notify_info,
@@ -835,6 +836,11 @@ def ecospace_wizard_server(
             ui.p(
                 "Values range from 0 (avoid) to 1 (prefer).",
                 class_="text-muted small",
+            ),
+            (
+                ui.p(auto_preference_note(prefs), class_="text-muted small")
+                if input.wizard_preset() == "auto"
+                else None
             ),
         )
 
