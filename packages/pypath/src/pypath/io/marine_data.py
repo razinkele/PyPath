@@ -482,6 +482,16 @@ class HabitatPreferenceBuilder:
     ):
         """Auto-suggest preferences using biodata lookups.
 
+        One live lookup per group. A group whose record has a depth range
+        (from its OBIS occurrences) gets 0.8 on sublittoral sediment (EUNIS
+        A5) and, on the deep-sea bed (A6), 0.7 when it is found below 200 m
+        and 0.2 otherwise. Every other value, and every group that is not
+        found or has no depths, stays at 0.5.
+
+        The depth range is the shallowest and the deepest of the occurrence
+        records fetched, so one outlying record is enough to count a shelf
+        species as found below 200 m: treat the result as a starting point.
+
         Parameters
         ----------
         group_names : list of str
@@ -504,22 +514,25 @@ class HabitatPreferenceBuilder:
             try:
                 from pypath.io.biodata import get_species_info
 
-                info = get_species_info(name)
-                if info and hasattr(info, "traits") and info.traits:
-                    if info.traits.depth_range_shallow is not None:
-                        for t, htype in enumerate(habitat_types):
-                            if htype.startswith("A5"):
-                                prefs[g, t] = 0.8
-                            elif htype.startswith("A6"):
-                                if (
-                                    info.traits.depth_range_deep
-                                    and info.traits.depth_range_deep > 200
-                                ):
-                                    prefs[g, t] = 0.7
-                                else:
-                                    prefs[g, t] = 0.2
+                # The depths come with the occurrences; the trait tables are
+                # not needed, so they are not fetched.
+                info = get_species_info(
+                    name, include_occurrences=True, include_traits=False
+                )
             except Exception as e:
                 logger.debug("Biodata lookup failed for %s: %s", name, e)
+                continue
+
+            # (shallowest, deepest) in metres; a record has no ``traits``.
+            depths = getattr(info, "depth_range", None)
+            if not depths:
+                continue
+            deepest = depths[1]
+            for t, htype in enumerate(habitat_types):
+                if htype.startswith("A5"):
+                    prefs[g, t] = 0.8
+                elif htype.startswith("A6"):
+                    prefs[g, t] = 0.7 if deepest is not None and deepest > 200 else 0.2
 
         return prefs
 
