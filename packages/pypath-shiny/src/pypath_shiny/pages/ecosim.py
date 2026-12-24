@@ -9,7 +9,6 @@ from collections.abc import Mapping
 from typing import NamedTuple
 
 import numpy as np
-import pandas as pd
 
 # pypath imports (path setup handled by app/__init__.py)
 from pypath.core.autofix import validate_and_fix_scenario
@@ -50,6 +49,7 @@ from pypath_shiny.services.balanced_source import (
     age_structure_note,
     stanza_tables_for,
 )
+from pypath_shiny.services.catch_table import EVERY_YEAR_UP_TO, annual_catch_frame
 from pypath_shiny.services.cell_tables import as_cell_table, info_tip
 from pypath_shiny.services.crash_report import crash_message, crash_verdict
 from pypath_shiny.services.ecosim_controls import (
@@ -2125,7 +2125,11 @@ def ecosim_server(
                     ),
                 ),
                 ui.h6("Interpreting the Table"),
-                ui.p("The table shows catch by group for every 5 years. Use this to:"),
+                ui.p(
+                    "The table shows catch by group: every year of a run of up "
+                    f"to {EVERY_YEAR_UP_TO} years; of a longer run the first "
+                    "year, every fifth and the last. Use this to:"
+                ),
                 ui.tags.ul(
                     ui.tags.li("Identify which groups contribute most to total catch"),
                     ui.tags.li("See how catch composition changes over time"),
@@ -3223,17 +3227,9 @@ def ecosim_server(
 
         if output is None or scen is None:
             return None
-
-        # Create summary table
-        group_names = scen.params.spname[1 : scen.params.NUM_LIVING + 1]
-
-        catch_df = pd.DataFrame(
-            output.annual_Catch[:, 1 : scen.params.NUM_LIVING + 1], columns=group_names
+        return annual_catch_frame(
+            output.annual_Catch, scen.params.spname, scen.params.NUM_LIVING
         )
-        catch_df.insert(0, "Year", range(1, len(catch_df) + 1))
-
-        # Show every 5 years
-        return catch_df[catch_df["Year"] % 5 == 0]
 
     @render.ui
     def summary_cards():
