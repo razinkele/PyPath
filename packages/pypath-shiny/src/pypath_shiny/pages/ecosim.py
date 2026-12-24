@@ -45,6 +45,11 @@ from pypath_shiny.pages.ewe_scenario import (
 )
 from pypath_shiny.pages.home import example_choices, publish_example_model
 from pypath_shiny.pages.utils import is_balanced_model, is_rpath_params
+from pypath_shiny.services.balanced_source import (
+    age_structure_lost,
+    age_structure_note,
+    stanza_tables_for,
+)
 from pypath_shiny.services.cell_tables import as_cell_table, info_tip
 from pypath_shiny.services.ecosim_controls import (
     apply_fishing_management_control,
@@ -407,7 +412,7 @@ def origin_fast_group_rule(model) -> str:
 
 
 def scenario_from_balanced_model(
-    model, groups, types, years, vulnerability, fast_group_rule=None
+    model, groups, types, years, vulnerability, fast_group_rule=None, stanzas=None
 ) -> RsimScenario:
     """Ecosim scenario from the app's balanced model.
 
@@ -415,6 +420,11 @@ def scenario_from_balanced_model(
     fast-group rule ('ewe' or 'rpath'). Without a rule, ``rsim_scenario``
     takes the model's origin (``compat``): 'ewe' for EwE imports, 'rpath'
     otherwise.
+
+    ``stanzas`` are the stanza tables of the parameters the model was
+    balanced from. The balanced model holds none, so without them the
+    scenario has no multi-stanza age structure: juveniles and adults run as
+    unlinked ordinary groups.
     """
     # rsim_scenario needs a params object next to the balanced model
     from pypath.core.params import create_rpath_params
@@ -422,6 +432,8 @@ def scenario_from_balanced_model(
     orig_params = create_rpath_params(groups, types)
     # The params' compat decides the default rule: keep the model's origin.
     orig_params.compat = getattr(model, "compat", "rpath")
+    if stanzas is not None:
+        orig_params.stanzas = stanzas
 
     # Fill in the balanced parameter values
     orig_params.model["Biomass"] = model.Biomass
@@ -433,8 +445,8 @@ def scenario_from_balanced_model(
     orig_params.model["Type"] = types
 
     # Note: the diet matrix is not copied back into orig_params -
-    # rsim_scenario rebuilds it from rpath.DC via rsim_params and only
-    # reads the 'model' attribute of the params object.
+    # rsim_scenario rebuilds it from rpath.DC via rsim_params and reads
+    # only the 'model' and 'stanzas' attributes of the params object.
 
     return rsim_scenario(
         model,
@@ -1162,6 +1174,7 @@ def ecosim_server(
     ewe_source: reactive.Value = None,
     rebalance_mark: reactive.Value | None = None,
     balance_request: reactive.Value | None = None,
+    balanced_from: reactive.Value | None = None,
 ) -> None:
     """Ecosim simulation page server logic.
 
@@ -1188,6 +1201,11 @@ def ecosim_server(
         Set by the Ecopath page's re-balance just before it publishes its
         model; a model change that finds it set keeps the prey-switching
         overrides, any other clears them.
+    balanced_from : reactive.Value, optional
+        Set by the Ecopath page at each balance: the balanced model and the
+        stanza tables of its parameters (see
+        :mod:`pypath_shiny.services.balanced_source`). A scenario built from
+        the balanced model takes its age structure from there.
 
     Returns
     -------
@@ -1385,6 +1403,10 @@ def ecosim_server(
             "selected under Scenario Source: click Create Scenario.",
             duration=8,
         )
+
+    def _balanced_from():
+        """What the Ecopath page recorded at its last balance, if anything."""
+        return None if balanced_from is None else balanced_from.get()
 
     def _matching_ewe_source():
         """The imported EwE database, when the current model has its groups."""
@@ -2440,6 +2462,9 @@ def ecosim_server(
             # The source key, computed once, also picks the route: an EwE key
             # only when the "ewe" source is selected and matches the model.
             switching_key = _current_switching_key()
+            # Only the balanced-model route needs them: a stored scenario is
+            # built from its source's own parameters.
+            stanza_tables = None
             if switching_key != BALANCED_SOURCE:
                 source = _matching_ewe_source()
                 # The database's own scenario, as EwE6 runs it: its Ecopath
@@ -2452,6 +2477,7 @@ def ecosim_server(
                 )
                 built_years = new_scenario.fishing.ForcedEffort.shape[0] // 12
             else:
+                stanza_tables = stanza_tables_for(model, _balanced_from())
                 new_scenario = scenario_from_balanced_model(
                     model,
                     groups,
@@ -2459,8 +2485,16 @@ def ecosim_server(
                     years=range(1, input.sim_years() + 1),
                     vulnerability=input.vulnerability(),
                     fast_group_rule=rule,
+                    stanzas=stanza_tables,
                 )
                 built_years = input.sim_years()
+            if age_structure_lost(stanza_tables, new_scenario):
+                notify_warning(
+                    "The multi-stanza age structure could not be set up: "
+                    "juveniles and adults run as separate groups in this "
+                    "scenario. The server log has the reason.",
+                    duration=12,
+                )
 
             # Prey switching: on the EwE route, record the source's own values
             # before any edit is applied; then write the edits. Untouched, the
@@ -2588,7 +2622,9 @@ def ecosim_server(
             ui.update_select("recruitment_group", choices=group_names)
 
             scenario_years.set(built_years)
-            notify_success("Scenario created successfully!")
+            notify_success(
+                f"Scenario created successfully!{age_structure_note(new_scenario)}"
+            )
 
         except Exception as e:
             logger.exception("Scenario creation failed")
