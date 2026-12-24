@@ -101,7 +101,8 @@ def validate_model_csv_structure(
                 errors.append(
                     f"Type column contains non-numeric values.\n\n"
                     f"Type must be numeric: 0 (consumer), 1 (producer), "
-                    f"2 (detritus), 3 (fleet).\n\n"
+                    f"2 (detritus), 3 (fleet), or a share between 0 and 1 "
+                    f"(mixotroph).\n\n"
                     f"Found: {df.loc[types.isna(), 'Type'].unique().tolist()}"
                 )
         except Exception as e:
@@ -234,12 +235,16 @@ def validate_diet_csv_structure(
         if pred_col not in df.columns:
             continue
         try:
-            diet_vals = pd.to_numeric(df[pred_col], errors="coerce")
-            if diet_vals.isna().any():
-                invalid_count = diet_vals.isna().sum()
+            # A blank cell is "not eaten": the solver reads it as 0, and the
+            # library writes one for every cell that was never set.
+            invalid_count = _count_non_numeric(df[pred_col])
+            if invalid_count:
+                plural = "" if invalid_count == 1 else "s"
                 errors.append(
-                    f"Diet column {repr(pred_col)} has {invalid_count} non-numeric values.\n\n"
-                    f"All diet fractions must be numeric (0.0-1.0)."
+                    f"Diet column {repr(pred_col)} has {invalid_count} "
+                    f"non-numeric value{plural}.\n\n"
+                    f"Diet fractions must be numbers (0.0-1.0); a blank cell "
+                    f"means the prey is not eaten."
                 )
         except Exception as e:
             errors.append(f"Could not validate diet column {repr(pred_col)}: {e}")
@@ -316,13 +321,19 @@ def get_import_error_suggestion(error_message: str) -> str:
     if "missing" in msg_lower and "column" in msg_lower:
         return "Quick fix: Ensure your CSV file has all required columns: Group, Type, Biomass, PB"
     elif "non-numeric" in msg_lower and "type" in msg_lower:
-        return "Quick fix: Type must be 0 (consumer), 1 (producer), 2 (detritus), or 3 (fleet)"
+        return (
+            "Quick fix: Type must be 0 (consumer), 1 (producer), 2 (detritus), "
+            "3 (fleet), or a share between 0 and 1 (mixotroph)"
+        )
     elif "non-numeric" in msg_lower and "biomass" in msg_lower:
         return "Quick fix: Biomass must be a number (e.g., 10.5); leave the cell blank for Ecopath to estimate it"
     elif "non-numeric" in msg_lower and "pb" in msg_lower:
         return "Quick fix: P/B must be per-year rate (e.g., 0.8 for fish, 50 for phytoplankton)"
     elif "non-numeric" in msg_lower and "diet" in msg_lower:
-        return "Quick fix: Diet fractions must be numeric (0.0 to 1.0); use 0 where a prey is not eaten"
+        return (
+            "Quick fix: Diet fractions must be numbers (0.0 to 1.0); use 0 "
+            "or leave the cell blank where a prey is not eaten"
+        )
     elif "missing.*diet" in msg_lower:
         return "Quick fix: Diet CSV must have 'Group' column and predator columns"
     elif "groups not in" in msg_lower or "missing.*group" in msg_lower:
