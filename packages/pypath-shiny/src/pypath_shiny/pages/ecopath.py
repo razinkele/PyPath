@@ -90,6 +90,7 @@ from .utils import (
 )
 from .validation import (
     diet_sum_problems,
+    parse_group_types,
     validate_biomass,
     validate_ee,
     validate_model_parameters,
@@ -533,7 +534,9 @@ def ecopath_ui():
                         ),
                         ui.input_text_area(
                             "group_types",
-                            "Group Types (one per line: 1=producer, 0=consumer, 2=detritus, 3=fleet)",
+                            "Group Types (one per line: 1=producer, 0=consumer, "
+                            "2=detritus, 3=fleet; between 0 and 1 = mixotroph, "
+                            "the share of its production that is primary)",
                             value="1\n0\n0\n0\n2\n3",
                             rows=6,
                         ),
@@ -834,7 +837,7 @@ def ecopath_server(
                 )
                 return
 
-            types = [int(t) for t in types_str]
+            types = parse_group_types(types_str)
 
             # Create parameters
             new_params = create_rpath_params(names, types)

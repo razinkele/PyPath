@@ -73,6 +73,25 @@ def _is_group_type(value) -> bool:
     return number in VALIDATION.valid_group_types or 0.0 < number < 1.0
 
 
+def parse_group_types(lines) -> list:
+    """Group types as typed, one per line: whole codes as int, a share as float.
+
+    Raises ValueError naming the first line that is neither a type code nor
+    a mixotroph's share between 0 and 1.
+    """
+    types = []
+    for number, text in enumerate(lines, start=1):
+        if not _is_group_type(text):
+            raise ValueError(
+                f"Group type on line {number} ({str(text)!r}) is not valid: use "
+                "0 (consumer), 1 (producer), 2 (detritus), 3 (fleet), or a "
+                "share between 0 and 1 for a mixotroph."
+            )
+        value = float(text)
+        types.append(int(value) if value == int(value) else value)
+    return types
+
+
 def _is_mixotroph(group_type) -> bool:
     try:
         return 0.0 < float(group_type) < 1.0
@@ -395,9 +414,15 @@ def get_quick_fix_for_issue(issue_message: str) -> str:
     elif "p/b" in msg_lower and ("negative" in msg_lower or "high" in msg_lower):
         return "Quick fix: Verify P/B time units. If per day, multiply by 365 to convert to per year"
     elif "invalid group types" in msg_lower:
-        return "Quick fix: Ensure Type column values are 0 (consumer), 1 (producer), 2 (detritus), or 3 (fleet)"
+        return (
+            "Quick fix: Ensure Type column values are 0 (consumer), 1 (producer), "
+            "2 (detritus), 3 (fleet), or a share between 0 and 1 (mixotroph)"
+        )
     elif "diet" in msg_lower:
-        return "Quick fix: Diet fractions should sum to 1.0 for each predator. Check spreadsheet totals"
+        return (
+            "Quick fix: A consumer's diet fractions should sum to 1.0 and a "
+            "producer's to 0. Check spreadsheet totals"
+        )
 
     return ""
 
