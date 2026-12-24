@@ -45,7 +45,9 @@ def test_home_card():
 
 
 def test_autofix_modal_dd_is_handling_time():
-    text = _text("ecosim.py")
+    # the dialog's text lives in a module of its own
+    source = (SRC / "services" / "autofix_help.py").read_text(encoding="utf-8")
+    text = re.sub(r"\s+", " ", source)
     assert "DD (handling time)" in text
     assert "DD (Prey Switching)" not in text
 

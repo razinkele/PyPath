@@ -44,6 +44,7 @@ from pypath_shiny.pages.ewe_scenario import (
 )
 from pypath_shiny.pages.home import example_choices, publish_example_model
 from pypath_shiny.pages.utils import is_balanced_model, is_rpath_params
+from pypath_shiny.services.autofix_help import autofix_help_body, autofix_tip
 from pypath_shiny.services.balanced_source import (
     age_structure_lost,
     age_structure_note,
@@ -785,9 +786,7 @@ def ecosim_ui() -> ui.Tag:
                     "enable_autofix",
                     ui.span(
                         "Auto-fix parameters ",
-                        info_tip(
-                            f"Automatically caps VV ≤ {THRESHOLDS.vv_cap}, QQ ≤ {THRESHOLDS.qq_cap}, ensures minimum biomass ≥ {THRESHOLDS.min_biomass}, and normalizes DD to 1-2. Can stop crashes caused by extreme parameter values, but QQ and DD are derived from the balanced model, so changing them moves the run off its starting equilibrium. Off by default."
-                        ),
+                        info_tip(autofix_tip()),
                     ),
                     # Off by default: capping the derived QQ/DD made balanced
                     # models drift (example Seals 0.025 -> 0.0106 in 10 years).
@@ -1627,85 +1626,8 @@ def ecosim_server(
     def _toggle_autofix_help():
         ui.modal_show(
             ui.modal(
-                ui.h4("Automatic Parameter Calibration (Autofix)"),
-                ui.tags.hr(),
-                ui.div(
-                    ui.h5("What does autofix do?"),
-                    ui.p(
-                        "The autofix module automatically adjusts simulation parameters to prevent crashes "
-                        "and improve stability. It's enabled by default and highly recommended for all simulations."
-                    ),
-                    ui.h5("Parameters that get fixed:"),
-                    ui.tags.ul(
-                        ui.tags.li(
-                            ui.tags.strong("VV (Vulnerability):"),
-                            f" Capped at ≤ {THRESHOLDS.vv_cap} (prevents rapid prey depletion)",
-                        ),
-                        ui.tags.li(
-                            ui.tags.strong("QQ (Density Dependence):"),
-                            f" Capped at ≤ {THRESHOLDS.qq_cap} (reduces oscillations)",
-                        ),
-                        ui.tags.li(
-                            ui.tags.strong("Minimum Biomass:"),
-                            f" Raised to ≥ {THRESHOLDS.min_biomass} (prevents instant extinction)",
-                        ),
-                        ui.tags.li(
-                            ui.tags.strong("DD (handling time):"),
-                            " Normalized to 1-2 range (stabilizes predation)",
-                        ),
-                    ),
-                    ui.h5("Why is this needed?"),
-                    ui.p(
-                        "Ecosim is sensitive to extreme parameter values. Small numerical errors or unrealistic "
-                        "values can cause groups to crash (biomass → 0). Autofix prevents most of these issues "
-                        "by constraining parameters to ecologically reasonable ranges."
-                    ),
-                    ui.h5("What problems does it NOT fix?"),
-                    ui.tags.ul(
-                        ui.tags.li(
-                            ui.tags.strong("EE > 1:"),
-                            " Overconsumption requires rebalancing the Ecopath model",
-                        ),
-                        ui.tags.li(
-                            ui.tags.strong("Fundamental model issues:"),
-                            " Incomplete diets, missing groups, etc.",
-                        ),
-                    ),
-                    ui.h5("Example results:"),
-                    ui.div(
-                        ui.tags.table(
-                            ui.tags.tr(
-                                ui.tags.th("Metric"),
-                                ui.tags.th("Without Autofix"),
-                                ui.tags.th("With Autofix"),
-                            ),
-                            ui.tags.tr(
-                                ui.tags.td("Crashed groups"),
-                                ui.tags.td("4"),
-                                ui.tags.td("1"),
-                            ),
-                            ui.tags.tr(
-                                ui.tags.td("Fixes applied"),
-                                ui.tags.td("0"),
-                                ui.tags.td("164"),
-                            ),
-                            ui.tags.tr(
-                                ui.tags.td("Improvement"),
-                                ui.tags.td("-"),
-                                ui.tags.td("75% reduction"),
-                            ),
-                            class_="table table-bordered table-sm mt-2",
-                        ),
-                        class_="mb-3",
-                    ),
-                    ui.h5("When to disable autofix:"),
-                    ui.p(
-                        "Only disable if you're specifically testing extreme parameter values or "
-                        "debugging model behavior. For normal use, keep it enabled."
-                    ),
-                    class_="p-3",
-                ),
-                title="Autofix Help",
+                autofix_help_body(),
+                title="Auto-fix parameters",
                 easy_close=True,
                 footer=ui.modal_button("Close"),
             )
@@ -1744,11 +1666,15 @@ def ecosim_server(
                         ),
                         ui.tags.li("Vulnerability (functional response type)"),
                         ui.tags.li("Fishing scenario"),
-                        ui.tags.li("Enable/disable autofix (keep enabled)"),
+                        ui.tags.li(
+                            "Auto-fix parameters (off by default: read its "
+                            "help before ticking it)"
+                        ),
                     ),
                     ui.tags.li(
                         ui.tags.strong("Click 'Create Scenario'"),
-                        " - this validates parameters and applies fixes",
+                        " - this builds the scenario (and applies Auto-fix "
+                        "when that box is ticked)",
                     ),
                     ui.tags.li(
                         ui.tags.strong("Review"),
@@ -1850,9 +1776,14 @@ def ecosim_server(
                 ),
                 ui.h6("Tips"),
                 ui.tags.ul(
-                    ui.tags.li("Always enable autofix for first runs"),
                     ui.tags.li(
-                        "Check how many fixes are applied - many fixes suggest model issues"
+                        "Leave Auto-fix off for a first run: with fishing "
+                        "unchanged, a balanced model should stay close to its "
+                        "starting biomass"
+                    ),
+                    ui.tags.li(
+                        "If you tick Auto-fix, compare with the run without "
+                        "it: it changes flows taken from the balance"
                     ),
                     ui.tags.li("Preview effort trajectory before running"),
                     ui.tags.li(
@@ -1984,9 +1915,10 @@ def ecosim_server(
                     ),
                     ui.tags.li(ui.tags.strong("If not recovered:"), " Check:"),
                     ui.tags.ul(
-                        ui.tags.li("Was autofix enabled? (Should be checked)"),
                         ui.tags.li(
-                            "How many fixes were applied? (Many fixes suggest model problems)"
+                            "Was Auto-fix ticked? It changes flows taken from "
+                            "the balance and can cause the drift itself: run "
+                            "again without it"
                         ),
                         ui.tags.li(
                             "Are any EE values > 1 in Ecopath? (Requires rebalancing)"
