@@ -89,6 +89,7 @@ from .utils import (
     value_shading_styles,
 )
 from .validation import (
+    diet_sum_problems,
     validate_biomass,
     validate_ee,
     validate_model_parameters,
@@ -408,23 +409,19 @@ def collect_ecopath_validation_issues(
             )
 
     if hasattr(params_obj, "diet") and params_obj.diet is not None:
-        diet = params_obj.diet
-        if "Group" in diet.columns and len(diet.columns) > 1:
-            predator_cols = [c for c in diet.columns if c != "Group"]
-            sums = diet[predator_cols].fillna(0.0).sum(axis=0)
-            off = [c for c, s in sums.items() if abs(float(s) - 1.0) > 0.05]
-            if off:
-                issues.append(
-                    ValidationIssue(
-                        field="diet",
-                        message=(
-                            "Diet columns should sum near 1.0; check "
-                            + ", ".join(str(c) for c in off[:5])
-                        ),
-                        severity=ValidationSeverity.WARNING,
-                        section="Diet",
-                    )
+        off = diet_sum_problems(model_df, params_obj.diet)
+        if off:
+            issues.append(
+                ValidationIssue(
+                    field="diet",
+                    message=(
+                        "Diet columns do not sum to what their group's type "
+                        "calls for; check " + ", ".join(off[:5])
+                    ),
+                    severity=ValidationSeverity.WARNING,
+                    section="Diet",
                 )
+            )
 
     if not issues:
         issues.append(
