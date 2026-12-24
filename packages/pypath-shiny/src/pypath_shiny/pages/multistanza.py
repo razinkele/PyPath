@@ -25,6 +25,7 @@ from pypath_shiny.services.notifications import (
     notify_success,
     notify_warning,
 )
+from pypath_shiny.services.numeric_inputs import NumberField, first_problem
 from pypath_shiny.services.page_theme import apply_page_theme, page_is_dark
 
 logger = logging.getLogger(__name__)
@@ -40,6 +41,26 @@ def _notify_legacy(message: str, type: str = "default", duration: int | None = N
         notify_success(message, duration=duration)
     else:
         notify_info(message, duration=duration)
+
+
+def growth_inputs_problem(n_stanzas, K, Linf, t0, a, b) -> str | None:
+    """Why the stanza calculation cannot use these field values, or None."""
+    return first_problem(
+        [
+            NumberField(
+                "Number of Stanzas",
+                n_stanzas,
+                at_least=PARAM_RANGES.stanzas_min,
+                at_most=PARAM_RANGES.stanzas_max,
+                whole=True,
+            ),
+            NumberField("von Bertalanffy K", K, above=0),
+            NumberField("L∞", Linf, above=0),
+            NumberField("t₀", t0),
+            NumberField("Length-Weight a", a, above=0),
+            NumberField("Length-Weight b", b, above=0),
+        ]
+    )
 
 
 def multistanza_ui():
@@ -328,6 +349,13 @@ def multistanza_server(input: Inputs, output: Outputs, session: Session, shared_
         a = input.length_weight_a()
         b = input.length_weight_b()
 
+        # A cleared field gives None; an error here would end the session
+        problem = growth_inputs_problem(n_stanzas, K, Linf, t0, a, b)
+        if problem:
+            _notify_legacy(problem, type="warning", duration=6)
+            return
+        n_stanzas = int(n_stanzas)
+
         # Calculate age ranges for stanzas
         # Assume max age is when length reaches 95% of Linf
         t_max = -np.log(0.05) / K + t0
@@ -386,6 +414,11 @@ def multistanza_server(input: Inputs, output: Outputs, session: Session, shared_
         t0 = input.vb_t0()
         a = input.length_weight_a()
         b = input.length_weight_b()
+
+        # Redrawn on every keystroke: say what is missing while a field is empty
+        problem = growth_inputs_problem(input.n_stanzas(), K, Linf, t0, a, b)
+        if problem:
+            return ui.div(ui.tags.p(problem, class_="text-muted text-center p-5"))
 
         # Calculate max age
         t_max = -np.log(0.05) / K + t0
