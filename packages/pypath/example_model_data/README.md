@@ -1,220 +1,75 @@
-# Comprehensive Coastal Ecosystem Model
+# Example model files (a test fixture)
 
-This directory contains a complete Ecopath with Ecosim model created for testing, demonstrations, and development.
+Twelve groups of a coastal shelf food web as CSV files, written by
+`create_example_model.py` at the root of the repository. The core tests read
+this folder: a model with two producers, eight consumers, two detritus
+groups, a full diet matrix and a pair of stanza rows.
 
-## Model Features
+It is a fixture, not a model to learn from. The models shipped with the
+package are balanced and come with their Ecosim settings: see
+[Example models](https://razinkele.github.io/PyPath/examples/example-models/).
 
-### Functional Groups (12 total)
+## Groups
 
-#### Primary Producers (2 groups)
-1. **Phytoplankton** - Pelagic primary producers
-2. **Macroalgae** - Benthic primary producers
+| | Group | Type |
+|---|---|---|
+| 1 | Phytoplankton | producer |
+| 2 | Macroalgae | producer |
+| 3 | Zooplankton | consumer |
+| 4 | Meiobenthos | consumer |
+| 5 | Benthic invertebrates | consumer |
+| 6 | Small pelagics (juv) | consumer, stanza 0-11 months |
+| 7 | Small pelagics (adult) | consumer, stanza 12-60 months (leading) |
+| 8 | Demersal fish | consumer |
+| 9 | Large pelagics | consumer |
+| 10 | Seabirds | consumer |
+| 11 | Detritus | detritus |
+| 12 | Discards | detritus |
 
-#### Consumers (8 groups)
-3. **Zooplankton** - Herbivorous zooplankton
-4. **Meiobenthos** - Small benthic fauna
-5. **Benthic invertebrates** - Large benthic fauna
-6. **Small pelagics (juv)** - Juvenile fish (Multi-stanza group)
-7. **Small pelagics (adult)** - Adult fish (Multi-stanza group)
-8. **Demersal fish** - Bottom-dwelling fish
-9. **Large pelagics** - Top predatory fish
-10. **Seabirds** - Marine birds
-
-#### Detritus (2 groups)
-11. **Detritus** - Dead organic matter
-12. **Discards** - Fishing discards
-
-### Multi-Stanza Group
-
-**Small pelagics** are modeled with age structure:
-- **Juvenile stanza**: 0-11 months (group #6)
-  - Natural mortality: 1.8/year
-  - Not the leading stanza
-- **Adult stanza**: 12-60 months (group #7)
-  - Natural mortality: 0.6/year
-  - Leading stanza
-
-Von Bertalanffy growth parameters:
-- K (growth rate): 0.5/year
-- d (allometric exponent): 0.66667
-- Weight at maturity: 0.1 of Winf (a fraction of asymptotic weight, as in Rpath)
-
-### Fishing Fleets (3 total)
-
-1. **Trawl**
-   - Targets: Demersal fish, Benthic invertebrates
-   - Bycatch: Small pelagics
-   - Discards: Juveniles, non-target species
-
-2. **Purse seine**
-   - Targets: Small pelagics (both juvenile and adult)
-   - Minimal bycatch
-   - Some discards of juveniles
-
-3. **Longline**
-   - Targets: Large pelagics
-   - Bycatch: Seabirds (important conservation issue)
-   - Some discards of damaged fish
-
-### Trophic Structure
-
-- **35 trophic links** in the food web
-- **4 trophic levels** represented
-- **Energy flows**: From primary producers → herbivores → predators → top predators
-- **Detritus pathway**: Includes detritivory and recycling
-
-### Detritus Fate
-
-- **Export rate**: 20% of detritus leaves the system
-- **Phytoplankton export**: 15% (sinking, advection)
-- **Detritus recycling**: Most organic matter stays in the system
-- **Discard fate**: Fishing discards feed scavengers and detritus pool
-
-### Import Flows
-
-- **Nutrient import**: Supports primary production (upwelling, rivers)
-- **Phytoplankton biomass**: Maintained at 20 t/km² by external inputs
+The diet matrix has 35 links. Living biomass is 44.85 t/km², production
+3371.68 and consumption 740.80 t/km²/year.
 
 ## Files
 
-- **model.csv** - Basic parameters (Biomass, PB, QB, EE, etc.)
-- **diet.csv** - Diet composition matrix (predator-prey relationships)
-- **landing.csv** - Fleet catch data (landings)
-- **discard.csv** - Fleet discard data
-- **discard_fate.csv** - Fate of discarded catch
-- **detritus_fate.csv** - Detritus pathways and export
-- **stanza_groups.csv** - Multi-stanza group parameters
-- **stanza_individual.csv** - Individual stanza parameters
+| File | Holds | Read by |
+|---|---|---|
+| `model.csv` | the basic inputs of the twelve groups | `read_rpath_params` |
+| `diet.csv` | diet shares, a column for each living group | `read_rpath_params` |
+| `stanza_groups.csv`, `stanza_individual.csv` | the small pelagics' stanzas | `read_rpath_params(..., stanza_group_file=, stanza_file=)` |
+| `landing.csv`, `discard.csv`, `discard_fate.csv`, `detritus_fate.csv` | three fleets and the fates of detritus and discards, as the script laid them out | nothing |
 
-## Model Statistics
-
-- Total biomass: 44.85 t/km²
-- Total production: 3371.68 t/km²/year
-- Total consumption: 740.80 t/km²/year
-- P/C ratio: 4.551
-
-## Ecotrophic Efficiency (EE)
-
-All groups have EE values between 0 and 1 (balanced model):
-- Phytoplankton: 0.900 (heavily grazed)
-- Zooplankton: 0.850 (important prey)
-- Small pelagics: 0.75-0.80 (key forage fish)
-- Top predators: 0.01-0.50 (lightly exploited)
-
-## Usage Examples
-
-### Load the Model
+## Loading it
 
 ```python
-from pypath.io.rpath_io import read_rpath_params
+from pathlib import Path
+
 from pypath.core.ecopath import rpath
+from pypath.core.params import read_rpath_params
 
-# Load parameters
-params = read_rpath_params('example_model_data/model.csv')
-
-# Balance the model
+folder = Path("packages/pypath/example_model_data")  # from the repository root
+params = read_rpath_params(
+    folder / "model.csv",
+    folder / "diet.csv",
+    stanza_group_file=folder / "stanza_groups.csv",
+    stanza_file=folder / "stanza_individual.csv",
+)
 model = rpath(params)
-
-print(f"Model has {model.NUM_GROUPS} groups")
-print(f"System biomass: {np.sum(model.Biomass):.2f} t/km²")
+print(model.NUM_GROUPS, model.NUM_LIVING)  # 12 10
 ```
 
-### Run Ecosim Simulation
+## What the model is not
 
-```python
-from pypath.core.ecosim import rsim_scenario, rsim_run
+- **It has no fishery.** `model.csv` has no fleet rows and no catch columns;
+  the three fleets are only in `landing.csv` and `discard.csv`, which no
+  function reads. The detritus fate columns of `model.csv` are empty too.
+- **It is not balanced.** Biomass, P/B, Q/B and EE are all entered for every
+  group, so `rpath()` has nothing to solve and keeps the entered EE. The diet
+  matrix does not bear them out: left to Ecopath, the EE of the small
+  pelagics comes to 2.33 (juveniles) and 2.08 (adults).
+- **Its stanza rows do not fit its biomass.** The juveniles are entered at
+  0.5 t/km² and the age structure gives 0.084; `rsim_run()` warns, and runs
+  the two groups without an age structure.
+- **An Ecosim run from it does not hold.** Meiobenthos falls under a
+  hundredth of its biomass within three years.
 
-# Create scenario
-scenario = rsim_scenario(model, params, years=range(1, 51))
-
-# Run simulation
-result = rsim_run(scenario, method='RK4')
-
-# Plot results
-import matplotlib.pyplot as plt
-plt.plot(result.annual_Biomass)
-plt.xlabel('Year')
-plt.ylabel('Biomass (t/km²)')
-plt.legend(model.Group[:model.NUM_LIVING])
-plt.show()
-```
-
-### Test Bayesian Optimization
-
-```python
-from pypath.core.optimization import EcosimOptimizer
-
-# Create synthetic observed data (for testing)
-observed_data = {
-    1: result.annual_Biomass[:, 1],  # Phytoplankton
-    3: result.annual_Biomass[:, 3],  # Zooplankton
-}
-
-# Optimize vulnerability parameter
-optimizer = EcosimOptimizer(
-    model=model,
-    params=params,
-    observed_data=observed_data,
-    years=range(1, 51),
-    objective='mse'
-)
-
-result = optimizer.optimize(
-    param_bounds={'vulnerability': (1.0, 5.0)},
-    n_calls=50
-)
-
-print(f"Best vulnerability: {result.best_params['vulnerability']:.3f}")
-```
-
-### Modify Fishing Effort
-
-```python
-# Increase trawl effort by 50%
-scenario.EFFORT[0, :] = 1.5  # Fleet 0 = Trawl
-
-# Run with increased effort
-result_fishing = rsim_run(scenario, method='RK4')
-
-# Compare biomass
-plt.figure(figsize=(10, 6))
-plt.plot(result.annual_Biomass[:, 8], label='Baseline')
-plt.plot(result_fishing.annual_Biomass[:, 8], label='Increased trawling')
-plt.xlabel('Year')
-plt.ylabel('Demersal fish biomass (t/km²)')
-plt.legend()
-plt.title('Impact of Increased Trawling Effort')
-plt.show()
-```
-
-## Use Cases
-
-1. **Testing new features** - Comprehensive model with all major features
-2. **Teaching** - Realistic but simple enough to understand
-3. **Demonstrations** - Shows proper model structure
-4. **Development** - Test bed for code changes
-5. **Optimization testing** - Has appropriate complexity for parameter fitting
-6. **Scenario analysis** - Explore fishing and environmental impacts
-
-## Notes
-
-- All parameter values are realistic for a coastal shelf ecosystem
-- The model is balanced (all EE ≤ 1)
-- Multi-stanza groups demonstrate age-structured dynamics
-- Three fleets show different fishing strategies
-- Detritus pathways include export and recycling
-- Model is suitable for both short-term and long-term simulations
-
-## Created
-
-- Date: 2025-12-13
-- Tool: PyPath create_example_model.py script
-- Purpose: Comprehensive example for testing and demonstration
-
-## References
-
-Based on general coastal ecosystem characteristics:
-- Primary production: Typical of shelf systems
-- Trophic structure: 4-level food web
-- Fishing: Representative of mixed fisheries
-- Multi-stanza: Standard small pelagic fish life cycle
+Tests that need a model's arrays in their real shapes use it for that.
