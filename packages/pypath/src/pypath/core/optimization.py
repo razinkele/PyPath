@@ -142,6 +142,53 @@ def log_likelihood(y_true: np.ndarray, y_pred: np.ndarray, sigma: float = 0.1) -
     )
 
 
+# What the optimiser can set, by the prefix of a parameter's name, and the
+# field of the Ecosim parameters each writes. The number after the prefix is
+# a link's number for VV, QQ and DD, and a group's Ecosim number for PB.
+_PARAMETER_FIELDS = {"VV": "VV", "QQ": "QQ", "DD": "DD", "PB": "PBopt"}
+
+
+def _parse_parameter_name(name: str):
+    """``(field, index)`` a parameter name stands for; index None for all links.
+
+    Raises ``ValueError`` for a name the optimiser cannot set.
+    """
+    if name == "vulnerability":
+        return "VV", None
+    prefix, _, number = str(name).partition("_")
+    if prefix == "QB" and number.isdigit():
+        raise ValueError(
+            f"{name}: a group's Q/B is not a parameter Ecosim reads. Its "
+            "consumption comes from the base flows of its links "
+            "(QQ_<link>), which the scenario takes from the balanced model."
+        )
+    if prefix in _PARAMETER_FIELDS and number.isdigit():
+        return _PARAMETER_FIELDS[prefix], int(number)
+    raise ValueError(
+        f"Unknown parameter: {name!r}. Known: 'vulnerability', and VV_, QQ_, "
+        "DD_ or PB_ followed by a number."
+    )
+
+
+def check_parameter_names(names) -> None:
+    """Refuse parameter names the optimiser cannot set.
+
+    ``EcosimOptimizer.optimize`` calls it before the first simulation, so a
+    mistyped name costs no run.
+    """
+    for name in names:
+        _parse_parameter_name(name)
+
+
+def observed_group_name(model: Rpath, group_number: int) -> str:
+    """The name of the group that observed data are keyed by.
+
+    The key is an Ecosim number, 1 for the model's first group; the
+    balanced model's names start at 0.
+    """
+    return str(model.Group[group_number - 1])
+
+
 class EcosimOptimizer:
     """Bayesian optimizer for Ecosim parameters.
 
@@ -155,7 +202,9 @@ class EcosimOptimizer:
     params : RpathParams
         Model parameters
     observed_data : dict
-        Dictionary mapping group indices to observed biomass time series
+        Dictionary mapping groups to observed biomass time series. A key is
+        the group's Ecosim number: 1 for the model's first group, one more
+        than its 0-based position (the column of the run's output).
         Example: {1: np.array([1.0, 1.2, 1.1, ...]), 2: np.array([0.5, 0.6, ...])}
     years : range
         Years to simulate
@@ -290,35 +339,23 @@ class EcosimOptimizer:
         scenario : RsimScenario
             Simulation scenario
         param_name : str
-            Parameter name (e.g., 'VV_1', 'QQ_5', 'vulnerability')
+            'vulnerability' (every link's), 'VV_<link>', 'QQ_<link>',
+            'DD_<link>' (a link's number) or 'PB_<group>' (a group's Ecosim
+            number)
         value : float
             Parameter value
+
+        Raises
+        ------
+        ValueError
+            For any other name (see ``check_parameter_names``).
         """
-        if param_name == "vulnerability":
-            # Update base vulnerability for all groups
-            scenario.params.VV[:] = value
-        elif param_name.startswith("VV_"):
-            # Update specific group vulnerability
-            group_idx = int(param_name.split("_")[1])
-            scenario.params.VV[group_idx] = value
-        elif param_name.startswith("QQ_"):
-            # Update specific link QQ
-            link_idx = int(param_name.split("_")[1])
-            scenario.params.QQ[link_idx] = value
-        elif param_name.startswith("DD_"):
-            # Update specific link DD
-            link_idx = int(param_name.split("_")[1])
-            scenario.params.DD[link_idx] = value
-        elif param_name.startswith("PB_"):
-            # Update specific group PB
-            group_idx = int(param_name.split("_")[1])
-            scenario.params.PBopt[group_idx] = value
-        elif param_name.startswith("QB_"):
-            # Update specific group QB
-            group_idx = int(param_name.split("_")[1])
-            scenario.params.QBopt[group_idx] = value
+        field, index = _parse_parameter_name(param_name)
+        values = getattr(scenario.params, field)
+        if index is None:
+            values[:] = value
         else:
-            raise ValueError(f"Unknown parameter: {param_name}")
+            values[index] = value
 
     def _calculate_objective(self, simulated: Dict[int, np.ndarray]) -> float:
         """Calculate objective function value.
@@ -374,6 +411,8 @@ class EcosimOptimizer:
             Optimization results including best parameters and convergence
         """
         import time
+
+        check_parameter_names(param_bounds)
 
         start_time = time.time()
 
@@ -614,7 +653,7 @@ def plot_fit(
     years = list(optimizer.years)
     for i, (group_idx, observed) in enumerate(optimizer.observed_data.items()):
         predicted = simulated[group_idx]
-        group_name = optimizer.model.Group[group_idx]
+        group_name = observed_group_name(optimizer.model, group_idx)
 
         axes[i].plot(years, observed, "o-", label="Observed", linewidth=2, markersize=6)
         axes[i].plot(
