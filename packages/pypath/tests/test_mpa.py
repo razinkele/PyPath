@@ -68,6 +68,54 @@ class TestMPAConfigGetActiveZones:
         assert cfg.get_active_zones(0) == []
 
 
+class TestMonthsOfTheYear:
+    """A zone in force for part of every year, as EwE's protected areas are.
+
+    A run's months count from 1, and month 1 is a January."""
+
+    APRIL_TO_JUNE = tuple(month in (3, 4, 5) for month in range(12))
+
+    def _spawning_closure(self, **more):
+        return MPAZone(
+            mpa_id=1,
+            name="Spawning",
+            patches=[0],
+            active_months=self.APRIL_TO_JUNE,
+            **more,
+        )
+
+    def test_the_zone_closes_its_patches_in_those_months_of_every_year(self):
+        cfg = MPAConfig(zones=[self._spawning_closure()])
+
+        closed = [cfg.is_closed(0, 0, month) for month in range(1, 25)]
+
+        assert closed == [(month - 1) % 12 in (3, 4, 5) for month in range(1, 25)]
+        assert closed[3:6] == [True, True, True]  # April to June of year 1
+        assert closed[15:18] == [True, True, True]  # and of year 2
+
+    def test_its_first_and_last_month_still_bound_it(self):
+        cfg = MPAConfig(zones=[self._spawning_closure(start_month=13, end_month=18)])
+
+        in_force = [month for month in range(1, 37) if cfg.get_active_zones(month)]
+
+        assert in_force == [16, 17]  # April and May of year 2
+
+    def test_its_capacity_bonus_holds_in_those_months_only(self):
+        cfg = MPAConfig(zones=[self._spawning_closure(capacity_bonus=1.5)])
+
+        assert cfg.get_capacity_multipliers(1, 4)[0] == 1.5
+        assert cfg.get_capacity_multipliers(1, 7)[0] == 1.0
+
+    def test_a_zone_without_months_is_in_force_all_year(self):
+        cfg = MPAConfig(zones=[MPAZone(mpa_id=1, name="Reserve", patches=[0])])
+
+        assert all(cfg.is_closed(0, 0, month) for month in range(1, 25))
+
+    def test_the_months_are_the_twelve_of_a_year(self):
+        with pytest.raises(ValueError, match="twelve"):
+            MPAZone(mpa_id=1, name="Odd", patches=[0], active_months=(True, False))
+
+
 class TestMPAConfigIsClosed:
     def test_no_take_zone(self):
         """excluded_fleets=None means all fleets excluded."""
