@@ -20,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import scipy.sparse
 
 # pypath imports (path setup handled by app/__init__.py)
 from pypath.core.ecosim import RunCancelled
@@ -336,6 +337,51 @@ def _iter_polygons(geom):
         yield from geom.geoms
 
 
+def lattice_borders(shapes, centres, side):
+    """The neighbours on a hexagon lattice and the border each pair shares.
+
+    ``shapes`` are the hexagons as kept (whole, or cut by the boundary),
+    ``centres`` the lattice points they were drawn around and ``side`` a
+    hexagon's side, all in the same metric unit. Returns the pairs
+    ``(i, j)`` with ``i < j`` and each pair's border length.
+
+    Two hexagons are neighbours when their centres are one hexagon apart,
+    and their border is the part of the lattice edge between them that both
+    shapes reach. The lattice is asked, not the shapes: each hexagon is
+    drawn around its own centre, so the corners two neighbours share differ
+    in the last digit. "The two shapes share a line" then misses a pair
+    whose copies stand a hair apart (349 of 1,231 pairs of whole hexagons at
+    1 km in one box, none at 2 km) and measures the outline of the sliver
+    where they overlap by a hair: twice the border.
+    """
+    from scipy.spatial import cKDTree
+    from shapely.geometry import LineString
+
+    centres = np.asarray(centres, dtype=float).reshape(-1, 2)
+    if len(centres) < 2:
+        return [], []
+    # what rounding may put between a shape and an edge on its rim: a
+    # millionth of a side, far above the last digit and far below any border
+    reach = side * 1e-6
+    apart = side * np.sqrt(3.0)
+    near = cKDTree(centres).query_pairs(apart * 1.01, output_type="ndarray")
+    near = near[np.lexsort((near[:, 1], near[:, 0]))]
+    reached = [shape.buffer(reach) for shape in shapes]
+    pairs, lengths = [], []
+    for i, j in near.tolist():
+        middle = 0.5 * (centres[i] + centres[j])
+        across = centres[j] - centres[i]
+        across = across / np.hypot(*across)
+        half = 0.5 * side * np.array([-across[1], across[0]])
+        edge = LineString([middle - half, middle + half])
+        shared = edge.intersection(reached[i]).intersection(reached[j]).length
+        # two shapes that only meet in a corner share the reach, not a border
+        if shared > 10.0 * reach:
+            pairs.append((i, j))
+            lengths.append(float(shared))
+    return pairs, lengths
+
+
 def create_hexagonal_grid_in_boundary(
     boundary_gdf, hexagon_size_km=None, auto_scale=True
 ):
@@ -364,8 +410,6 @@ def create_hexagonal_grid_in_boundary(
 
     if not _HAS_GIS:
         raise ImportError("geopandas is required for hexagonal grid generation")
-
-    from pypath.spatial.connectivity import build_adjacency_from_gdf
 
     # Get the union of all boundary polygons
     boundary_union = (
@@ -454,9 +498,10 @@ def create_hexagonal_grid_in_boundary(
     def _generate_centers_and_hexagons(x0_offset=0.0, y0_offset=0.0):
         """Generate hexagons with optional offsets applied to the anchored origin.
 
-        Returns list of hexagon dicts and count.
+        Returns the hexagon dicts and the lattice centre of each.
         """
         local_hexagons = []
+        local_centres = []
         local_hex_id = 0
         ry0 = y0 + y0_offset
         rx0 = x0 + x0_offset
@@ -487,20 +532,22 @@ def create_hexagonal_grid_in_boundary(
                             local_hexagons.append(
                                 {"id": local_hex_id, "geometry": clipped}
                             )
+                            local_centres.append((rx, ry))
                             local_hex_id += 1
                         elif clipped.geom_type == "MultiPolygon":
                             largest = max(clipped.geoms, key=lambda p: p.area)
                             local_hexagons.append(
                                 {"id": local_hex_id, "geometry": largest}
                             )
+                            local_centres.append((rx, ry))
                             local_hex_id += 1
                 rx += hex_width
             ry += row_step
             rrow += 1
-        return local_hexagons, len(local_hexagons)
+        return local_hexagons, local_centres
 
     # First pass with default anchoring
-    hexagons, n_patches = _generate_centers_and_hexagons()
+    hexagons, lattice_centres = _generate_centers_and_hexagons()
 
     if not hexagons:
         raise ValueError(
@@ -532,35 +579,28 @@ def create_hexagonal_grid_in_boundary(
     )
     centroids = np.column_stack([centroids_lon, centroids_lat])
 
-    # Recompute WGS84 projection from final (possibly pruned) UTM GeoDataFrame
+    # The longitude-latitude copy is what the map draws
     hex_gdf_wgs84 = hex_gdf.to_crs("EPSG:4326")
 
-    # Recompute adjacency from the (possibly pruned) GeoDataFrame so
-    # indices match the finalized geometry list
-    adjacency, metadata = build_adjacency_from_gdf(hex_gdf_wgs84, method="rook")
-
-    # Metadata's 'border_lengths' names the neighbour pairs. Their lengths are
-    # measured here in metres: the adjacency builder measures the
-    # longitude-latitude copy in degrees x 111, which stretches every border
-    # that does not run north-south (1.58 times for a hexagon's slanting sides
-    # at 55 N). The border measured is the one that made the pair neighbours,
-    # put on the metric plane: the metric hexagons' own edges differ from
-    # their neighbours' by rounding and do not always intersect in a line.
-    neighbour_pairs = [
-        (min(i, j), max(i, j))
-        for (i, j) in (
-            metadata.get("border_lengths", {}) if isinstance(metadata, dict) else {}
-        )
-    ]
-    lonlat = list(hex_gdf_wgs84.geometry)
-    borders = gpd.GeoSeries(
-        [lonlat[i].intersection(lonlat[j]) for (i, j) in neighbour_pairs],
-        crs="EPSG:4326",
-    ).to_crs(utm_crs)
+    # Neighbours and their borders come from the lattice, on the metric
+    # plane the hexagons were drawn on (see ``lattice_borders``)
+    neighbour_pairs, borders_m = lattice_borders(
+        list(hex_gdf.geometry), lattice_centres, hexagon_size_m
+    )
     edge_lengths = {
-        pair: float(metres) / 1000.0
-        for pair, metres in zip(neighbour_pairs, borders.length)
+        pair: metres / 1000.0 for pair, metres in zip(neighbour_pairs, borders_m)
     }
+    joined = np.array(neighbour_pairs, dtype=int).reshape(-1, 2)
+    adjacency = scipy.sparse.csr_matrix(
+        (
+            np.ones(2 * len(joined)),
+            (
+                np.concatenate([joined[:, 0], joined[:, 1]]),
+                np.concatenate([joined[:, 1], joined[:, 0]]),
+            ),
+        ),
+        shape=(len(hex_gdf), len(hex_gdf)),
+    )
 
     # The same plane for every distance a run measures (dispersal, effort by
     # distance from port, connectivity): the centroids in km. Without it they

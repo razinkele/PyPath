@@ -645,3 +645,176 @@ class TestGeometryInKilometres:
 
         assert west <= lon.min() and lon.max() <= east
         assert south <= lat.min() and lat.max() <= north
+
+
+def _borders_of_the_shapes(grid):
+    """The borders the grid's shapes have, found without the grid's own list.
+
+    The shapes are put on a metric plane and each is widened by a millimetre.
+    Two widened neighbours overlap in a strip 2 mm wide along their border,
+    so half the strip's outline is the border's length; where two shapes
+    only meet in a corner the strip is a few millimetres long. Returns
+    ``{(i, j): km}`` with ``i < j``.
+    """
+    import shapely
+
+    metric = grid.geometry.to_crs(grid.geometry.estimate_utm_crs())
+    wide = [shape.buffer(0.001) for shape in metric.geometry]
+    first, second = shapely.STRtree(wide).query(wide, predicate="intersects")
+    return {
+        (int(i), int(j)): 0.5 * wide[i].intersection(wide[j]).length / 1000.0
+        for i, j in zip(first, second)
+        if i < j
+    }
+
+
+class TestEveryNeighbourIsJoined:
+    """Two hexagons that share a border are neighbours, with that border.
+
+    The hexagons are drawn around their own centres, so the corners two
+    neighbours share differ in the last digit. Neighbours were found by "the
+    two shapes share a line" and that missed pairs by chance of the
+    rounding: none at 0.5 and 2 km, 349 of 1,231 pairs of whole hexagons at
+    1 km in the first box below, where three hexagons had no neighbour at
+    all. A pair that is not joined exchanges nothing in a run.
+    """
+
+    #: a slanting slit 0.13 km wide and 11 km long: it cuts the hexagons it
+    #: crosses in two, and only the larger part of each is kept
+    SLIT = [(20.74, 55.25), (20.742, 55.25), (20.782, 55.35), (20.78, 55.35)]
+
+    #: the hexagon's side in km as asked for, and the area it tiles: a box, a
+    #: ring of corners, or a box and a hole in it
+    CASES = {
+        "1 km": (1.0, (20.6, 55.2, 21.2, 55.5)),
+        "3 km": (3.0, (20.6, 55.2, 21.2, 55.5)),
+        "0.25 km": (0.25, (20.6, 55.2, 20.68, 55.24)),
+        "the wizard's 5 km": (5.0, (13.67, 54.44, 16.27, 55.52)),
+        "south of the equator": (1.0, (18.0, -34.5, 18.3, -34.3)),
+        "a bay with a corner": (
+            1.0,
+            [(20.6, 55.2), (21.0, 55.2), (21.0, 55.3), (20.8, 55.3), (20.8, 55.4)]
+            + [(20.6, 55.4)],
+        ),
+        "hexagons cut in two": (1.0, ((20.6, 55.2, 21.0, 55.4), SLIT)),
+        # 10,470 hexagons of 0.25 km would fit: the builder makes them larger
+        "a size the builder scales up": (0.25, (20.0, 55.0, 20.7, 55.34)),
+        **{
+            f"{name} of the kilometre tests": case
+            for name, case in TestGeometryInKilometres.CASES.items()
+        },
+    }
+
+    @pytest.fixture(scope="class", params=list(CASES))
+    def case(self, request):
+        from shapely.geometry import box
+
+        asked, area = self.CASES[request.param]
+        scaled = request.param == "a size the builder scales up"
+        if isinstance(area, list):
+            shape = Polygon(area)
+        elif isinstance(area[0], tuple):
+            shape = box(*area[0]).difference(Polygon(area[1]))
+        else:
+            shape = box(*area)
+        boundary = gpd.GeoDataFrame([{"geometry": shape}], crs="EPSG:4326")
+        grid = create_hexagonal_grid_in_boundary(
+            boundary, hexagon_size_km=asked, auto_scale=scaled
+        )
+        # the side the grid has: a whole hexagon's area is 1.5 * sqrt(3) * side^2
+        side = float(np.sqrt(grid.patch_areas.max() / (1.5 * np.sqrt(3.0))))
+        assert (
+            (side > 2.0 * asked) if scaled else (side == pytest.approx(asked, rel=1e-3))
+        )
+        shared = _borders_of_the_shapes(grid)
+        # a border worth the name: more than a hundredth of a side
+        return SimpleNamespace(
+            grid=grid,
+            side=side,
+            shared=shared,
+            borders={pair: km for pair, km in shared.items() if km > 0.01 * side},
+        )
+
+    def test_the_case_has_whole_and_cut_hexagons(self, case):
+        areas = case.grid.patch_areas
+
+        assert len(case.borders) > 100
+        assert (areas > 0.999 * areas.max()).sum() > 20
+        assert (areas < 0.9 * areas.max()).sum() > 5
+
+    def test_the_slit_leaves_hexagons_that_lost_a_part(self):
+        """What the "cut in two" case is there for: hexagons whose smaller
+        part, beyond the slit, was dropped with the borders it had."""
+        from shapely.geometry import box
+
+        asked, (area, slit) = self.CASES["hexagons cut in two"]
+        whole = gpd.GeoDataFrame([{"geometry": box(*area)}], crs="EPSG:4326")
+        cut = gpd.GeoDataFrame(
+            [{"geometry": box(*area).difference(Polygon(slit))}], crs="EPSG:4326"
+        )
+        build = create_hexagonal_grid_in_boundary
+
+        without = build(whole, hexagon_size_km=asked, auto_scale=False)
+        with_slit = build(cut, hexagon_size_km=asked, auto_scale=False)
+
+        assert with_slit.n_patches == without.n_patches
+        lost = without.patch_areas - with_slit.patch_areas
+        # more than the slit itself can take from a hexagon (0.13 km x 2 km)
+        assert (lost > 0.4).sum() >= 4
+        assert len(with_slit.edge_lengths) < len(without.edge_lengths)
+
+    def test_every_border_joins_its_two_hexagons(self, case):
+        missing = sorted(set(case.borders) - set(case.grid.edge_lengths))
+
+        assert not missing, (
+            f"{len(missing)} of {len(case.borders)} pairs that share a border "
+            f"are not neighbours, the first {missing[:5]}"
+        )
+
+    def test_each_border_is_as_long_as_the_shapes_share(self, case):
+        joined = sorted(set(case.borders) & set(case.grid.edge_lengths))
+        assert len(joined) > 100
+
+        np.testing.assert_allclose(
+            [case.grid.edge_lengths[pair] for pair in joined],
+            [case.borders[pair] for pair in joined],
+            rtol=0.005,
+            atol=1e-5,
+        )
+
+    def test_no_neighbours_are_made_up(self, case):
+        """Whatever the grid joins does touch along a line, of that length."""
+        for pair, km in case.grid.edge_lengths.items():
+            assert pair in case.shared, pair
+            assert case.shared[pair] == pytest.approx(km, rel=0.005, abs=1e-5), pair
+
+    def test_the_neighbour_matrix_says_what_the_borders_say(self, case):
+        matrix = case.grid.adjacency_matrix.tocoo()
+        pairs = set(case.grid.edge_lengths)
+
+        assert all(i < j for i, j in pairs)
+        assert {(int(i), int(j)) for i, j in zip(matrix.row, matrix.col)} == (
+            pairs | {(j, i) for i, j in pairs}
+        )
+        assert set(matrix.data.tolist()) == {1.0}
+
+    def test_the_grid_is_in_one_piece(self, case):
+        from scipy.sparse.csgraph import connected_components
+
+        pieces, _ = connected_components(case.grid.adjacency_matrix, directed=False)
+
+        assert pieces == 1
+
+    def test_a_whole_hexagon_among_whole_ones_has_six_neighbours(self, case):
+        areas = case.grid.patch_areas
+        whole = areas > 0.999 * areas.max()
+        count = np.asarray((case.grid.adjacency_matrix != 0).sum(axis=1)).ravel()
+        shared = np.zeros(case.grid.n_patches, dtype=int)
+        for i, j in case.borders:
+            if whole[i] and whole[j]:
+                shared[i] += 1
+                shared[j] += 1
+        inner = whole & (shared == 6)
+        assert inner.sum() > 10
+
+        assert set(count[inner].tolist()) == {6}
