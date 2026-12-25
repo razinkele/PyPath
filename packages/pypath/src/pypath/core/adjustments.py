@@ -265,10 +265,13 @@ def adjust_scenario(
     scenario : RsimScenario
         RsimScenario object to modify
     parameter : str
-        Parameter name to modify. Common options:
+        Parameter name to modify. A run reads:
+        - 'RK4_STEPS': Integration steps per month
+
+        Three more of Rpath's options are stored under their names and read
+        by no run here, so setting one changes no result:
         - 'BURN_YEARS': Number of burn-in years (-1 = off)
         - 'COUPLED': Coupling flag (0 = uncoupled, 1 = coupled)
-        - 'RK4_STEPS': Integration steps per month
         - 'SENSE_LIMIT': Sensitivity limits [min, max]
     value : Union[float, int, np.ndarray]
         New value to set
@@ -280,9 +283,6 @@ def adjust_scenario(
 
     Examples
     --------
-        >>> # Enable burn-in period
-        >>> scenario = adjust_scenario(scenario, 'BURN_YEARS', 10)
-
         >>> # Change integration precision
         >>> scenario = adjust_scenario(scenario, 'RK4_STEPS', 8)
     """
@@ -419,7 +419,8 @@ def adjust_group_parameter(
         Parameter name. Options include:
         - 'MzeroMort': Background mortality
         - 'UnassimRespFrac': Unassimilated fraction
-        - 'ActiveRespFrac': Active respiration fraction
+        - 'ActiveRespFrac': Active respiration fraction (stored only: no
+          run reads it, so setting it changes no result)
         - 'FtimeAdj': Feeding time adjustment
         - 'PBopt': Optimal P/B
     value : float
