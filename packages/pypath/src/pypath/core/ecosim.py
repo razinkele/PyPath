@@ -2475,44 +2475,8 @@ def _run_setup(
     params_dict["_link_prey"] = _links.prey
     params_dict["_link_pred"] = _links.pred
 
-    # --- Suite-pooling parameters for Rpath-compatible Q formula ----------
-    # HandleSelf / ScrambleSelf are per-group 1-D arrays on RsimParams (one
-    # weight per predator, as in Rpath); expand them to 2-D matrices indexed
-    # [prey, pred] like VV / DD, each link taking its predator's weight.
-    params_dict["HandleSelf"] = (
-        _group_link_matrix(params, params.HandleSelf, "HandleSelf")
-        if hasattr(params, "HandleSelf")
-        else None
-    )
-    params_dict["ScrambleSelf"] = (
-        _group_link_matrix(params, params.ScrambleSelf, "ScrambleSelf")
-        if hasattr(params, "ScrambleSelf")
-        else None
-    )
-    params_dict["HandleSwitch"] = (
-        _build_link_matrix(params, params.HandleSwitch)
-        if hasattr(params, "HandleSwitch")
-        else None
-    )
+    params_dict.update(_overlap_settings(params))
     params_dict["COUPLED"] = 1
-
-    # Build weight matrices (default 1.0 per active link)
-    n_pp = params.NUM_GROUPS + 1
-    PredPredWeight = np.zeros((n_pp, n_pp))
-    PreyPreyWeight = np.zeros((n_pp, n_pp))
-    if hasattr(params, "PredPredWeight") and hasattr(params, "PreyPreyWeight"):
-        PredPredWeight = _build_link_matrix(params, params.PredPredWeight)
-        PreyPreyWeight = _build_link_matrix(params, params.PreyPreyWeight)
-    else:
-        # Fallback: weight 1.0 for every active link
-        for lk in range(len(params.PreyFrom)):
-            prey = params.PreyFrom[lk]
-            pred = params.PreyTo[lk]
-            if prey < n_pp and pred < n_pp:
-                PredPredWeight[prey, pred] = 1.0
-                PreyPreyWeight[prey, pred] = 1.0
-    params_dict["PredPredWeight"] = PredPredWeight
-    params_dict["PreyPreyWeight"] = PreyPreyWeight
 
     if mediation is not None:
         params_dict["_mediation"] = mediation
@@ -4725,6 +4689,53 @@ def _build_link_matrix(params: RsimParams, link_values: np.ndarray) -> np.ndarra
         if prey < n and pred < n and i < len(link_values):
             matrix[prey, pred] = link_values[i]
     return matrix
+
+
+def _overlap_settings(params) -> dict:
+    """The overlap weights and the handling switch as the consumption kernels
+    read them: ``[prey, pred]`` matrices, like VV and DD.
+
+    ``HandleSelf`` and ``ScrambleSelf`` are per-group arrays on RsimParams
+    (one weight per predator, as in Rpath): each link takes its predator's.
+    ``PredPredWeight`` and ``PreyPreyWeight`` are the pooling weights of the
+    two suites. For ``rsim_run`` and, where they change a result, for a run
+    on a grid (``pypath.spatial.integration``).
+    """
+    out = {
+        "HandleSelf": (
+            _group_link_matrix(params, params.HandleSelf, "HandleSelf")
+            if hasattr(params, "HandleSelf")
+            else None
+        ),
+        "ScrambleSelf": (
+            _group_link_matrix(params, params.ScrambleSelf, "ScrambleSelf")
+            if hasattr(params, "ScrambleSelf")
+            else None
+        ),
+        "HandleSwitch": (
+            _build_link_matrix(params, params.HandleSwitch)
+            if hasattr(params, "HandleSwitch")
+            else None
+        ),
+    }
+    # Build weight matrices (default 1.0 per active link)
+    n_pp = params.NUM_GROUPS + 1
+    PredPredWeight = np.zeros((n_pp, n_pp))
+    PreyPreyWeight = np.zeros((n_pp, n_pp))
+    if hasattr(params, "PredPredWeight") and hasattr(params, "PreyPreyWeight"):
+        PredPredWeight = _build_link_matrix(params, params.PredPredWeight)
+        PreyPreyWeight = _build_link_matrix(params, params.PreyPreyWeight)
+    else:
+        # Fallback: weight 1.0 for every active link
+        for lk in range(len(params.PreyFrom)):
+            prey = params.PreyFrom[lk]
+            pred = params.PreyTo[lk]
+            if prey < n_pp and pred < n_pp:
+                PredPredWeight[prey, pred] = 1.0
+                PreyPreyWeight[prey, pred] = 1.0
+    out["PredPredWeight"] = PredPredWeight
+    out["PreyPreyWeight"] = PreyPreyWeight
+    return out
 
 
 def _group_link_matrix(params: RsimParams, values, name: str) -> np.ndarray:

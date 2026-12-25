@@ -1262,14 +1262,16 @@ def _run_spatial(
 
     state_spatial = SpatialState(Biomass=biomass_spatial0.copy())
 
-    # Convert scenario to dictionary format for deriv function
-    # Must match the key names that deriv_vector expects (same as rsim_run in ecosim.py)
+    # Convert scenario to dictionary format for deriv function, with the key
+    # names deriv_vector expects, as rsim_run in ecosim.py. What is left out
+    # on purpose is said where it would stand.
     from pypath.core.ecosim import (
         _build_active_link_matrix,
         _build_link_matrix,
         _ewe_handling_setup,
         _frozen_hden,
         _handling_matrix,
+        _overlap_settings,
     )
 
     params = scenario.params
@@ -1328,6 +1330,26 @@ def _run_spatial(
         # (cSpaceSolver.vb 1009, 2861)
         "RpathPrimaryProduction": True,
     }
+    # The options an Ecosim run hands its derivative beside these, each only
+    # where it changes a result. Every scenario stores the overlap weights
+    # and the handling switch, at values that change nothing, and the
+    # all-patch kernel has no pooling (batched.batch_supported): handed over
+    # all the same they would send every run to the patch-by-patch loop.
+    _overlap = _overlap_settings(params)
+    if any(
+        _overlap[key] is not None and np.any(_overlap[key] != 0.0)
+        for key in ("HandleSelf", "ScrambleSelf")
+    ):
+        for key in ("HandleSelf", "ScrambleSelf", "PredPredWeight", "PreyPreyWeight"):
+            params_dict[key] = _overlap[key]
+    _switch = _overlap["HandleSwitch"]
+    if _switch is not None and not np.all(
+        np.isin(_switch[params_dict["ActiveLink"]], (0.0, 1.0))
+    ):
+        # an exponent of 0 or 1 is the kernel's form without the switch
+        params_dict["HandleSwitch"] = _switch
+    for key in ("MetabolismModel", "MetabolicTemperature", "MetabolicBodyMass"):
+        params_dict[key] = getattr(params, key, None)
     if patch_pool is not None:
         params_dict["_patch_pool"] = patch_pool
     # Prey switching normalises by the Ecosim base, not a patch's B * c
