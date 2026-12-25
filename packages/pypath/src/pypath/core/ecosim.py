@@ -1635,6 +1635,47 @@ def _det_input_vector(rpath, ngroups: int) -> np.ndarray:
     return out
 
 
+#: The keys of ``rsim_scenario``'s ``scenario_overrides``; each is read there.
+SCENARIO_OVERRIDE_KEYS = (
+    "ftime_adjust",
+    "ftime_max",
+    "foraging_time_lower_limit",
+    "mo_pred",
+    "risk_time",
+    "vv_overrides",
+    "pb_maxs",
+    "switch_power",
+    "cm_co",
+    "padd_p",
+    "vbk",
+    "use_var_pq",
+    "nut_base_free_prop",
+    "nut_forcing",
+    "rate_forcing",
+)
+
+
+def _check_override_keys(scenario_overrides: Optional[dict]) -> None:
+    """Refuse a key ``rsim_scenario`` would not read.
+
+    An unknown key was dropped without a word, so a misspelt one left the
+    default in place.
+    """
+    unknown = [k for k in (scenario_overrides or {}) if k not in SCENARIO_OVERRIDE_KEYS]
+    if not unknown:
+        return
+    message = (
+        f"scenario_overrides: unknown key {', '.join(repr(k) for k in unknown)}. "
+        f"The keys are {', '.join(SCENARIO_OVERRIDE_KEYS)}."
+    )
+    if "forced_bio" in unknown:
+        message += (
+            " A biomass is forced through the scenario's forcing matrix: "
+            'adjust_forcing(scenario, "ForcedBio", ...).'
+        )
+    raise ValueError(message)
+
+
 def rsim_scenario(
     rpath: Rpath,
     rpath_params: RpathParams,
@@ -1661,17 +1702,32 @@ def rsim_scenario(
         - 2.0 = mixed control
         - Higher values = more bottom-up control
     scenario_overrides : dict, optional
-        EwE scenario-level parameter overrides. Keys:
-        - 'ftime_adjust': dict mapping 0-based group index -> FtimeAdjust value
+        EwE scenario-level settings, as the readers of EwE and EwE-F models
+        hand them over. A "group dict" maps a group's 0-based position in
+        the model to a value. Keys (:data:`SCENARIO_OVERRIDE_KEYS`; any
+        other key is refused):
+        - 'ftime_adjust': group dict of FtimeAdjust, the feeding time
+          adjustment rate
+        - 'ftime_max': group dict of the largest relative feeding time
+        - 'foraging_time_lower_limit': the smallest relative feeding time
+        - 'mo_pred': group dict of the predator effect on other mortality
+        - 'risk_time': group dict of the predator effect on feeding time
         - 'vv_overrides': dict mapping (prey_0based, pred_0based) -> VV value
-        - 'forced_bio': dict mapping 0-based group index -> array of annual biomass values
+        - 'pb_maxs': group dict of a producer's largest relative P/B
+        - 'switch_power': group dict of the prey switching power
+        - 'cm_co': group dict of QBmax/QB0 (handling time under the EwE rule)
+        - 'padd_p': group dict of the additive share of predation mortality
+        - 'vbk': group dict of the von Bertalanffy K
+        - 'use_var_pq': whether P/Q varies with mortality (EwE's UseVarPQ)
         - 'nut_base_free_prop': EwE's NutBaseFreeProp (EWE rule only)
         - 'nut_forcing': monthly factors on EwE's total nutrient, from the
           first simulated month; months past its end take 1
-        - 'cm_co': dict mapping 0-based group index -> QBmax/QB0 (handling)
         - 'rate_forcing': list of ``(code, prey, predator, monthly values)``
           with Ecosim (1-based) indices, applied by
           :func:`pypath.core.forcing.apply_rate_forcing`
+
+        A biomass is forced through the scenario's forcing matrix, not here:
+        ``adjust_forcing(scenario, "ForcedBio", ...)``.
     fast_group_rule : {"ewe", "rpath"}, optional
         Passed to :func:`rsim_params`. Default: by the model's origin
         (``compat``): ``'ewe'`` for EwE imports, ``'rpath'`` otherwise. The
@@ -1690,10 +1746,12 @@ def rsim_scenario(
         are not in block order: living groups (types 0 and 1), then
         detritus (2), then fleets (3); or a group is a mixotroph (0 < type
         < 1). Ecopath balances such models; Ecosim refuses them (see
-        :func:`rsim_params`).
+        :func:`rsim_params`). Also if ``scenario_overrides`` holds a key
+        that is not one of :data:`SCENARIO_OVERRIDE_KEYS`.
     """
     if len(years) < 2:
         raise ValueError("Years must be a range of at least 2 years")
+    _check_override_keys(scenario_overrides)
 
     if fast_group_rule is None:
         fast_group_rule = default_fast_group_rule(rpath, rpath_params)
