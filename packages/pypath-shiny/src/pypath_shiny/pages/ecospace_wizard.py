@@ -388,6 +388,34 @@ def ecospace_wizard_server(
     download_status = reactive.value("")
     download_task_state = reactive.value(TaskState(run_id="wizard-download-idle"))
     preference_matrix = reactive.value(None)
+    # What a loaded draft chose for the inputs the page has not reported
+    # since. An input exists once its step has been shown, and an update
+    # sent to one that is not on the page is lost: a draft's choices wait
+    # here until their step is drawn with them.
+    from_draft = reactive.value({})
+
+    def _chosen(name: str):
+        """One of the draft's four inputs, whether or not its step is shown:
+        a loaded draft's choice, else the page's, else what the step shows
+        the first time."""
+        waiting = from_draft.get()
+        if name in waiting:
+            return waiting[name]
+        try:
+            return input[name]()
+        except SilentException:  # the step has never been shown
+            return DRAFT_INPUT_DEFAULTS[name]
+
+    def _the_page_has_it(name: str) -> None:
+        @reactive.effect
+        @reactive.event(input[name])
+        def _forget():
+            waiting = from_draft.get()
+            if name in waiting:
+                from_draft.set({k: v for k, v in waiting.items() if k != name})
+
+    for _name in DRAFT_INPUT_DEFAULTS:
+        _the_page_has_it(_name)
 
     @reactive.effect
     @reactive.event(input.wizard_save_draft)
@@ -396,10 +424,10 @@ def ecospace_wizard_server(
             payload = serialize_wizard_draft_payload(
                 step=wizard_step.get(),
                 polygon=drawn_polygon.get(),
-                grid_type=input.wizard_grid_type(),
-                cell_size_km=input.wizard_cell_size(),
-                dispersal_default=input.wizard_dispersal_default(),
-                gravity_strength=input.wizard_gravity(),
+                grid_type=_chosen("wizard_grid_type"),
+                cell_size_km=_chosen("wizard_cell_size"),
+                dispersal_default=_chosen("wizard_dispersal_default"),
+                gravity_strength=_chosen("wizard_gravity"),
             )
             ui.update_text_area("wizard_draft_json", value=payload)
             _notify_legacy("Wizard draft saved.", type="message")
@@ -422,20 +450,19 @@ def ecospace_wizard_server(
             drawn_polygon.set(draft.get("polygon"))
             area_from_draft.set(area_from_draft.get() + 1)
 
-            if draft.get("grid_type") in {"regular", "hexagonal"}:
-                ui.update_select("wizard_grid_type", selected=draft["grid_type"])
-            if draft.get("cell_size_km") is not None:
-                ui.update_numeric(
-                    "wizard_cell_size", value=float(draft["cell_size_km"])
+            # The choices wait for their steps (see from_draft); a step that
+            # is on the page now is updated where it stands.
+            chosen = draft_choices(draft)
+            from_draft.set({**from_draft.get(), **chosen})
+            if "wizard_grid_type" in chosen:
+                ui.update_radio_buttons(
+                    "wizard_grid_type", selected=chosen["wizard_grid_type"]
                 )
-            if draft.get("dispersal_default") is not None:
-                ui.update_slider(
-                    "wizard_dispersal_default", value=float(draft["dispersal_default"])
-                )
-            if draft.get("gravity_strength") is not None:
-                ui.update_slider(
-                    "wizard_gravity", value=float(draft["gravity_strength"])
-                )
+            if "wizard_cell_size" in chosen:
+                ui.update_numeric("wizard_cell_size", value=chosen["wizard_cell_size"])
+            for name in ("wizard_dispersal_default", "wizard_gravity"):
+                if name in chosen:
+                    ui.update_slider(name, value=chosen[name])
 
             _notify_legacy("Wizard draft loaded.", type="message")
         except Exception as exc:
@@ -447,6 +474,7 @@ def ecospace_wizard_server(
     def _reset_draft():
         wizard_step.set(1)
         drawn_polygon.set(None)
+        from_draft.set({})
         area_from_draft.set(area_from_draft.get() + 1)
         ui.update_text_area("wizard_draft_json", value="")
         _notify_legacy("Wizard draft reset.", type="message")
@@ -616,8 +644,8 @@ def ecospace_wizard_server(
         poly = drawn_polygon.get()
         if poly is None:
             return None
-        grid_type = input.wizard_grid_type()
-        cell_size_km = input.wizard_cell_size()
+        grid_type = _chosen("wizard_grid_type")
+        cell_size_km = _chosen("wizard_cell_size")
         request = grid_request(poly, grid_type, cell_size_km)
         grid = ecospace_grid.get()
         if grid is not None and grid_made_for["request"] == request:
@@ -1060,8 +1088,8 @@ def ecospace_wizard_server(
         # Get group names
         group_names = shared_group_names(shared_data)
 
-        default_rate = input.wizard_dispersal_default()
-        gravity = input.wizard_gravity()
+        default_rate = _chosen("wizard_dispersal_default")
+        gravity = _chosen("wizard_gravity")
 
         n_groups = len(group_names)
         df = pd.DataFrame(
@@ -1122,8 +1150,8 @@ def ecospace_wizard_server(
                 ui.div(
                     ui.h5("Grid"),
                     ui.p(f"Patches: {grid.n_patches}"),
-                    ui.p(f"Type: {input.wizard_grid_type()}"),
-                    ui.p(f"Cell size: {input.wizard_cell_size()} km"),
+                    ui.p(f"Type: {_chosen('wizard_grid_type')}"),
+                    ui.p(f"Cell size: {_chosen('wizard_cell_size')} km"),
                 )
             )
         else:
@@ -1169,8 +1197,8 @@ def ecospace_wizard_server(
         items.append(
             ui.div(
                 ui.h5("Dispersal"),
-                ui.p(f"Default rate: {input.wizard_dispersal_default()} per year"),
-                ui.p(f"Gravity: {input.wizard_gravity()}"),
+                ui.p(f"Default rate: {_chosen('wizard_dispersal_default')} per year"),
+                ui.p(f"Gravity: {_chosen('wizard_gravity')}"),
             )
         )
 
@@ -1217,8 +1245,8 @@ def ecospace_wizard_server(
                 hab_pref = np.ones((n_groups, grid.n_patches))
 
             # Build dispersal arrays
-            default_rate = input.wizard_dispersal_default()
-            gravity = input.wizard_gravity()
+            default_rate = _chosen("wizard_dispersal_default")
+            gravity = _chosen("wizard_gravity")
             dispersal_rate = np.full(n_groups, default_rate)
             advection_enabled = np.ones(n_groups, dtype=bool)
             gravity_strength = np.full(n_groups, gravity)
@@ -1266,12 +1294,14 @@ def ecospace_wizard_server(
 
         The wizard draws one step at a time, so a step's inputs are made
         anew whenever one returns to it; made with their defaults, they
-        would undo what was chosen. Read without a dependency: the step is
-        not drawn again when the input changes.
+        would undo what was chosen. A loaded draft's choice comes first,
+        until the page has reported it. Read without a dependency: the
+        step is not drawn again when the input changes.
         """
         try:
             with reactive.isolate():
-                value = input[name]()
+                waiting = from_draft.get()
+                value = waiting[name] if name in waiting else input[name]()
         except SilentException:  # the step has never been shown
             return default
         return default if value is None else value
@@ -1332,6 +1362,36 @@ DEFAULT_CELL_SIZE_KM = 5
 DEFAULT_PRESET = "none"
 DEFAULT_DISPERSAL_RATE = 10.0
 DEFAULT_GRAVITY = 0.3
+
+#: The four choices a draft carries, by the id of the input that holds each,
+#: with what that input shows the first time.
+DRAFT_INPUT_DEFAULTS = {
+    "wizard_grid_type": DEFAULT_GRID_TYPE,
+    "wizard_cell_size": DEFAULT_CELL_SIZE_KM,
+    "wizard_dispersal_default": DEFAULT_DISPERSAL_RATE,
+    "wizard_gravity": DEFAULT_GRAVITY,
+}
+
+
+def draft_choices(draft: dict) -> dict:
+    """A loaded draft's choices, by the id of the input that holds each.
+
+    Only those the draft has: a grid type the wizard does not know and a
+    number the draft left empty stay as the page has them.
+    """
+    chosen = {}
+    if draft.get("grid_type") in {"regular", "hexagonal"}:
+        chosen["wizard_grid_type"] = draft["grid_type"]
+    for key, name in (
+        ("cell_size_km", "wizard_cell_size"),
+        ("dispersal_default", "wizard_dispersal_default"),
+        ("gravity_strength", "wizard_gravity"),
+    ):
+        if draft.get(key) is not None:
+            number = float(draft[key])
+            # a whole number as one: the cell-size field would show "12.0"
+            chosen[name] = int(number) if number.is_integer() else number
+    return chosen
 
 
 def _step2_configure_grid_ui(
