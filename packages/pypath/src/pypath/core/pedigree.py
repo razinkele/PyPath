@@ -39,7 +39,9 @@ class ScalarDistribution:
     cv : float
         Coefficient of variation from pedigree.
     bounds : tuple[float, float] | None
-        Optional hard bounds for rejection sampling.
+        Optional hard bounds (lower, upper). Samples are drawn from the
+        part of the lognormal distribution between them, which is what
+        rejecting the draws outside would leave.
     """
 
     param_name: str
@@ -233,7 +235,10 @@ def build_distributions(
     params : RpathParams
         Ecopath parameters with pedigree DataFrame.
     config : PedigreeConfig, optional
-        EwE database pedigree mapping (for converting LevelIDs to CVs).
+        Not used, and the result is the same with or without it:
+        ``params.pedigree`` holds CVs already (the EwE database reader
+        converts the levels when it reads them). Kept so that calls that
+        pass the reader's configuration keep working.
 
     Returns
     -------
@@ -338,7 +343,8 @@ def sample_parameters(
     n_samples : int
         Number of samples to generate.
     method : str
-        "lhs" for Latin Hypercube Sampling, "random" for direct sampling.
+        "lhs" for Latin Hypercube Sampling, "random" for direct sampling,
+        in any case. Any other name raises ``ValueError``.
     rng : np.random.Generator, optional
         Random number generator for reproducibility.
 
@@ -346,15 +352,41 @@ def sample_parameters(
     -------
     list[dict]
         N parameter sets. Keys are (param_name, group_idx) tuples.
+
+    Raises
+    ------
+    ValueError
+        For an unknown ``method``, and for a distribution whose ``bounds``
+        leave nothing to draw.
     """
+    from scipy.stats import lognorm
+
+    name = method.lower() if isinstance(method, str) else method
+    if name not in ("lhs", "random"):
+        raise ValueError(f"method must be 'lhs' or 'random', got {method!r}")
     if rng is None:
         rng = np.random.default_rng()
 
     scalars = [d for d in distributions if isinstance(d, ScalarDistribution)]
     diets = [d for d in distributions if isinstance(d, DietDistribution)]
 
+    def between_bounds(dist, unit, sigma, mu):
+        """Lognormal values for unit samples, from between the bounds."""
+        lower, upper = dist.bounds
+        scale = math.exp(mu)
+        if upper > lower:
+            low, high = lognorm.cdf([max(lower, 0.0), upper], s=sigma, scale=scale)
+        if not upper > lower or not high > low:
+            raise ValueError(
+                f"The bounds {dist.bounds} of {dist.param_name} (group "
+                f"{dist.group_idx}, base value {dist.base_value}, CV {dist.cv}) "
+                "leave nothing to draw."
+            )
+        values = lognorm.ppf(low + unit * (high - low), s=sigma, scale=scale)
+        return np.clip(values, lower, upper)
+
     # Generate scalar samples
-    if method == "lhs" and len(scalars) > 0:
+    if name == "lhs" and len(scalars) > 0:
         from scipy.stats.qmc import LatinHypercube
 
         sampler = LatinHypercube(d=len(scalars), seed=rng)
@@ -363,9 +395,12 @@ def sample_parameters(
         for j, dist in enumerate(scalars):
             sigma = math.sqrt(math.log(1 + dist.cv**2))
             mu = math.log(dist.base_value) - sigma**2 / 2
+            if dist.bounds is not None:
+                scalar_samples[:, j] = between_bounds(
+                    dist, unit_samples[:, j], sigma, mu
+                )
+                continue
             # Map uniform [0,1] to lognormal via inverse CDF
-            from scipy.stats import lognorm
-
             scalar_samples[:, j] = lognorm.ppf(
                 unit_samples[:, j],
                 s=sigma,
@@ -377,6 +412,11 @@ def sample_parameters(
         for j, dist in enumerate(scalars):
             sigma = math.sqrt(math.log(1 + dist.cv**2))
             mu = math.log(dist.base_value) - sigma**2 / 2
+            if dist.bounds is not None:
+                scalar_samples[:, j] = between_bounds(
+                    dist, rng.uniform(size=n_samples), sigma, mu
+                )
+                continue
             scalar_samples[:, j] = rng.lognormal(mean=mu, sigma=sigma, size=n_samples)
 
     # Generate diet samples (always direct — no LHS for Dirichlet)
