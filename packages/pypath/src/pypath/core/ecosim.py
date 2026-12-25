@@ -735,7 +735,10 @@ def rsim_params(
     mscramble : float
         Base vulnerability parameter (default 2.0 = mixed response)
     mhandle : float
-        Base handling time parameter (default 1000 = off)
+        Base handling time parameter (default 1000 = off). Read under the
+        'rpath' rule set only: the EwE rule set has no per-link handling
+        term (its handling time is a predator's QBmax/QBo, ``cm_co``), and a
+        run under it names a value set here as not applied.
     preyswitch : float
         Prey switching exponent (default 1.0 = off)
     scrambleselfwt : float
