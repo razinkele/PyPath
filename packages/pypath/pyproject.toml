@@ -67,7 +67,6 @@ docs = [
 dev = [
     "pytest>=7.0",
     "pytest-cov>=4.0",
-    "black>=23.0",
     # Pinned to one formatter generation: `ruff format` output changed
     # between 0.15 and 0.16, and an unpinned spec let CI float to a
     # newer ruff than the tree was formatted with, failing the format gate.
@@ -113,10 +112,6 @@ markers = [
     "obis: marks tests that use OBIS API",
     "fishbase: marks tests that use FishBase API",
 ]
-
-[tool.black]
-line-length = 88
-target-version = ["py311", "py312"]
 
 [tool.ruff]
 line-length = 88

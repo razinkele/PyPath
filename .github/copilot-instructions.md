@@ -45,7 +45,6 @@ pytest packages/pypath-shiny/tests/ -q --ignore=packages/pypath-shiny/tests/ui
 ruff check packages/          # lint
 ruff format --check packages/ # format check
 ruff format packages/         # auto-format
-black packages/               # alternative formatter (line-length 88)
 mypy packages/pypath/src --config-file packages/pypath/pyproject.toml
 ```
 
