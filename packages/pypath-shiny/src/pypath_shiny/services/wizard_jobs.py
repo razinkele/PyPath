@@ -9,6 +9,7 @@ what is on the page. This module imports no Shiny.
 
 from __future__ import annotations
 
+import json
 import threading
 from dataclasses import dataclass
 from typing import Any, Optional
@@ -20,6 +21,8 @@ __all__ = [
     "StageBoard",
     "area_data_is_current",
     "download_area_data",
+    "grid_request",
+    "made_for_area",
     "suggest_group_preferences",
     "suggestion_for",
     "suggestion_key",
@@ -145,3 +148,27 @@ def suggestion_for(suggested: Optional[tuple], key: tuple) -> Optional[np.ndarra
     if suggested is None or suggested[0] != key:
         return None
     return suggested[1]
+
+
+def _area_key(polygon: Any) -> Optional[str]:
+    """A study area as text that is equal for equal polygons."""
+    if polygon is None:
+        return None
+    return json.dumps(polygon, sort_keys=True)
+
+
+def grid_request(polygon: Any, grid_type: str, cell_size_km: float) -> tuple:
+    """What a grid is made from: the area, the kind of cells and their size.
+
+    Equal requests need one grid. The wizard keeps the request its grid was
+    made for, so stepping back and forth does not replace the grid (and
+    orphan what was downloaded for it), and another request does.
+    """
+    return (_area_key(polygon), str(grid_type), float(cell_size_km))
+
+
+def made_for_area(request: Optional[tuple], polygon: Any) -> bool:
+    """Whether the grid of ``request`` was made for the study area ``polygon``."""
+    return (
+        request is not None and polygon is not None and request[0] == _area_key(polygon)
+    )

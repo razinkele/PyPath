@@ -26,6 +26,8 @@ from pypath_shiny.services.wizard_jobs import (
     StageBoard,
     area_data_is_current,
     download_area_data,
+    grid_request,
+    made_for_area,
     suggest_group_preferences,
     suggestion_for,
     suggestion_key,
@@ -183,6 +185,50 @@ def test_nothing_is_used_before_a_suggestion_has_come():
 # --- the page -------------------------------------------------------------------
 
 
+# --- one grid for one area and one choice of cells --------------------------------
+#
+# The grid was made again at every arrival on step 3, and nothing downloaded
+# for the grid before it was dropped. Seen in a browser: after a download
+# for 10 km cells, Back, 5 km cells and Next, step 3 still said "Done!",
+# step 4 reported 20 patches for a grid of 88, and Create failed with "index
+# 20 is out of bounds for axis 0 with size 20".
+
+OTHER_POLYGON = {
+    "type": "Polygon",
+    "coordinates": [
+        [[21.0, 55.5], [21.5, 55.5], [21.5, 55.9], [21.0, 55.9], [21.0, 55.5]]
+    ],
+}
+
+
+def test_the_same_area_and_cells_ask_for_the_same_grid():
+    again = {"coordinates": POLYGON["coordinates"], "type": "Polygon"}
+    assert grid_request(POLYGON, "regular", 10) == grid_request(again, "regular", 10.0)
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        (POLYGON, "regular", 5),
+        (POLYGON, "hexagonal", 10),
+        (OTHER_POLYGON, "regular", 10),
+    ],
+)
+def test_another_area_kind_or_size_of_cells_asks_for_another_grid(other):
+    assert grid_request(*other) != grid_request(POLYGON, "regular", 10)
+
+
+def test_a_grid_is_for_the_area_it_was_made_from():
+    request = grid_request(POLYGON, "regular", 10)
+    assert made_for_area(request, POLYGON)
+    assert not made_for_area(request, OTHER_POLYGON)
+    assert not made_for_area(request, None)  # the area was removed
+
+
+def test_no_grid_made_is_for_no_area():
+    assert not made_for_area(None, POLYGON)
+
+
 def _server():
     tree = ast.parse(PAGE.read_text(encoding="utf-8"))
     (server,) = [
@@ -244,3 +290,30 @@ def test_a_finished_download_lands_only_for_the_area_it_was_for():
 def test_the_model_is_not_created_from_defaults_while_the_lookups_run():
     create = ast.unparse(_function("_create_ecospace_model"))
     assert "_suggestion_pending()" in create
+
+
+def test_a_grid_is_made_again_only_for_another_area_or_other_cells():
+    ensure = ast.unparse(_function("_ensure_grid"))
+    assert "grid_request(" in ensure
+    assert "_forget_area_data(" in ensure, "a new grid keeps the old grid's data"
+
+
+def test_step_three_and_the_download_use_the_grid_for_what_is_on_the_page():
+    """Stepping back and forth changes nothing; a download never runs on a
+    grid made for other settings."""
+    assert "_ensure_grid()" in ast.unparse(_function("_create_grid_on_step3"))
+    assert "_ensure_grid()" in ast.unparse(_function("_download_data"))
+
+
+def test_what_was_downloaded_for_a_grid_goes_with_it():
+    forget = ast.unparse(_function("_forget_area_data"))
+    for value in ("habitat_gdf", "habitat_types_arr", "depth_per_patch"):
+        assert f"{value}.set(None)" in forget
+    assert "salinity_layer.set(None)" in forget
+
+
+def test_a_grid_does_not_outlive_its_study_area():
+    watch = ast.unparse(_function("_forget_the_grid_of_another_area"))
+    assert "drawn_polygon.get()" in watch
+    assert "made_for_area(" in watch
+    assert "ecospace_grid.set(None)" in watch

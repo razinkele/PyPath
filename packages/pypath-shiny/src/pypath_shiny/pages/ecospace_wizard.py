@@ -53,6 +53,8 @@ from pypath_shiny.services.wizard_jobs import (
     StageBoard,
     area_data_is_current,
     download_area_data,
+    grid_request,
+    made_for_area,
     suggest_group_preferences,
     suggestion_for,
     suggestion_key,
@@ -494,69 +496,123 @@ def ecospace_wizard_server(
         if current > 1:
             wizard_step.set(current - 1)
 
+    # One grid for one study area and one choice of cells. What is downloaded
+    # (habitats, depth) and loaded (salinity) is laid on the grid's patches,
+    # so it lives and goes with the grid it was made for.
+    grid_made_for = {"request": None}
+
+    def _forget_area_data(note: str = "") -> None:
+        """Drop what was put on a grid that is no longer the page's."""
+        had_data = (
+            habitat_types_arr.get() is not None or depth_per_patch.get() is not None
+        )
+        habitat_gdf.set(None)
+        habitat_types_arr.set(None)
+        depth_per_patch.set(None)
+        salinity_layer.set(None)
+        # a download under way lands by itself (and is refused: another grid)
+        if had_data and download_task_state.get().status is not TaskStatus.RUNNING:
+            download_status.set(note)
+            download_task_state.set(TaskState(run_id="wizard-download-idle"))
+
+    def _build_grid(poly, grid_type: str, cell_size_km: float):
+        """A grid of the chosen cells over the study area."""
+        from pypath.spatial.ecospace_params import EcospaceGrid
+        from shapely.geometry import shape
+
+        polygon = shape(poly)
+        bounds = polygon.bounds  # (minx, miny, maxx, maxy)
+
+        # Convert cell size from km to approximate degrees (1 deg lat ~ 111 km)
+        cell_deg = cell_size_km / 111.0
+        nx = max(2, int((bounds[2] - bounds[0]) / cell_deg))
+        ny = max(2, int((bounds[3] - bounds[1]) / cell_deg))
+
+        grid = None
+        if grid_type == "hexagonal":
+            # Tessellate the drawn polygon with hexagons of the chosen size
+            try:
+                import geopandas as gpd
+
+                from pypath_shiny.pages.ecospace import (
+                    create_hexagonal_grid_in_boundary,
+                )
+
+                boundary_gdf = gpd.GeoDataFrame(
+                    [{"geometry": polygon}], crs="EPSG:4326"
+                )
+                grid = create_hexagonal_grid_in_boundary(
+                    boundary_gdf, hexagon_size_km=cell_size_km
+                )
+            except Exception as e:
+                logger.warning(
+                    "Hexagonal grid failed (%s); falling back to a regular grid",
+                    e,
+                )
+                grid = None
+
+        if grid is None:
+            grid = EcospaceGrid.from_regular_grid(
+                bounds=(bounds[0], bounds[1], bounds[2], bounds[3]),
+                nx=nx,
+                ny=ny,
+            )
+            grid_type = "regular"
+        logger.info("Created %s grid: %d patches", grid_type, grid.n_patches)
+        return grid
+
+    def _ensure_grid():
+        """The grid for the area and cells now on the page; made if need be.
+
+        None without a study area. The grid already there is kept when it
+        was made for the same area and cells, so stepping back and forth
+        replaces nothing.
+        """
+        poly = drawn_polygon.get()
+        if poly is None:
+            return None
+        grid_type = input.wizard_grid_type()
+        cell_size_km = input.wizard_cell_size()
+        request = grid_request(poly, grid_type, cell_size_km)
+        grid = ecospace_grid.get()
+        if grid is not None and grid_made_for["request"] == request:
+            return grid
+        grid = _build_grid(poly, grid_type, cell_size_km)
+        replaced = ecospace_grid.get() is not None
+        ecospace_grid.set(grid)
+        grid_made_for["request"] = request
+        if replaced:
+            _forget_area_data(
+                "The grid was made again for other cells or another area: "
+                "download the data for it."
+            )
+        return grid
+
     @reactive.effect
     @reactive.event(input.wizard_next)
     def _create_grid_on_step3():
-        """Create grid when advancing from Step 2 to Step 3."""
+        """Make the grid when advancing from Step 2 to Step 3."""
         if wizard_step.get() != 3:
             return
-        poly = drawn_polygon.get()
-        if poly is None:
-            return
-
         try:
-            from pypath.spatial.ecospace_params import EcospaceGrid
-            from shapely.geometry import shape
-
-            polygon = shape(poly)
-            bounds = polygon.bounds  # (minx, miny, maxx, maxy)
-            cell_size_km = input.wizard_cell_size()
-            grid_type = input.wizard_grid_type()
-
-            # Convert cell size from km to approximate degrees (1 deg lat ~ 111 km)
-            cell_deg = cell_size_km / 111.0
-            nx = max(2, int((bounds[2] - bounds[0]) / cell_deg))
-            ny = max(2, int((bounds[3] - bounds[1]) / cell_deg))
-
-            grid = None
-            if grid_type == "hexagonal":
-                # Tessellate the drawn polygon with hexagons of the chosen size
-                try:
-                    import geopandas as gpd
-
-                    from pypath_shiny.pages.ecospace import (
-                        create_hexagonal_grid_in_boundary,
-                    )
-
-                    boundary_gdf = gpd.GeoDataFrame(
-                        [{"geometry": polygon}], crs="EPSG:4326"
-                    )
-                    grid = create_hexagonal_grid_in_boundary(
-                        boundary_gdf, hexagon_size_km=cell_size_km
-                    )
-                except Exception as e:
-                    logger.warning(
-                        "Hexagonal grid failed (%s); falling back to a regular grid",
-                        e,
-                    )
-                    grid = None
-
-            if grid is None:
-                grid = EcospaceGrid.from_regular_grid(
-                    bounds=(bounds[0], bounds[1], bounds[2], bounds[3]),
-                    nx=nx,
-                    ny=ny,
-                )
-                grid_type = "regular"
-
-            ecospace_grid.set(grid)
-            logger.info(
-                "Created %s grid: %d patches",
-                grid_type,
-                grid.n_patches,
-            )
+            _ensure_grid()
         except Exception as e:
             logger.error("Grid creation failed: %s", e)
+
+    @reactive.effect
+    def _forget_the_grid_of_another_area():
+        """A study area redrawn, removed or loaded from a draft: its
+        predecessor's grid, and what was put on it, are not this area's."""
+        poly = drawn_polygon.get()
+        with reactive.isolate():
+            request = grid_made_for["request"]
+            if request is None or made_for_area(request, poly):
+                return
+            ecospace_grid.set(None)
+            grid_made_for["request"] = None
+            _forget_area_data(
+                "The study area changed: download the data for the new one."
+            )
 
     # The two EMODnet downloads of step 3 wait for another server. They run
     # on a worker thread (services.io_tasks), so the other sessions are
@@ -568,8 +624,13 @@ def ecospace_wizard_server(
     @reactive.event(input.wizard_download)
     def _download_data():
         """Download EMODnet habitats and bathymetry."""
-        grid = ecospace_grid.get()
         poly = drawn_polygon.get()
+        try:
+            # the grid for what is on the page now, not one made for other cells
+            grid = _ensure_grid()
+        except Exception as e:
+            logger.error("Grid creation failed: %s", e)
+            grid = None
         if grid is None or poly is None:
             msg = "Please draw a polygon and configure the grid first."
             download_status.set(msg)
@@ -1137,21 +1198,46 @@ def ecospace_wizard_server(
                 duration=8,
             )
 
+    def _kept(name: str, default):
+        """What was last chosen for an input of a step that is drawn again.
+
+        The wizard draws one step at a time, so a step's inputs are made
+        anew whenever one returns to it; made with their defaults, they
+        would undo what was chosen. Read without a dependency: the step is
+        not drawn again when the input changes.
+        """
+        try:
+            with reactive.isolate():
+                value = input[name]()
+        except SilentException:  # the step has never been shown
+            return default
+        return default if value is None else value
+
     @render.ui
     def wizard_step_content():
         step = wizard_step.get()
         if step == 1:
             return None  # the study-area map is in the page layout
         elif step == 2:
-            return _step2_configure_grid_ui()
+            return _step2_configure_grid_ui(
+                grid_type=_kept("wizard_grid_type", DEFAULT_GRID_TYPE),
+                cell_size=_kept("wizard_cell_size", DEFAULT_CELL_SIZE_KM),
+            )
         elif step == 3:
             return _step3_download_data_ui()
         elif step == 4:
             return _step4_review_habitats_ui()
         elif step == 5:
-            return _step5_assign_preferences_ui()
+            return _step5_assign_preferences_ui(
+                preset=_kept("wizard_preset", DEFAULT_PRESET)
+            )
         elif step == 6:
-            return _step6_set_dispersal_ui()
+            return _step6_set_dispersal_ui(
+                dispersal_default=_kept(
+                    "wizard_dispersal_default", DEFAULT_DISPERSAL_RATE
+                ),
+                gravity=_kept("wizard_gravity", DEFAULT_GRAVITY),
+            )
         elif step == 7:
             return _step7_review_launch_ui()
         return ui.p("Unknown step")
@@ -1176,17 +1262,28 @@ def _step1_select_area_ui():
     )
 
 
-def _step2_configure_grid_ui():
+# What a step's inputs show the first time; afterwards, what was last chosen
+# (the server's ``_kept``).
+DEFAULT_GRID_TYPE = "regular"
+DEFAULT_CELL_SIZE_KM = 5
+DEFAULT_PRESET = "none"
+DEFAULT_DISPERSAL_RATE = 10.0
+DEFAULT_GRAVITY = 0.3
+
+
+def _step2_configure_grid_ui(
+    grid_type: str = DEFAULT_GRID_TYPE, cell_size: float = DEFAULT_CELL_SIZE_KM
+):
     return ui.card(
         ui.card_header("Step 2: Configure Grid"),
         ui.input_radio_buttons(
             "wizard_grid_type",
             "Grid Type",
             choices={"regular": "Regular Rectangular", "hexagonal": "Hexagonal"},
-            selected="regular",
+            selected=grid_type,
         ),
         ui.input_numeric(
-            "wizard_cell_size", "Cell Size (km)", value=5, min=0.5, max=100
+            "wizard_cell_size", "Cell Size (km)", value=cell_size, min=0.5, max=100
         ),
     )
 
@@ -1221,7 +1318,7 @@ def _step4_review_habitats_ui():
     )
 
 
-def _step5_assign_preferences_ui():
+def _step5_assign_preferences_ui(preset: str = DEFAULT_PRESET):
     return ui.card(
         ui.card_header("Step 5: Assign Habitat Preferences"),
         ui.input_select(
@@ -1234,12 +1331,16 @@ def _step5_assign_preferences_ui():
                 "benthic": "Benthic",
                 "auto": "Auto-suggest (biodata)",
             },
+            selected=preset,
         ),
         ui.output_ui("wizard_preference_editor"),
     )
 
 
-def _step6_set_dispersal_ui():
+def _step6_set_dispersal_ui(
+    dispersal_default: float = DEFAULT_DISPERSAL_RATE,
+    gravity: float = DEFAULT_GRAVITY,
+):
     return ui.card(
         ui.card_header("Step 6: Set Dispersal Parameters"),
         ui.input_slider(
@@ -1247,7 +1348,7 @@ def _step6_set_dispersal_ui():
             "Default Dispersal Rate (per year)",
             min=0.0,
             max=100.0,
-            value=10.0,
+            value=dispersal_default,
             step=0.5,
         ),
         ui.input_slider(
@@ -1255,7 +1356,7 @@ def _step6_set_dispersal_ui():
             "Gravity Strength",
             min=0.0,
             max=1.0,
-            value=0.3,
+            value=gravity,
             step=0.05,
         ),
         ui.output_ui("wizard_dispersal_table"),
