@@ -148,9 +148,9 @@ def test_data_for_another_area_are_not(grid):
 # --- the automatic preferences ----------------------------------------------------
 
 
-def test_the_key_is_the_groups_and_the_habitat_types():
+def test_the_key_is_the_groups_the_habitat_types_and_which_are_looked_up():
     key = suggestion_key(["Cod", "Herring"], ["A5.25", "A6.1"])
-    assert key == (("Cod", "Herring"), ("A5.25", "A6.1"))
+    assert key == (("Cod", "Herring"), ("A5.25", "A6.1"), (True, True))
     assert key == suggestion_key(("Cod", "Herring"), np.array(["A5.25", "A6.1"]))
     assert key != suggestion_key(["Herring", "Cod"], ["A5.25", "A6.1"])
 

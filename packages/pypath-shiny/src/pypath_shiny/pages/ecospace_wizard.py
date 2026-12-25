@@ -307,16 +307,21 @@ def regular_grid_shape(bounds, cell_size_km: float) -> tuple[int, int]:
     return nx, ny
 
 
+def _shared_model(shared_data):
+    """The model in ``shared_data.params`` (a reactive.Value), or None."""
+    if shared_data is None or not hasattr(shared_data, "params"):
+        return None
+    val = shared_data.params
+    return val() if callable(val) else val
+
+
 def shared_group_names(shared_data, default_n=5):
     """Group names from ``shared_data.params`` (a reactive.Value) with a fallback.
 
     The stored object may be an RpathParams (``.model`` DataFrame) or a balanced
     Rpath (``.Group`` array). Must be called inside a reactive context.
     """
-    p = None
-    if shared_data is not None and hasattr(shared_data, "params"):
-        val = shared_data.params
-        p = val() if callable(val) else val
+    p = _shared_model(shared_data)
     if p is not None:
         df = getattr(p, "model", None)
         if df is not None and hasattr(df, "columns") and "Group" in df.columns:
@@ -324,6 +329,29 @@ def shared_group_names(shared_data, default_n=5):
         if hasattr(p, "Group"):
             return [str(g) for g in p.Group]
     return [f"Group {i + 1}" for i in range(default_n)]
+
+
+def shared_living_groups(shared_data, default_n=5):
+    """For each of ``shared_group_names``: whether it is a living group.
+
+    Detritus (type 2) and a fleet (type 3) are not, and nothing is looked up
+    online for them. A name whose type is not known counts as living, so it
+    is looked up as every name was before. Must be called inside a reactive
+    context.
+    """
+    names = shared_group_names(shared_data, default_n)
+    p = _shared_model(shared_data)
+    types = None
+    if p is not None:
+        df = getattr(p, "model", None)
+        if df is not None and hasattr(df, "columns") and "Group" in df.columns:
+            types = df["Type"] if "Type" in df.columns else None
+        elif hasattr(p, "Group"):
+            types = getattr(p, "type", None)
+    if types is None or len(types) != len(names):
+        return [True] * len(names)
+    numbers = np.asarray(types, dtype=float)
+    return [not bool(number >= 2) for number in numbers]
 
 
 def wizard_environmental_drivers(depth=None, salinity=None):
@@ -885,7 +913,11 @@ def ecospace_wizard_server(
         hab = habitat_types_arr.get()
         if hab is None or _preset() != "auto":
             return None
-        return suggestion_key(shared_group_names(shared_data), sorted(set(hab)))
+        return suggestion_key(
+            shared_group_names(shared_data),
+            sorted(set(hab)),
+            shared_living_groups(shared_data),
+        )
 
     @reactive.calc
     def _suggestion_state() -> str:
@@ -958,7 +990,10 @@ def ecospace_wizard_server(
         if preset == "auto":
             # the looked-up preferences once they are here (_start_suggestion)
             found = suggestion_for(
-                suggested.get(), suggestion_key(group_names, habitat_types)
+                suggested.get(),
+                suggestion_key(
+                    group_names, habitat_types, shared_living_groups(shared_data)
+                ),
             )
             if found is not None:
                 prefs = found
@@ -1004,6 +1039,7 @@ def ecospace_wizard_server(
                         habitat_types,
                         failure=(suggest_failed.get() or (None, "", True))[1],
                         retry=(suggest_failed.get() or (None, "", True))[2],
+                        living=shared_living_groups(shared_data),
                     ),
                     class_="text-muted small",
                 )

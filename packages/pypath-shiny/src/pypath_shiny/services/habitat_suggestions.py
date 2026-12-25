@@ -11,17 +11,29 @@ DEFAULT_PREFERENCE = 0.5
 SUGGESTED_HABITATS = ("A5", "A6")
 
 
-def auto_preference_note(prefs, habitat_types=None) -> str:
+def _looked_up(prefs, living) -> np.ndarray:
+    """Which rows of ``prefs`` the lookups ask about: all, unless ``living``
+    (one mark per row) tells detritus and fleets apart."""
+    if living is None:
+        return np.ones(len(prefs), dtype=bool)
+    return np.asarray(list(living), dtype=bool)
+
+
+def auto_preference_note(prefs, habitat_types=None, living=None) -> str:
     """One or two sentences on what "Auto-suggest" found.
 
     A group it finds no depths for keeps the default, which is also what
     "Manual" starts from: the table alone cannot tell the two apart. With
     the area's ``habitat_types`` given, an area that has none of the types
     a suggestion is made for is named as the reason nothing was suggested.
+    ``living`` marks the rows that were looked up; the groups are counted
+    among those, and the note says how many rows were not.
     """
     prefs = np.asarray(prefs, dtype=float)
-    n_groups = len(prefs)
-    suggested = int(np.any(prefs != DEFAULT_PREFERENCE, axis=1).sum())
+    asked = _looked_up(prefs, living)
+    n_groups = int(asked.sum())
+    not_asked = len(prefs) - n_groups
+    suggested = int(np.any(prefs[asked] != DEFAULT_PREFERENCE, axis=1).sum())
     if (
         suggested == 0
         and habitat_types is not None
@@ -43,11 +55,20 @@ def auto_preference_note(prefs, habitat_types=None) -> str:
     if rest:
         keeps = "keeps" if rest == 1 else "keep"
         note += f"; the other {rest} {keeps} the default {DEFAULT_PREFERENCE}"
-    return note + "."
+    note += "."
+    if not_asked:
+        rows = "row" if not_asked == 1 else "rows"
+        note += f" Detritus and fleets ({not_asked} {rows}) are not looked up."
+    return note
 
 
 def auto_preset_note(
-    state: str, prefs, habitat_types=None, failure=None, retry: bool = True
+    state: str,
+    prefs,
+    habitat_types=None,
+    failure=None,
+    retry: bool = True,
+    living=None,
 ) -> str:
     """The line under the preference table while "Auto-suggest" is chosen.
 
@@ -57,11 +78,13 @@ def auto_preset_note(
     what it found: a table of defaults means something else in each case.
     ``retry`` says whether another try could end otherwise
     (``wizard_jobs.lookup_can_be_retried``); one is offered only then.
+    ``living`` marks the rows that are looked up (all, without it).
     """
     if state == "pending":
         return (
-            f"Looking {len(prefs)} groups up online, a few seconds each: the "
-            "values above are the defaults until that is done."
+            f"Looking {int(_looked_up(prefs, living).sum())} groups up online, a "
+            "few seconds each: the values above are the defaults until that is "
+            "done."
         )
     if state == "failed" and not retry:
         return (
@@ -75,4 +98,4 @@ def auto_preset_note(
             f"default {DEFAULT_PREFERENCE}. Choose another preset and then "
             "Auto-suggest again to try once more."
         )
-    return auto_preference_note(prefs, habitat_types)
+    return auto_preference_note(prefs, habitat_types, living)

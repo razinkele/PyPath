@@ -16,6 +16,8 @@ from typing import Any, Optional
 
 import numpy as np
 
+from pypath_shiny.services.habitat_suggestions import DEFAULT_PREFERENCE
+
 __all__ = [
     "AreaData",
     "LookupsUnavailable",
@@ -120,12 +122,16 @@ def area_data_is_current(data: AreaData, polygon: Any, grid: Any) -> bool:
     return data.grid is grid and polygon is not None and data.polygon == polygon
 
 
-def suggestion_key(group_names, habitat_types) -> tuple[tuple, tuple]:
-    """What a set of automatic preferences is for: the groups and the habitats."""
-    return (
-        tuple(str(name) for name in group_names),
-        tuple(str(code) for code in habitat_types),
-    )
+def suggestion_key(group_names, habitat_types, living=None) -> tuple[tuple, ...]:
+    """What a set of automatic preferences is for.
+
+    The groups, the habitats, and which of the groups are looked up
+    (``living``, one mark per group; all of them when it is not given). It
+    is also what the lookups are started with (``suggest_group_preferences``).
+    """
+    names = tuple(str(name) for name in group_names)
+    marks = (True,) * len(names) if living is None else tuple(bool(m) for m in living)
+    return (names, tuple(str(code) for code in habitat_types), marks)
 
 
 class LookupsUnavailable(RuntimeError):
@@ -144,11 +150,16 @@ def lookup_can_be_retried(error: BaseException) -> bool:
     return not isinstance(error, LookupsUnavailable)
 
 
-def suggest_group_preferences(group_names, habitat_types) -> np.ndarray:
-    """Automatic habitat preferences: one online lookup per group.
+def suggest_group_preferences(group_names, habitat_types, living=None) -> np.ndarray:
+    """Automatic habitat preferences: one online lookup per living group.
 
-    Returns the matrix ``[n_groups, n_habitat_types]``; a group that is not
-    found, or has no depth records, keeps the default.
+    ``living`` marks the groups to look up, one mark per group; without it
+    every group is. Detritus and fleets are on a model's group list and are
+    no species: nothing is asked about them.
+
+    Returns the matrix ``[n_groups, n_habitat_types]``, a row for every
+    group; a group that is not looked up, is not found, or has no depth
+    records keeps the default.
 
     Raises
     ------
@@ -177,12 +188,25 @@ def suggest_group_preferences(group_names, habitat_types) -> np.ndarray:
             f"the species lookups need {' and '.join(missing)}, "
             "not installed on this server"
         )
+    names = list(group_names)
+    marks = np.ones(len(names), dtype=bool)
+    if living is not None:
+        marks = np.asarray(list(living), dtype=bool)
+        if marks.shape != (len(names),):
+            raise ValueError(
+                f"{len(names)} groups and {marks.size} marks of which to look up"
+            )
+    prefs = np.full((len(names), len(habitat_types)), DEFAULT_PREFERENCE)
+    asked = [name for name, mark in zip(names, marks) if mark]
+    if not asked:
+        return prefs
     try:
-        return HabitatPreferenceBuilder().suggest_preferences(
-            list(group_names), list(habitat_types)
+        prefs[marks] = HabitatPreferenceBuilder().suggest_preferences(
+            asked, list(habitat_types)
         )
     except ImportError as error:  # a library the check above does not know of
         raise LookupsUnavailable(str(error)) from error
+    return prefs
 
 
 def suggestion_for(suggested: Optional[tuple], key: tuple) -> Optional[np.ndarray]:
