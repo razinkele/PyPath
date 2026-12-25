@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
+import pytest
 
 from pypath.analysis.scenario_optimizer import (
     ObjectiveSpec,
@@ -97,3 +100,56 @@ def test_spatial_management_evaluator_runs(spatial_scenario, single_patch_ecospa
     }
     assert np.isfinite(metrics["final_biomass"])
     assert 0.0 <= metrics["collapse_risk"] <= 1.0
+
+
+def test_the_spatial_evaluator_gives_no_catch_figure(
+    spatial_scenario, single_patch_ecospace
+):
+    """A run on a grid computes no catch (docs/parity/deviations.md, row B5),
+    and the evaluator summed that run's empty table into a catch of 0."""
+    scenario, _ = spatial_scenario
+    evaluator = make_spatial_management_evaluator(
+        scenario, single_patch_ecospace, years=range(1, 3)
+    )
+
+    metrics = evaluator(ScenarioCandidate(name="base", controls={"effort_scale": 1.0}))
+
+    assert math.isnan(metrics["catch_total"])
+    assert np.isfinite(metrics["final_biomass"])
+
+
+def test_an_objective_that_is_not_a_number_is_refused():
+    def evaluator(candidate):
+        return {"catch_total": float("nan"), "final_biomass": 3.0}
+
+    optimizer = ScenarioOptimizer(
+        [ObjectiveSpec("final_biomass"), ObjectiveSpec("catch_total")], evaluator
+    )
+
+    with pytest.raises(ValueError, match="catch_total.*plan A"):
+        optimizer.evaluate(ScenarioCandidate(name="plan A", controls={}))
+
+
+def test_a_metric_that_is_not_a_number_is_no_obstacle_when_nobody_asks_for_it():
+    def evaluator(candidate):
+        return {"catch_total": float("nan"), "final_biomass": candidate.controls["x"]}
+
+    optimizer = ScenarioOptimizer([ObjectiveSpec("final_biomass")], evaluator)
+
+    ranked = optimizer.optimize_grid({"x": [1.0, 3.0, 2.0]})
+
+    assert [s.objectives["final_biomass"] for s in ranked] == [3.0, 2.0, 1.0]
+
+
+def test_an_infinite_objective_is_still_ranked():
+    """An evaluator may use infinity as a penalty: only NaN is refused."""
+
+    def evaluator(candidate):
+        x = candidate.controls["x"]
+        return {"yield": float("-inf") if x == 2.0 else x}
+
+    optimizer = ScenarioOptimizer([ObjectiveSpec("yield")], evaluator)
+
+    ranked = optimizer.optimize_grid({"x": [1.0, 2.0, 3.0]})
+
+    assert [s.controls["x"] for s in ranked] == [3.0, 1.0, 2.0]

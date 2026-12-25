@@ -90,6 +90,12 @@ class ScenarioOptimizer:
 
         for obj in self.objectives:
             value = float(values[obj.name])
+            if np.isnan(value):
+                # NaN can be neither ranked nor held against a bound
+                raise ValueError(
+                    f"Objective '{obj.name}' is not a number for candidate "
+                    f"'{candidate.name}': the evaluator has no figure for it"
+                )
             if obj.min_value is not None and value < obj.min_value:
                 feasible = False
             if obj.max_value is not None and value > obj.max_value:
@@ -157,6 +163,11 @@ def make_spatial_management_evaluator(
     The default control semantics are:
     - ``effort_scale``: multiply all fleet effort values.
     - ``vulnerability_scale``: scale non-zero vulnerability entries.
+
+    The evaluator returns ``final_biomass``, ``mean_biomass`` and
+    ``collapse_risk``. ``catch_total`` is NaN: a run on a grid computes no
+    catch (open in docs/parity/deviations.md, row B5), and
+    ``ScenarioOptimizer`` refuses an objective that is NaN.
     """
 
     from pypath.spatial.integration import rsim_run_spatial
@@ -190,7 +201,8 @@ def make_spatial_management_evaluator(
         collapse_risk = float(np.mean(ratio < collapse_threshold))
         final_total = float(np.sum(final))
         mean_total = float(np.mean(result.out_Biomass[:, 1:].sum(axis=1)))
-        catch_total = float(np.sum(result.annual_Catch[:, 1:]))
+        # a grid run's catch tables are empty: no figure, not a zero
+        catch_total = float("nan")
 
         return {
             "final_biomass": final_total,
