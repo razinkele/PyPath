@@ -324,6 +324,7 @@ class AccessWriter:
             "INTEGER": "INTEGER",
             "DOUBLE": "DOUBLE",
             "TEXT": "TEXT(255)",
+            "MEMO": "MEMO",
             "YESNO": "BIT",
         }
 
@@ -575,6 +576,7 @@ class AccessWriter:
             "INTEGER": "INTEGER",
             "DOUBLE": "DOUBLE",
             "TEXT": "TEXT(255)",
+            "MEMO": "MEMO",
             "YESNO": "BIT",
         }
 

@@ -385,13 +385,43 @@ class CsvBundleWriter:
             # without it (cDBDataSource). FishRateShapeID 0: EwE creates the
             # fleet's effort shape itself, at 1. The other values are EwE's
             # defaults for a new fleet (ReadSafe defaults in cDBDataSource).
+            first_fleet = n_groups  # in spname, after Outside and the groups
             for fi in range(1, int(getattr(p, "NUM_GEARS", 0) or 0) + 1):
+                # --- Fishing effort (EcosimShapeFishRate) ---
+                # A forced effort is a shape of its own: the monthly values
+                # in zScale, a row of EcosimShape that says what it is, and
+                # its id on the fleet's row (cDBDataSource.LoadEcosimFleets,
+                # LoadFishingRateShape).
+                effort_shape_id = 0
+                series = _forced_effort(scen, fi)
+                if series is not None:
+                    effort_shape_id = shape_id_counter
+                    shape_id_counter += 1
+                    shape_rows.append(
+                        {
+                            "ShapeID": effort_shape_id,
+                            "ShapeType": _SHAPE_FISHING_EFFORT,
+                            "IsSeasonal": False,
+                        }
+                    )
+                    names = getattr(p, "spname", [])
+                    fish_rate_rows.append(
+                        {
+                            "ShapeID": effort_shape_id,
+                            "zScale": " ".join(str(float(v)) for v in series),
+                            "Title": (
+                                str(names[first_fleet + fi - 1])
+                                if first_fleet + fi - 1 < len(names)
+                                else f"Fleet {fi}"
+                            ),
+                        }
+                    )
                 fleet_info_rows.append(
                     {
                         "ScenarioID": scen_id,
                         "EcopathFleetID": fi,
                         "FleetID": fi,
-                        "FishRateShapeID": 0,
+                        "FishRateShapeID": effort_shape_id,
                         "Epower": 3.0,
                         "PCapBase": 0.5,
                         "CapDepreciate": 0.06,
@@ -418,26 +448,8 @@ class CsvBundleWriter:
                         }
                     )
 
-            # --- Fishing effort shapes (EcosimShapeFishRate) ---
-            if hasattr(scen, "fishing") and hasattr(scen.fishing, "FishingEffort"):
-                effort = scen.fishing.FishingEffort
-                for fi in range(effort.shape[0]):
-                    has_non_default = False
-                    for t in range(effort.shape[1]):
-                        val = float(effort[fi, t])
-                        if abs(val - 1.0) > 1e-9:
-                            has_non_default = True
-                            break
-                    if has_non_default:
-                        fish_rate_rows.append(
-                            {
-                                "ShapeID": fi + 1,
-                                "zScale": 1.0,
-                                "Title": f"FishingEffort_Fleet{fi + 1}",
-                            }
-                        )
-
             # --- Environmental forcing (EcosimShape + EcosimShapeTime) ---
+            forcing_stubs = 0
             if hasattr(scen, "forcing") and hasattr(scen.forcing, "ForcedBio"):
                 # ForcedBio is (months, groups); a value > 0 forces the
                 # group's biomass, anything else (-1, 0) leaves it free
@@ -447,6 +459,7 @@ class CsvBundleWriter:
                     if np.any(col > 0):
                         sid = shape_id_counter
                         shape_id_counter += 1
+                        forcing_stubs += 1
                         shape_rows.append(
                             {
                                 "ShapeID": sid,
@@ -465,7 +478,7 @@ class CsvBundleWriter:
                                 "FunctionParams": "",
                             }
                         )
-                if shape_rows:
+                if forcing_stubs:
                     logger.warning(
                         "Forcing time series values cannot be fully "
                         "serialized in EwE 6.6+ format (requires "
@@ -473,6 +486,18 @@ class CsvBundleWriter:
                         "Shape metadata exported; per-timestep values "
                         "are omitted."
                     )
+
+            left_out = _forcing_not_exported(scen)
+            if left_out:
+                logger.warning(
+                    "Scenario %d: %s not exported. Of a scenario's forcing "
+                    "only the fishing effort is written with it: forced "
+                    "fishing mortality and catch are time series in EwE "
+                    "(pass them as timeseries=) and the others are forcing "
+                    "functions. The exported scenario runs without them.",
+                    scen_id,
+                    ", ".join(left_out) + (" is" if len(left_out) == 1 else " are"),
+                )
 
         self._tables["EcosimScenario"] = pd.DataFrame(scen_rows)
         if fleet_info_rows:
@@ -902,6 +927,56 @@ class CsvBundleWriter:
 
 
 _EWE_NULL_VALUE = -9999.0  # cCore.NULL_VALUE: an input left for Ecopath
+_SHAPE_FISHING_EFFORT = 11  # eDataTypes.FishingEffort, as EcosimShape.ShapeType
+
+
+# The scenario's forcing an export does not write, with the value that means
+# "not forced" (ForcedBio has its own message above; the effort is written)
+_FORCING_NOT_EXPORTED = (
+    ("fishing", "ForcedFRate", 0.0),
+    ("fishing", "ForcedCatch", 0.0),
+    ("forcing", "ForcedPrey", 1.0),
+    ("forcing", "ForcedMort", 1.0),
+    ("forcing", "ForcedRecs", 1.0),
+    ("forcing", "ForcedSearch", 1.0),
+    ("forcing", "ForcedActresp", 1.0),
+    ("forcing", "ForcedMigrate", 0.0),
+    ("forcing", "ForcedSearchLink", 1.0),
+    ("forcing", "ForcedVulLink", 1.0),
+    ("forcing", "ForcedImmig", 1.0),
+)
+
+
+def _forcing_not_exported(scenario: Any) -> List[str]:
+    """The names of the scenario's forcing arrays that force something."""
+    names = []
+    for holder, name, idle in _FORCING_NOT_EXPORTED:
+        values = getattr(getattr(scenario, holder, None), name, None)
+        if values is None:
+            continue
+        values = np.asarray(values, dtype=float)
+        if values.size and not np.all(np.nan_to_num(values, nan=idle) == idle):
+            names.append(name)
+    return names
+
+
+def _forced_effort(scenario: Any, fleet: int):
+    """A fleet's monthly effort where the scenario forces it, else None.
+
+    ``ForcedEffort`` has a row per month and, after the "Outside" column 0,
+    a column per fleet. Effort that stays at 1 is no forcing: EwE makes that
+    shape itself when it loads the scenario.
+    """
+    effort = getattr(getattr(scenario, "fishing", None), "ForcedEffort", None)
+    if effort is None:
+        return None
+    effort = np.asarray(effort, dtype=float)
+    if effort.ndim != 2 or fleet >= effort.shape[1]:
+        return None
+    series = effort[:, fleet]
+    if np.all(np.abs(series - 1.0) <= 1e-9):
+        return None
+    return series
 
 
 def _group_type(value) -> "int | float":

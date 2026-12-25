@@ -15,7 +15,7 @@ from collections import OrderedDict
 # ---------------------------------------------------------------------------
 # EWE_TABLES: {table_name: OrderedDict({column_name: sql_type, ...})}
 #
-# SQL types: "INTEGER", "DOUBLE", "TEXT", "YESNO"
+# SQL types: "INTEGER", "DOUBLE", "TEXT", "MEMO" (text of any length), "YESNO"
 # Column order matches the canonical EwE 6.6+ Access schema.
 # ---------------------------------------------------------------------------
 
@@ -232,7 +232,7 @@ EWE_TABLES = {
     "EcosimShapeFishRate": OrderedDict(
         [
             ("ShapeID", "INTEGER"),
-            ("zScale", "DOUBLE"),
+            ("zScale", "MEMO"),  # the monthly values, separated by spaces
             ("Title", "TEXT"),
         ]
     ),

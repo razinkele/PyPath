@@ -3707,82 +3707,108 @@ def _apply_effort_shapes(
     selected: Dict[str, Any],
     rsim: "RsimScenario",
 ) -> None:
-    """Load effort forcing shapes from EwE6 tables and apply to scenario.
+    """Load each fleet's effort shape and write it into ``ForcedEffort``.
 
-    Reads EcosimScenarioFleet to find FishRateShapeID for each fleet,
-    then loads the shape data from EcosimShapeFishRate and writes it
-    into rsim.fishing.ForcedEffort.
+    A fleet's row of EcosimScenarioFleet names its shape (FishRateShapeID)
+    and EcosimShapeFishRate.zScale holds the shape's monthly values
+    (cDBDataSource.LoadEcosimFleets, LoadFishingRateShape). The fleet is
+    found by its name, which EcopathFleet gives for an EcopathFleetID, so
+    the order of the fleet table does not matter.
+
+    A shape that cannot be read is reported: its fleet fishes at constant
+    effort, which is another scenario than the database's.
     """
-    try:
-        scenario_fleet_df = _try_read_table_variants(filepath, ["EcosimScenarioFleet"])
-        fish_rate_shapes_df = _try_read_table_variants(
-            filepath, ["EcosimShapeFishRate"]
-        )
-        if scenario_fleet_df is None or fish_rate_shapes_df is None:
-            return
+    scenario_fleet_df = _try_read_table_variants(filepath, ["EcosimScenarioFleet"])
+    fish_rate_shapes_df = _try_read_table_variants(filepath, ["EcosimShapeFishRate"])
+    if scenario_fleet_df is None or fish_rate_shapes_df is None:
+        return
+    needed = {"FishRateShapeID", "EcopathFleetID"}
+    if not needed <= set(scenario_fleet_df.columns) or not {
+        "ShapeID",
+        "zScale",
+    } <= set(fish_rate_shapes_df.columns):
+        return
 
-        sid = selected.get("id")
-        if sid is not None and "ScenarioID" in scenario_fleet_df.columns:
-            fleet_rows = scenario_fleet_df[scenario_fleet_df["ScenarioID"] == sid]
+    sid = selected.get("id")
+    if sid is not None and "ScenarioID" in scenario_fleet_df.columns:
+        fleet_rows = scenario_fleet_df[scenario_fleet_df["ScenarioID"] == sid]
+    else:
+        fleet_rows = scenario_fleet_df
+
+    names = [str(name).strip() for name in rsim.params.spname]
+    first_fleet = int(rsim.params.NUM_LIVING) + int(rsim.params.NUM_DEAD) + 1
+    gear_of = {name: i + 1 for i, name in enumerate(names[first_fleet:])}
+    fleet_names = _fleet_names_by_id(filepath)
+    n_months = rsim.fishing.ForcedEffort.shape[0]
+
+    for _, frow in fleet_rows.iterrows():
+        shape_id = pd.to_numeric(frow.get("FishRateShapeID"), errors="coerce")
+        fleet_id = pd.to_numeric(frow.get("EcopathFleetID"), errors="coerce")
+        if pd.isna(shape_id) or int(shape_id) <= 0 or pd.isna(fleet_id):
+            continue  # no shape of its own: constant effort
+        fleet = fleet_names.get(int(fleet_id), f"fleet {int(fleet_id)}")
+        shape_row = fish_rate_shapes_df[
+            pd.to_numeric(fish_rate_shapes_df["ShapeID"], errors="coerce")
+            == int(shape_id)
+        ]
+        problem = None
+        vals: List[float] = []
+        if fleet not in gear_of:
+            problem = "the model has no such fleet"
+        elif len(shape_row) == 0:
+            problem = "EcosimShapeFishRate has no such shape"
         else:
-            fleet_rows = scenario_fleet_df
-
-        n_months = rsim.fishing.ForcedEffort.shape[0]
-        n_gears = rsim.fishing.ForcedEffort.shape[1] - 1  # minus Outside column
-
-        for _, frow in fleet_rows.iterrows():
-            shape_id = frow.get("FishRateShapeID", 0)
-            if shape_id is None or int(shape_id) <= 0:
-                continue
-
-            shape_row = fish_rate_shapes_df[
-                fish_rate_shapes_df["ShapeID"] == int(shape_id)
-            ]
-            if len(shape_row) == 0:
-                continue
-
-            zscale = str(shape_row.iloc[0].get("zScale", ""))
-            vals = [float(v) for v in zscale.split() if v.strip()]
-            if not vals:
-                continue
-
-            # Determine fleet index (1-based in ForcedEffort)
-            fleet_id = frow.get("FleetID", frow.get("EcopathFleetID"))
-            if fleet_id is None:
-                continue
-
-            # Map fleet position: use EcopathFleetID order
-            # For simplicity, map to sequential gear index
-            gear_idx = 1  # Default to first gear
-            ecopath_fleet_id = frow.get("EcopathFleetID")
-            if ecopath_fleet_id is not None:
-                # Find position among all fleets for this scenario
-                all_fleet_ids = sorted(fleet_rows["EcopathFleetID"].unique())
-                if ecopath_fleet_id in all_fleet_ids:
-                    gear_idx = all_fleet_ids.index(ecopath_fleet_id) + 1
-
-            if gear_idx > n_gears:
-                continue
-
-            # Truncate or pad to match n_months
-            effort_arr = np.array(vals[:n_months], dtype=float)
-            if len(effort_arr) < n_months:
-                # Pad with last value
-                effort_arr = np.pad(
-                    effort_arr,
-                    (0, n_months - len(effort_arr)),
-                    mode="edge",
+            zscale = shape_row.iloc[0]["zScale"]
+            try:
+                vals = (
+                    [] if pd.isna(zscale) else [float(v) for v in str(zscale).split()]
                 )
-
-            rsim.fishing.ForcedEffort[:, gear_idx] = effort_arr
-            logger.info(
-                "Applied effort shape %d to gear %d (%d months)",
+            except ValueError:
+                problem = "its zScale is not a series of numbers"
+            else:
+                if not vals:
+                    problem = "its zScale is empty"
+        if problem:
+            logger.warning(
+                "The fishing effort shape %d of %s is not applied (%s): "
+                "the fleet fishes at constant effort",
                 int(shape_id),
-                gear_idx,
-                n_months,
+                fleet,
+                problem,
             )
-    except Exception as e:
-        logger.debug("Failed to apply effort shapes: %s", e)
+            continue
+
+        # Truncate, or hold the last value, to the scenario's months
+        effort_arr = np.array(vals[:n_months], dtype=float)
+        if len(effort_arr) < n_months:
+            effort_arr = np.pad(
+                effort_arr, (0, n_months - len(effort_arr)), mode="edge"
+            )
+        rsim.fishing.ForcedEffort[:, gear_of[fleet]] = effort_arr
+        logger.info(
+            "Applied effort shape %d to %s (%d months)", int(shape_id), fleet, n_months
+        )
+
+
+def _fleet_names_by_id(filepath: str) -> Dict[int, str]:
+    """EcopathFleet's names by FleetID, as the catches are told apart."""
+    fleet_df = _try_read_table_variants(filepath, ["EcopathFleet", "Fleet"])
+    if fleet_df is None:
+        return {}
+    name_col = next(
+        (c for c in ["FleetName", "Name", "Fleet"] if c in fleet_df.columns), None
+    )
+    id_col = next(
+        (c for c in ["FleetID", "ID", "Sequence"] if c in fleet_df.columns), None
+    )
+    if name_col is None or id_col is None:
+        return {}
+    ids = pd.to_numeric(fleet_df[id_col], errors="coerce")
+    return {
+        int(i): str(name).strip()
+        for i, name in zip(ids, fleet_df[name_col])
+        if pd.notna(i)
+    }
 
 
 def _link_array(forcing: "RsimForcing", name: str) -> np.ndarray:

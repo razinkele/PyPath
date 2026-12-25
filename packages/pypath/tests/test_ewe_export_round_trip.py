@@ -15,11 +15,13 @@ import pandas as pd
 import pytest
 
 from pypath.core.ecopath import rpath
+from pypath.core.ecosim import rsim_scenario
 from pypath.core.params import create_rpath_params
 from pypath.examples import list_example_models, load_example_model
 from pypath.io.ewe_writer import _rpath_to_params, export_model_to_ewe
 from pypath.io.ewemdb import (
     EwEDatabaseError,
+    ecosim_scenario_from_ewemdb,
     list_ewemdb_tables,
     read_ewemdb,
     read_ewemdb_table,
@@ -329,3 +331,153 @@ def test_a_mixotroph_is_written_with_its_share_of_primary_production(tmp_path):
     types = dict(zip(groups["GroupName"], groups["Type"]))
     assert types["Ciliates"] == pytest.approx(0.6)
     assert types["Algae"] == 1 and types["Detritus"] == 2
+
+
+# --- effort forcing ----------------------------------------------------------
+
+
+YEARS = range(1, 4)
+SERIES = 1.0 + 0.5 * np.sin(np.arange(12 * len(YEARS)) / 5.0)
+
+
+def _rewrite_table(path, table, change):
+    """Replace one table of a bundle by ``change(table)``."""
+    with zipfile.ZipFile(path) as archive:
+        members = {name: archive.read(name) for name in archive.namelist()}
+    frame = pd.read_csv(io.BytesIO(members[f"{table}.csv"]))
+    members[f"{table}.csv"] = change(frame).to_csv(index=False).encode()
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, raw in members.items():
+            archive.writestr(name, raw)
+
+
+def _scenario_with_effort(params, fleet, series):
+    """A scenario whose ``fleet`` (1 = the first) fishes with ``series``."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        scenario = rsim_scenario(_balance(params), params, years=YEARS)
+    scenario.fishing.ForcedEffort[:, fleet] = series
+    return scenario
+
+
+def _effort_of(scenario, fleet_name):
+    names = [str(name) for name in scenario.params.spname]
+    first_fleet = scenario.params.NUM_LIVING + scenario.params.NUM_DEAD + 1
+    gear = names.index(fleet_name) - first_fleet + 1
+    return scenario.fishing.ForcedEffort[:, gear]
+
+
+def _read_scenario(path, scenario=1):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return ecosim_scenario_from_ewemdb(path, scenario=scenario, years=YEARS)
+
+
+def test_effort_forcing_is_exported_for_the_fleet_it_belongs_to(tmp_path):
+    """A scenario's effort forcing was never written: the writer looked for
+    a field the scenario does not have."""
+    params = _every_field_model()
+    scenario = _scenario_with_effort(params, fleet=2, series=SERIES)  # Gillnet
+
+    back = _read_scenario(_bundle(params, tmp_path, scenarios=[scenario]))
+
+    np.testing.assert_allclose(_effort_of(back, "Gillnet"), SERIES, rtol=1e-6)
+    np.testing.assert_allclose(_effort_of(back, "Trawl"), 1.0)
+
+
+def test_an_effort_shape_is_written_as_ewe_keeps_it(tmp_path):
+    """EwE keeps a fleet's effort as a row of EcosimShapeFishRate whose
+    zScale is the monthly values, a row of EcosimShape that says it is a
+    fishing effort shape (11), and the shape's id on the fleet's row."""
+    params = _every_field_model()
+    scenario = _scenario_with_effort(params, fleet=2, series=SERIES)
+
+    path = _bundle(params, tmp_path, scenarios=[scenario])
+
+    fleets = _table(path, "EcosimScenarioFleet").set_index("EcopathFleetID")
+    shape_id = int(fleets.loc[2, "FishRateShapeID"])
+    assert shape_id > 0
+    assert fleets.loc[1, "FishRateShapeID"] == 0  # constant: EwE makes its own
+    shapes = _table(path, "EcosimShapeFishRate").set_index("ShapeID")
+    written = [float(value) for value in str(shapes.loc[shape_id, "zScale"]).split()]
+    assert written == pytest.approx(SERIES.tolist(), rel=1e-6)
+    assert shapes.loc[shape_id, "Title"] == "Gillnet"
+    kinds = _table(path, "EcosimShape").set_index("ShapeID")
+    assert kinds.loc[shape_id, "ShapeType"] == 11
+
+
+def test_each_scenario_keeps_its_own_effort(tmp_path):
+    params = _every_field_model()
+    first = _scenario_with_effort(params, fleet=1, series=SERIES)
+    second = _scenario_with_effort(params, fleet=1, series=2.0 - SERIES / 2.0)
+
+    path = _bundle(params, tmp_path, scenarios=[first, second])
+
+    assert _table(path, "EcosimShapeFishRate")["ShapeID"].is_unique
+    np.testing.assert_allclose(
+        _effort_of(_read_scenario(path, 1), "Trawl"), SERIES, rtol=1e-6
+    )
+    np.testing.assert_allclose(
+        _effort_of(_read_scenario(path, 2), "Trawl"), 2.0 - SERIES / 2.0, rtol=1e-6
+    )
+
+
+def test_an_effort_shape_goes_to_its_fleet_whatever_the_order_of_the_fleets(tmp_path):
+    """The fleets come in the order of the fleet table; the effort shapes
+    were handed out in the order of the fleets' ids."""
+    params = _every_field_model()
+    scenario = _scenario_with_effort(params, fleet=2, series=SERIES)  # Gillnet
+    path = _bundle(params, tmp_path, scenarios=[scenario])
+    _rewrite_table(path, "EcopathFleet", lambda fleets: fleets.iloc[::-1])
+
+    back = _read_scenario(path)
+
+    names = [str(name) for name in back.params.spname]
+    assert names.index("Gillnet") < names.index("Trawl")
+    np.testing.assert_allclose(_effort_of(back, "Gillnet"), SERIES, rtol=1e-6)
+    np.testing.assert_allclose(_effort_of(back, "Trawl"), 1.0)
+
+
+def test_an_effort_shape_that_cannot_be_read_is_reported(tmp_path, caplog):
+    """It was dropped at debug level: the scenario ran at constant effort
+    and nothing said so."""
+    params = _every_field_model()
+    scenario = _scenario_with_effort(params, fleet=2, series=SERIES)
+    path = _bundle(params, tmp_path, scenarios=[scenario])
+    _rewrite_table(
+        path, "EcosimShapeFishRate", lambda shapes: shapes.assign(zScale="1 one 1")
+    )
+
+    with caplog.at_level("WARNING", logger="pypath.io.ewemdb"):
+        back = _read_scenario(path)
+
+    np.testing.assert_allclose(_effort_of(back, "Gillnet"), 1.0)
+    assert "effort" in caplog.text.lower() and "Gillnet" in caplog.text
+
+
+def test_an_export_says_which_forcing_it_leaves_out(tmp_path, caplog):
+    """Only the effort is part of an EwE scenario's own tables. A forced
+    fishing mortality is a time series in EwE: the exported scenario runs
+    without it, and the export has to say so."""
+    params = _every_field_model()
+    scenario = _scenario_with_effort(params, fleet=2, series=SERIES)
+    scenario.fishing.ForcedFRate[1:, 3] = 0.4
+    scenario.forcing.ForcedMort[6:, 2] = 1.5
+
+    with caplog.at_level("WARNING", logger="pypath.io._csv_bundle_writer"):
+        _bundle(params, tmp_path, scenarios=[scenario])
+
+    said = [r.getMessage() for r in caplog.records if "not exported" in r.getMessage()]
+    assert len(said) == 1
+    assert "ForcedFRate" in said[0] and "ForcedMort" in said[0]
+    assert "ForcedEffort" not in said[0] and "ForcedCatch" not in said[0]
+
+
+def test_an_export_of_effort_alone_warns_of_nothing(tmp_path, caplog):
+    params = _every_field_model()
+    scenario = _scenario_with_effort(params, fleet=2, series=SERIES)
+
+    with caplog.at_level("WARNING", logger="pypath.io._csv_bundle_writer"):
+        _bundle(params, tmp_path, scenarios=[scenario])
+
+    assert caplog.records == []
