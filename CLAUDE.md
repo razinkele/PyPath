@@ -96,8 +96,8 @@ pytest packages/pypath/tests/test_ecosim.py -v
 
 ## Code Style
 
-- Formatter: black (line-length 88)
-- Linter: ruff (E, F, I, W rules; E501 ignored)
+- Formatter: `ruff format` (line-length 88); CI fails on `ruff format --check packages/`
+- Linter: `ruff check packages/` (E, F, I, W rules; E501 ignored)
 - Python: >=3.11
 - Logging: use `logger = logging.getLogger(__name__)` with `logger.debug()`, never bare `except Exception: pass`
 
@@ -120,6 +120,16 @@ pytest packages/pypath/tests/test_ecosim.py -v
 - Improved Ecopath parity: 14/17 (82%, +23 points)
 ## CI Workflows
 
-- `.github/workflows/ci.yml` - Core package lint + tests
-- `.github/workflows/ci-shiny-smoke.yml` - Shiny app smoke test
-- `.github/workflows/ci-auto-fix.yml` - Auto-format fixes
+In `.github/workflows/`:
+
+- `ci.yml` - core package: parity audit, lint, format check, fast tests (every push and pull request)
+- `ci-shiny-smoke.yml` - the app's unit tests and a browser smoke test
+- `ci-auto-fix.yml` - after a failed CI run, reports the lint and format fixes ruff would make
+- `ci-performance-benchmarks.yml` - spatial benchmark gate
+- `integration-tests.yml` - weekly: the core tests marked `integration` or `slow`
+- `docs.yml` - builds the documentation strictly (pull requests) and deploys it (main)
+- `parity-audit.yml`, `parity-coverage.yml` - EwE table parity reports
+- `release.yml` - releases both packages (semantic-release)
+- `conda-build.yml` - builds and publishes the conda packages
+- `deploy.yml` - deploys the app to the Shiny Server on a merge to main
+- `deploy-test.yml` - dry run of the deploy
