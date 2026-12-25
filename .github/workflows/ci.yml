@@ -15,7 +15,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
@@ -43,7 +43,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -75,8 +75,22 @@ jobs:
       - name: Ruff Format check
         run: ruff format --check packages/
 
-      - name: Type check (mypy)
-        run: mypy packages/pypath/src --config-file packages/pypath/pyproject.toml || true
+      # mypy reports several hundred problems in the package (819 in 87 files
+      # on 25 December 2026), so it does not gate. The step ends as mypy ends
+      # and is allowed to fail, where `|| true` ended it well whatever mypy
+      # said. mypy's count goes to the run's summary page, so it can be read
+      # without opening the log. One leg is enough: the answer does not
+      # depend on the leg.
+      - name: Type check (mypy; reported, does not gate)
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        continue-on-error: true
+        shell: bash
+        run: |
+          rc=0
+          mypy packages/pypath/src --config-file packages/pypath/pyproject.toml > "${RUNNER_TEMP}/mypy.txt" || rc=$?
+          cat "${RUNNER_TEMP}/mypy.txt"
+          echo "mypy: $(tail -n 1 "${RUNNER_TEMP}/mypy.txt")" >> "${GITHUB_STEP_SUMMARY}"
+          exit "${rc}"
 
       - name: Run tests (unit)
         run: |
