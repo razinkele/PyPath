@@ -50,6 +50,10 @@ Two things follow:
 ```python
 import dataclasses
 
+from pypath.examples import example_ecosim_scenario, example_ecospace
+
+scenario = example_ecosim_scenario("Curonian_Lagoon", years=range(1, 4))
+ecospace = example_ecospace("Curonian_Lagoon")
 names = [str(n).strip() for n in scenario.params.spname]
 row = names.index("Fitoplankton") - 1
 capacity = ecospace.habitat_capacity.copy()
