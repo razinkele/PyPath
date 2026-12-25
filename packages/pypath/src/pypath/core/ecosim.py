@@ -101,7 +101,9 @@ class RsimParams:
     UnassimRespFrac : np.ndarray
         Unassimilated fraction of consumption
     ActiveRespFrac : np.ndarray
-        Active respiration fraction
+        Active respiration fraction, 1 - P/Q - unassimilated, as Rpath
+        stores it. Kept for reference: a run takes a consumer's production
+        as its consumption times P/Q and does not read this array
     FtimeAdj : np.ndarray
         Foraging time adjustment rate
     FtimeQBOpt : np.ndarray
@@ -109,7 +111,9 @@ class RsimParams:
     PBopt : np.ndarray
         Base production/biomass
     NoIntegrate : np.ndarray
-        Fast equilibrium flag (0 = fast eq, else normal)
+        Fast equilibrium flag: 1 = solved at equilibrium each step, 0 =
+        integrated. The reverse of Rpath's own array of this name, where 0
+        marks the fast group and an integrated group holds its number
     HandleSelf : np.ndarray
         Prey-overlap weight of each predator's handling time, one value per
         group (length NUM_GROUPS + 1, as Rpath); every link of a predator
@@ -225,7 +229,12 @@ class RsimParams:
     # as landings
     FishDiscard: np.ndarray = None
 
-    # Integration parameters
+    # Integration parameters. Of Rpath's four, a run reads RK4_STEPS. The
+    # other three are stored under Rpath's names and not applied (a run
+    # that finds them changed says so, _notes_on_unread_parameters): Rpath
+    # ends a run whose biomass leaves base x SENSE_LIMIT during the first
+    # BURN_YEARS years, and with COUPLED = 0 runs each group as a
+    # production model of its own.
     BURN_YEARS: int = -1
     COUPLED: int = 1
     RK4_STEPS: int = 4
@@ -2164,7 +2173,8 @@ def _notes_on_unapplied_options(scenario: RsimScenario) -> List[str]:
     no way into a run, and a recruitment model acts only through the
     recruitment multipliers it was written into
     (``apply_recruitment_to_forcing``). Each such option is named in a
-    warning, and the notes go with the run's output.
+    warning, and the notes go with the run's output. So are the parameters
+    of :func:`_notes_on_unread_parameters`.
     """
     notes = []
     ramps = getattr(scenario, "ramps", None)
@@ -2191,8 +2201,54 @@ def _notes_on_unapplied_options(scenario: RsimScenario) -> List[str]:
             "through the recruitment multipliers, which are all 1. Write "
             "them in with apply_recruitment_to_forcing, month by month"
         )
+    notes.extend(_notes_on_unread_parameters(scenario.params))
     for note in notes:
         warnings.warn(note, UserWarning, stacklevel=3)
+    return notes
+
+
+#: ``rsim_params``'s ``mhandle``: handling time off.
+_HANDLING_OFF = 1000.0
+
+
+def _notes_on_unread_parameters(params: RsimParams) -> List[str]:
+    """Notes on parameters that hold a value a run will not use.
+
+    Three of Rpath's run options are stored under their names and read by
+    nothing here, and the per-link handling time belongs to the Rpath rule
+    set only. Each is named when it holds something other than the value
+    that means "off", which is the only time it could have been expected
+    to act.
+    """
+    notes = []
+    burn = getattr(params, "BURN_YEARS", -1)
+    if burn is not None and burn > 0:
+        # without burn-in years Rpath does not read the limits either
+        limits = np.asarray(getattr(params, "SENSE_LIMIT", (1e-4, 1e4)), dtype=float)
+        notes.append(
+            f"BURN_YEARS ({burn}) and SENSE_LIMIT ({limits[0]:g}, {limits[-1]:g}) "
+            "are not applied: Rpath ends a run whose biomass leaves base x "
+            "SENSE_LIMIT during the burn-in years; this run has no such "
+            "check and goes on to its end (see crash_year for a collapse)"
+        )
+    coupled = getattr(params, "COUPLED", 1)
+    if coupled is not None and coupled != 1:
+        notes.append(
+            f"COUPLED = {coupled} is not applied: the run keeps predators "
+            "and prey coupled, where Rpath would run each group as a "
+            "production model of its own"
+        )
+    if not getattr(params, "LINK_HANDLING_TERM", True):
+        handling = np.asarray(params.DD, dtype=float)[1:]
+        n_set = int(np.sum(handling != _HANDLING_OFF))
+        if n_set:
+            notes.append(
+                f"The handling time set on {n_set} links (DD other than "
+                f"{_HANDLING_OFF:g}) is not applied: the EwE rule set has no "
+                "per-link handling term. It acts under "
+                'fast_group_rule="rpath"; under the EwE rule set handling '
+                "time is a predator's QBmax/QBo (the cm_co override)"
+            )
     return notes
 
 
