@@ -5,6 +5,7 @@ Uses pytest.importorskip() for optional dependency handling.
 """
 
 import logging
+from importlib import metadata
 
 import pytest
 
@@ -12,19 +13,18 @@ logger = logging.getLogger(__name__)
 
 
 class TestBiodataDependencies:
-    """Verify that optional biodiversity dependencies can be imported."""
+    """Verify that optional biodiversity dependencies can be imported.
 
-    def test_pyworms_available(self):
-        pyworms = pytest.importorskip("pyworms")
-        logger.debug("pyworms version: %s", pyworms.__version__)
+    The version is read from the installed package's metadata: not every
+    library sets ``__version__`` (pyworms does not).
+    """
 
-    def test_pyobis_available(self):
-        pyobis = pytest.importorskip("pyobis")
-        logger.debug("pyobis version: %s", pyobis.__version__)
-
-    def test_requests_available(self):
-        requests = pytest.importorskip("requests")
-        logger.debug("requests version: %s", requests.__version__)
+    @pytest.mark.parametrize("library", ["pyworms", "pyobis", "requests"])
+    def test_the_library_imports_and_has_a_version(self, library):
+        pytest.importorskip(library)
+        version = metadata.version(library)
+        logger.debug("%s version: %s", library, version)
+        assert version
 
 
 REQUIRED_BIODATA_ATTRS = [
