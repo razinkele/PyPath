@@ -130,8 +130,12 @@ jobs:
 
           # Generate app.py with sys.path fix for Shiny Server
           # (Shiny Server uses su --login which prevents .pth editable installs from working)
+          # If the app cannot be imported, the traceback goes to the server's
+          # log only: the page every visitor gets must not show it.
+          # (packages/pypath-shiny/tests/test_deploy_entry_file.py runs this file.)
           ssh "$REMOTE" "cat > '${TARGET}/app.py'" << 'APPENTRY'
           import sys
+          import time
           import traceback
           from pathlib import Path
 
@@ -142,14 +146,19 @@ jobs:
           try:
               from pypath_shiny.app import app
           except Exception:
-              _tb = traceback.format_exc()
-              sys.stderr.write(_tb)
+              _when = time.strftime("%Y-%m-%d %H:%M:%S")
+              sys.stderr.write(f"PyPath failed to start at {_when}:\n")
+              sys.stderr.write(traceback.format_exc())
               sys.stderr.flush()
               from shiny import App, ui
 
               _app_ui = ui.page_fluid(
                   ui.h3("PyPath failed to start"),
-                  ui.tags.pre(_tb),
+                  ui.p(
+                      "The application could not be loaded. The error is in the "
+                      "server's log; please tell the administrator."
+                  ),
+                  ui.p(f"Time of the failed start: {_when} (server time)."),
               )
 
               def _server(input, output, session):
