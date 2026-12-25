@@ -311,9 +311,9 @@ def set_vulnerability(
     scenario : RsimScenario
         RsimScenario object to modify
     predator : Union[str, int]
-        Predator group name or index
+        The predator: its group name, or its 0-based position in the model
     prey : Union[str, int]
-        Prey group name or index
+        The prey: its group name, or its 0-based position in the model
     value : float
         New vulnerability value
 
@@ -321,18 +321,14 @@ def set_vulnerability(
     -------
     RsimScenario
         Modified scenario object
+
+    Raises
+    ------
+    ValueError
+        If a group is not in the model, or the predator does not eat the prey
     """
-    pred_idx = _get_group_index(scenario, predator)
-    prey_idx = _get_group_index(scenario, prey)
-
-    # Find the link
-    params = scenario.params
-    for i in range(1, params.NumPredPreyLinks + 1):
-        if params.PreyTo[i] == pred_idx and params.PreyFrom[i] == prey_idx:
-            params.VV[i] = value
-            return scenario
-
-    raise ValueError(f"No predator-prey link found between {predator} and {prey}")
+    scenario.params.VV[_find_link(scenario, predator, prey)] = value
+    return scenario
 
 
 def set_handling_time(
@@ -352,9 +348,9 @@ def set_handling_time(
     scenario : RsimScenario
         RsimScenario object to modify
     predator : Union[str, int]
-        Predator group name or index
+        The predator: its group name, or its 0-based position in the model
     prey : Union[str, int]
-        Prey group name or index
+        The prey: its group name, or its 0-based position in the model
     value : float
         New handling time value
 
@@ -362,18 +358,14 @@ def set_handling_time(
     -------
     RsimScenario
         Modified scenario object
+
+    Raises
+    ------
+    ValueError
+        If a group is not in the model, or the predator does not eat the prey
     """
-    pred_idx = _get_group_index(scenario, predator)
-    prey_idx = _get_group_index(scenario, prey)
-
-    # Find the link
-    params = scenario.params
-    for i in range(1, params.NumPredPreyLinks + 1):
-        if params.PreyTo[i] == pred_idx and params.PreyFrom[i] == prey_idx:
-            params.DD[i] = value
-            return scenario
-
-    raise ValueError(f"No predator-prey link found between {predator} and {prey}")
+    scenario.params.DD[_find_link(scenario, predator, prey)] = value
+    return scenario
 
 
 def adjust_group_parameter(
@@ -388,7 +380,7 @@ def adjust_group_parameter(
     scenario : RsimScenario
         RsimScenario object to modify
     group : Union[str, int]
-        Group name or index
+        The group's name, or its 0-based position in the model
     parameter : str
         Parameter name. Options include:
         - 'MzeroMort': Background mortality
@@ -404,7 +396,7 @@ def adjust_group_parameter(
     RsimScenario
         Modified scenario object
     """
-    group_idx = _get_group_index(scenario, group) + 1  # +1 for "Outside"
+    group_idx = _ecosim_number(scenario, group)
 
     if hasattr(scenario.params, parameter):
         param_array = getattr(scenario.params, parameter)
@@ -423,18 +415,56 @@ def adjust_group_parameter(
 # Helper functions
 
 
-def _get_group_index(scenario, group: Union[str, int]) -> int:
-    """Get group index from name or index."""
-    if isinstance(group, int):
-        return group
+def _group_position(scenario, group: Union[str, int]) -> int:
+    """A group's 0-based position in the model, from its name or position.
 
-    # Look up by name
-    spname = scenario.params.spname
-    for i, name in enumerate(spname):
-        if name == group:
-            return i - 1  # Subtract 1 because spname has "Outside" at index 0
+    The one reading of ``group`` in this module: a name as the model has
+    it, or an integer counted from 0 for the model's first group, as the
+    balanced model's arrays are. The Ecosim arrays number the same group
+    one higher (``_ecosim_number``), because their number 0 is "Outside",
+    which is not a group and cannot be asked for.
+    """
+    names = getattr(scenario.params, "spname", None)
+    if isinstance(group, (int, np.integer)) and not isinstance(group, bool):
+        position = int(group)
+        n_groups = None if names is None else len(names) - 1
+        if position < 0 or (n_groups is not None and position >= n_groups):
+            last = "" if n_groups is None else f" (0 to {n_groups - 1})"
+            raise ValueError(
+                f"Group position {position} is outside the model's positions{last}"
+            )
+        return position
+
+    if names is not None:
+        for number, name in enumerate(names):
+            if number > 0 and name == group:
+                return number - 1
 
     raise ValueError(f"Group '{group}' not found in scenario")
+
+
+def _ecosim_number(scenario, group: Union[str, int]) -> int:
+    """A group's number in the Ecosim arrays: its position plus one.
+
+    ``scenario.params``, the forcing matrices and the link arrays
+    (``PreyFrom``, ``PreyTo``) keep "Outside" at 0, so the model's first
+    group is number 1.
+    """
+    return _group_position(scenario, group) + 1
+
+
+def _find_link(scenario, predator: Union[str, int], prey: Union[str, int]) -> int:
+    """The number of the link by which ``predator`` eats ``prey``."""
+    predator_number = _ecosim_number(scenario, predator)
+    prey_number = _ecosim_number(scenario, prey)
+    params = scenario.params
+    for link in range(1, params.NumPredPreyLinks + 1):
+        if (
+            params.PreyTo[link] == predator_number
+            and params.PreyFrom[link] == prey_number
+        ):
+            return link
+    raise ValueError(f"No predator-prey link found between {predator} and {prey}")
 
 
 def _resolve_group_indices(
@@ -448,7 +478,7 @@ def _resolve_group_indices(
 
     indices = []
     for g in groups:
-        idx = _get_group_index(scenario, g)
+        idx = _group_position(scenario, g)
         # Adjust for matrix structure
         if is_forcing:
             indices.append(idx + 1)  # Forcing matrices include "Outside"

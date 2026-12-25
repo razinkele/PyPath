@@ -120,7 +120,7 @@ Vulnerability parameters control the functional response shape:
 from pypath import set_vulnerability
 
 # Make Zooplankton highly vulnerable to Small Fish predation
-set_vulnerability(scenario, prey="Zooplankton", pred="Small Fish", value=5.0)
+set_vulnerability(scenario, predator="Small Fish", prey="Zooplankton", value=5.0)
 ```
 
 ## Loading from EcoBase
