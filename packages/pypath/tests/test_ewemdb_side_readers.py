@@ -27,7 +27,9 @@ from pypath.io.ewemdb import (
     read_ecotracer,
     read_fleet_dynamics,
     read_mediation,
+    read_mpa_config,
 )
+from pypath.spatial.mpa import MPAConfig, MPAZone
 
 # Three groups: by Sequence they are Algae, Zooplankton, Detritus
 GROUPS = {
@@ -408,3 +410,144 @@ def test_a_shape_the_tables_cannot_hold_is_not_cut_to_fit(tmp_path):
 def test_a_database_that_cannot_be_read_is_not_one_without_mediation(tmp_path):
     with pytest.raises((EwEDatabaseError, FileNotFoundError)):
         read_mediation(str(tmp_path / "missing.eweaccdb"))
+
+
+# --- protected areas ----------------------------------------------------------
+
+# A grid of three rows of four cells. One cell of the first row and one of
+# the third are land (depth 0), and the last cell of the second row is
+# excluded from the model: nine patches, numbered along the rows.
+#
+#     0  1  .  2
+#     3  4  5  x
+#     .  6  7  8
+SPACE_SCENARIOS = {
+    "ScenarioID": [1, 2],
+    "ScenarioName": ["Closures", "Another"],
+    "Inrow": [3, 3],
+    "Incol": [4, 4],
+    "DepthMap": ["5,5,0,5;5,5,5,5;0,5,5,5;"] * 2,
+    "ExclusionMap": [",,,;,,,1;,,,;"] * 2,
+}
+# EwE writes an area's map for the water cells of each row only, and its
+# months as twelve characters, 1 for a month the area is open to fishing
+AREAS = {
+    "ScenarioID": [1, 1, 2],
+    "MPAID": [70, 60, 80],
+    "Sequence": [2, 1, 1],
+    "MPAname": ["Reserve", "Spawning ground", "Of another scenario"],
+    "MPAmonth": ["000000000000", "000111111111", "000000000000"],
+    "MPAMap": ["0,1,0;0,1,0,1;0,0,1;", ";1,,1;;", "1;;;"],
+}
+# The fleets of an Ecospace scenario have ids of their own
+SPACE_FLEETS = {
+    "ScenarioID": [1, 1, 2, 2],
+    "FleetID": [11, 12, 21, 22],
+    "EcopathFleetID": [5, 3, 5, 3],
+}
+# A row lets a fleet fish in an area: the Gillnet (3, here 12) in the Reserve
+AREA_FLEETS = {"ScenarioID": [1], "FleetID": [12], "MPAID": [70]}
+
+
+def _space_database(tmp_path, **more):
+    tables = {
+        "EcospaceScenario": SPACE_SCENARIOS,
+        "EcospaceScenarioMPA": AREAS,
+        "EcospaceScenarioFleet": SPACE_FLEETS,
+        "EcospaceScenarioMPAFishery": AREA_FLEETS,
+        **more,
+    }
+    return _database(tmp_path, **tables)
+
+
+def _areas(path, n_patches=9, **more):
+    return read_mpa_config(path, n_patches=n_patches, fleet_ids=[5, 3], **more)
+
+
+def test_a_protected_area_covers_the_patches_of_its_cells(tmp_path):
+    """The reader looked for a table of patches that EwE does not have, and
+    every area came back covering nothing."""
+    config = _areas(_space_database(tmp_path))
+
+    assert [(zone.mpa_id, zone.name) for zone in config.zones] == [
+        (60, "Spawning ground"),
+        (70, "Reserve"),
+    ]
+    assert config.zones[0].patches == [3, 5]
+    # its cell that the model excludes is no patch
+    assert config.zones[1].patches == [1, 4, 8]
+
+
+def test_a_fleet_listed_for_an_area_may_fish_in_it(tmp_path):
+    """A row of the fishery table was looked up for an Excluded mark it does
+    not have; without one every fleet could fish everywhere."""
+    config = _areas(_space_database(tmp_path))
+
+    assert config.zones[0].excluded_fleets is None  # nobody is listed
+    assert config.zones[1].excluded_fleets == [0]  # the Trawl is not
+
+
+def test_an_area_is_in_force_in_the_months_it_is_closed(tmp_path):
+    """The twelve marks were read as one number: the month the area starts."""
+    config = _areas(_space_database(tmp_path))
+
+    spawning, reserve = config.zones
+    assert spawning.active_months == (True, True, True) + (False,) * 9
+    assert reserve.active_months is None  # closed all year
+    assert (spawning.start_month, spawning.end_month) == (0, None)
+    assert config.is_closed(patch=3, fleet=0, month=14)  # February of year 2
+    assert not config.is_closed(patch=3, fleet=0, month=16)  # April
+
+
+def test_the_areas_of_the_scenario_asked_for_are_read(tmp_path):
+    config = _areas(_space_database(tmp_path), scenario_id=2)
+
+    assert [zone.name for zone in config.zones] == ["Of another scenario"]
+    assert config.zones[0].patches == [0]
+    assert config.zones[0].excluded_fleets is None
+
+
+def test_areas_cannot_be_read_onto_another_grid(tmp_path):
+    """An area of EwE is cells of the database's own grid."""
+    with pytest.raises(ValueError, match="9 water cells"):
+        _areas(_space_database(tmp_path), n_patches=12)
+
+
+def test_a_database_without_protected_areas_has_none(tmp_path):
+    assert _areas(_database(tmp_path)).zones == []
+
+
+def test_a_database_that_cannot_be_read_is_not_one_without_areas(tmp_path):
+    with pytest.raises((EwEDatabaseError, FileNotFoundError)):
+        _areas(str(tmp_path / "missing.eweaccdb"))
+
+
+def test_protected_areas_are_read_back_as_they_were_exported(tmp_path):
+    """Of a zone only its name and first month were written: not its
+    patches, its last month or its capacity bonus. And a no-take zone came
+    back open to all when another zone named its fleets."""
+    config = MPAConfig(
+        zones=[
+            MPAZone(mpa_id=4, name="Reserve", patches=[0, 3, 4]),
+            MPAZone(
+                mpa_id=9,
+                name="Trawl ban",
+                patches=[7],
+                start_month=13,
+                end_month=61,
+                excluded_fleets=[1],
+                capacity_bonus=1.25,
+                active_months=(False,) * 3 + (True,) * 3 + (False,) * 6,
+            ),
+            MPAZone(mpa_id=2, name="On paper", patches=[5], excluded_fleets=[]),
+        ]
+    )
+    params = load_example_model(list_example_models()[0].name)
+    path = tmp_path / "model.ewecsv.zip"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        export_model_to_ewe(params, str(path), backend="csv", mpa_config=config)
+
+    back = read_mpa_config(str(path), n_patches=8, fleet_ids=[1, 2])
+
+    assert back.zones == config.zones

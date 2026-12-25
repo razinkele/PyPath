@@ -644,7 +644,11 @@ class CsvBundleWriter:
         logger.info("write_ecospace: spatial data written")
 
     def write_mpa(self, mpa_config=None) -> None:
-        """Convert MPAConfig to EwE MPA table DataFrames.
+        """Write protected-area zones, for ``read_mpa_config`` to read back.
+
+        The tables have the names of EwE's and columns of PyPath's own: a
+        zone is patches of a grid of PyPath's, which EwE's map of cells
+        cannot hold. EwE does not read them.
 
         Parameters
         ----------
@@ -662,25 +666,36 @@ class CsvBundleWriter:
         mpa_rows = []
         fishery_rows = []
         for seq, zone in enumerate(zones, start=1):
+            months = getattr(zone, "active_months", None)
             mpa_rows.append(
                 {
                     "ScenarioID": sid,
                     "MPAID": zone.mpa_id,
                     "Sequence": seq,
                     "MPAname": zone.name,
-                    "MPAmonth": zone.start_month,
+                    "StartMonth": int(zone.start_month),
+                    "EndMonth": zone.end_month,
+                    # the months of the year the zone is in force: 1
+                    "ActiveMonths": (
+                        None
+                        if months is None
+                        else "".join("1" if flag else "0" for flag in months)
+                    ),
+                    "Patches": " ".join(str(int(p)) for p in zone.patches),
+                    "CapacityBonus": float(zone.capacity_bonus),
+                    # excluded_fleets None: closed to every fleet
+                    "NoTake": zone.excluded_fleets is None,
                 }
             )
-            if zone.excluded_fleets is not None:
-                for fleet_idx in zone.excluded_fleets:
-                    fishery_rows.append(
-                        {
-                            "ScenarioID": sid,
-                            "MPAID": zone.mpa_id,
-                            "FleetID": fleet_idx + 1,  # 0-based -> 1-based
-                            "Excluded": True,
-                        }
-                    )
+            for fleet_idx in zone.excluded_fleets or []:
+                fishery_rows.append(
+                    {
+                        "ScenarioID": sid,
+                        "MPAID": zone.mpa_id,
+                        "FleetID": fleet_idx + 1,  # 0-based -> 1-based
+                        "Excluded": True,
+                    }
+                )
 
         self._tables["EcospaceScenarioMPA"] = pd.DataFrame(mpa_rows)
         if fishery_rows:

@@ -454,13 +454,23 @@ EWE_TABLES = {
             ("HabitatMap", "LONGBINARY"),
         ]
     ),
+    # The columns PyPath writes for a zone (write_mpa, read_mpa_config): its
+    # patches, on a grid of PyPath's. EwE's table holds an area's cells in
+    # MPAMap and its open months in MPAmonth, and a row of its
+    # EcospaceScenarioMPAFishery lets a fleet fish; read_mpa_config reads
+    # those too.
     "EcospaceScenarioMPA": OrderedDict(
         [
             ("ScenarioID", "INTEGER"),
             ("MPAID", "INTEGER"),
             ("Sequence", "INTEGER"),
             ("MPAname", "TEXT"),
-            ("MPAmonth", "INTEGER"),
+            ("StartMonth", "INTEGER"),
+            ("EndMonth", "INTEGER"),
+            ("ActiveMonths", "TEXT"),
+            ("Patches", "MEMO"),
+            ("CapacityBonus", "DOUBLE"),
+            ("NoTake", "YESNO"),
         ]
     ),
     "EcospaceScenarioMPAFishery": OrderedDict(

@@ -729,7 +729,9 @@ class TestMPAWriter:
         mpa_df = writer._tables["EcospaceScenarioMPA"]
         assert len(mpa_df) == 2
         assert mpa_df.iloc[0]["MPAname"] == "Reserve A"
-        assert mpa_df.iloc[1]["MPAmonth"] == 6
+        assert mpa_df.iloc[1]["StartMonth"] == 6
+        assert list(mpa_df["Patches"]) == ["0 1", "3"]
+        assert not mpa_df["NoTake"].any()  # each zone names its fleets
 
         # Check MPA Fishery table (0-based fleet -> 1-based FleetID)
         assert "EcospaceScenarioMPAFishery" in writer._tables

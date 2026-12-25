@@ -6930,113 +6930,238 @@ def _build_fallback_grid(
     )
 
 
+def _twelve_months(value: Any) -> Tuple[bool, ...]:
+    """Twelve marks of a year's months, as a table holds them: a string of
+    0 and 1, January first. A CSV table gives such a string back as a number,
+    without its leading zeros; a month the string does not reach is 0."""
+    if _is_missing(value):
+        text = ""
+    elif isinstance(value, (int, np.integer)) or (
+        isinstance(value, (float, np.floating)) and float(value).is_integer()
+    ):
+        text = str(int(value)).zfill(12)
+    else:
+        text = str(value).strip()
+    return tuple(text[i : i + 1] == "1" for i in range(12))
+
+
+def _column(table: pd.DataFrame, name: str) -> Optional[str]:
+    """The table's column of that name, whatever its case."""
+    return next((c for c in table.columns if str(c).lower() == name.lower()), None)
+
+
 def read_mpa_config(
     db_path: str,
     n_patches: int,
     fleet_ids: list[int],
     scenario_id: int = 1,
 ) -> "MPAConfig":
-    """Read MPA configuration from an EwE database.
+    """Read the protected areas of an Ecospace scenario.
+
+    From a database of EwE, an area becomes a zone as follows.
+
+    - Its patches are the water cells of its map (``MPAMap``), on the grid
+      ``read_ecospace`` builds from the same scenario: the cells with depth
+      above 0 that the model does not exclude, numbered along the rows.
+    - EwE keeps twelve marks for an area, 1 for a month of the year in which
+      it is open to fishing (``MPAmonth``). The zone is in force in the
+      others (``active_months``; None when that is all twelve).
+    - A row of ``EcospaceScenarioMPAFishery`` lets a fleet fish in an area.
+      The zone excludes the fleets that have none (``excluded_fleets``; None
+      when that is every fleet).
+
+    From a bundle PyPath exported (``export_model_to_ewe(mpa_config=)``) the
+    zones are read back as they were written.
 
     Parameters
     ----------
     db_path : str
-        Path to the .eweaccdb database file.
+        Path to the database file.
     n_patches : int
-        Number of spatial patches.
+        Number of patches of the grid the zones are for.
     fleet_ids : list[int]
-        1-based EcopathFleetID values, in fleet array order.
+        The fleets' EcopathFleet.FleetID values, in the model's fleet order.
     scenario_id : int
-        Scenario ID to filter by (default 1).
+        ScenarioID of the Ecospace scenario (default 1).
 
     Returns
     -------
     MPAConfig
-        MPA configuration. Returns empty config if tables missing.
+        Its zones in the order of the areas' Sequence. Empty for a scenario
+        without protected areas.
+
+    Raises
+    ------
+    EwEDatabaseError
+        If the database cannot be read, or lacks what its areas refer to.
+    ValueError
+        If ``n_patches`` is not the number of water cells of the scenario's
+        grid (an area of EwE is cells of that grid, and has no place on
+        another), or a zone names a patch the grid does not have.
     """
-    from pypath.spatial.mpa import MPAConfig, MPAZone, create_mpa_config
+    from pypath.spatial.mpa import MPAConfig, MPAZone
 
-    try:
-        tables = list_ewemdb_tables(db_path)
-    except Exception:
-        return create_mpa_config()
-
+    tables = list_ewemdb_tables(db_path)
     if "EcospaceScenarioMPA" not in tables:
-        return create_mpa_config()
+        return MPAConfig(zones=[])
 
-    try:
-        mpa_df = read_ewemdb_table(db_path, "EcospaceScenarioMPA")
-        mpa_df = mpa_df[mpa_df.get("ScenarioID", pd.Series()) == scenario_id]
-        if len(mpa_df) == 0:
-            return create_mpa_config()
-    except Exception:
-        return create_mpa_config()
+    def of_scenario(table: pd.DataFrame) -> pd.DataFrame:
+        if "ScenarioID" not in table.columns:
+            return table
+        ids = pd.to_numeric(table["ScenarioID"], errors="coerce")
+        return table[ids == scenario_id]
 
-    # Build patch mapping: MPAID -> list of 0-based patch indices
-    patch_map = {}
-    if "EcospaceScenarioMPAPatch" in tables:
-        try:
-            patch_df = read_ewemdb_table(db_path, "EcospaceScenarioMPAPatch")
-            patch_df = patch_df[patch_df.get("ScenarioID", pd.Series()) == scenario_id]
-            for _, row in patch_df.iterrows():
-                mpa_id = int(row.get("MPAID", 0))
-                patch_1based = int(row.get("PatchID", 0))
-                patch_0based = patch_1based - 1
-                if 0 <= patch_0based < n_patches:
-                    patch_map.setdefault(mpa_id, []).append(patch_0based)
-        except Exception:
-            pass
+    mpa_df = of_scenario(read_ewemdb_table(db_path, "EcospaceScenarioMPA"))
+    if len(mpa_df) == 0:
+        return MPAConfig(zones=[])
+    if "Sequence" in mpa_df.columns:
+        mpa_df = mpa_df.sort_values("Sequence", kind="stable")
+    name_col = _column(mpa_df, "MPAname")
+    fishery = (
+        of_scenario(read_ewemdb_table(db_path, "EcospaceScenarioMPAFishery"))
+        if "EcospaceScenarioMPAFishery" in tables
+        else pd.DataFrame(columns=["MPAID", "FleetID"])
+    )
+    fleet_ids = [int(fid) for fid in fleet_ids]
 
-    # Build fleet exclusion mapping: MPAID -> list of 0-based fleet indices
-    fid_to_idx = {fid: i for i, fid in enumerate(fleet_ids)}
-    fleet_excl_map = {}
-    if "EcospaceScenarioMPAFishery" in tables:
-        try:
-            fish_df = read_ewemdb_table(db_path, "EcospaceScenarioMPAFishery")
-            fish_df = fish_df[fish_df.get("ScenarioID", pd.Series()) == scenario_id]
-            for _, row in fish_df.iterrows():
-                mpa_id = int(row.get("MPAID", 0))
-                fleet_1based = int(row.get("FleetID", 0))
-                excluded = row.get("Excluded", False)
-                # Handle YESNO type: could be bool, int, or string
-                if isinstance(excluded, str):
-                    excluded = excluded.lower() in ("yes", "true", "1")
-                elif isinstance(excluded, (int, float)):
-                    excluded = bool(excluded)
-                if excluded:
-                    fleet_0 = fid_to_idx.get(fleet_1based)
-                    if fleet_0 is not None:
-                        fleet_excl_map.setdefault(mpa_id, []).append(fleet_0)
-        except Exception:
-            pass
+    def name_of(row: pd.Series) -> str:
+        if name_col is None or _is_missing(row[name_col]):
+            return f"MPA{int(row['MPAID'])}"
+        return str(row[name_col])
 
-    # Build MPAZone objects
-    has_fishery_table = "EcospaceScenarioMPAFishery" in tables
+    def checked(patches: List[int], name: str) -> List[int]:
+        outside = [p for p in patches if not 0 <= p < n_patches]
+        if outside:
+            raise ValueError(
+                f"MPA '{name}' has patch {outside[0]}; the grid has {n_patches} patches"
+            )
+        return patches
+
+    map_col = _column(mpa_df, "MPAMap")
+    if map_col is None:
+        # A bundle of PyPath's: the zones as write_mpa wrote them
+        if "Patches" not in mpa_df.columns:
+            raise EwEDatabaseError(
+                "EcospaceScenarioMPA has neither EwE's MPAMap nor the Patches "
+                "PyPath writes: the PyPath that exported it did not write the "
+                "zones' patches"
+            )
+        zones = []
+        for _, row in mpa_df.iterrows():
+            mpa_id = int(row["MPAID"])
+            excluded: Optional[List[int]] = None
+            if not _as_bool(row.get("NoTake")):
+                rows = fishery[pd.to_numeric(fishery["MPAID"]) == mpa_id]
+                excluded = sorted(
+                    int(r["FleetID"]) - 1
+                    for _, r in rows.iterrows()
+                    if _as_bool(r.get("Excluded"))
+                )
+            months = row.get("ActiveMonths")
+            start = pd.to_numeric(row.get("StartMonth"), errors="coerce")
+            end = pd.to_numeric(row.get("EndMonth"), errors="coerce")
+            bonus = pd.to_numeric(row.get("CapacityBonus"), errors="coerce")
+            patches = (
+                []
+                if _is_missing(row["Patches"])
+                else [int(float(p)) for p in str(row["Patches"]).split()]
+            )
+            zones.append(
+                MPAZone(
+                    mpa_id=mpa_id,
+                    name=name_of(row),
+                    patches=checked(patches, name_of(row)),
+                    start_month=0 if pd.isna(start) else int(start),
+                    end_month=None if pd.isna(end) else int(end),
+                    excluded_fleets=excluded,
+                    capacity_bonus=1.0 if pd.isna(bonus) else float(bonus),
+                    active_months=(
+                        None if _is_missing(months) else _twelve_months(months)
+                    ),
+                )
+            )
+        return MPAConfig(zones=zones)
+
+    # A database of EwE. The grid, as read_ecospace builds it
+    scenarios = of_scenario(read_ewemdb_table(db_path, "EcospaceScenario"))
+    if len(scenarios) == 0:
+        raise EwEDatabaseError(
+            f"Ecospace scenario {scenario_id} has protected areas but no row "
+            "in EcospaceScenario"
+        )
+    scenario_row = scenarios.iloc[0]
+    n_rows = int(scenario_row.get("Inrow", 1))
+    n_cols = int(scenario_row.get("Incol", 1))
+    depth_input = _ewe_depth_input(scenario_row, n_rows, n_cols)
+    water = _ewe_depth_map(scenario_row, n_rows, n_cols, depth_input) > 0
+    if int(water.sum()) != int(n_patches):
+        raise ValueError(
+            f"Ecospace scenario {scenario_id} has {int(water.sum())} water cells "
+            f"and n_patches is {n_patches}: a protected area of EwE is cells of "
+            "the scenario's own grid, the one read_ecospace builds without "
+            "grid="
+        )
+    patch_of_cell = np.full(water.shape, -1)
+    patch_of_cell[water] = np.arange(int(water.sum()))  # along the rows
+
+    # A fishery row names the fleet by its id in the Ecospace scenario
+    ecopath_fleet: Dict[int, int] = {}
+    if len(fishery) > 0:
+        if "EcospaceScenarioFleet" not in tables:
+            raise EwEDatabaseError(
+                "EcospaceScenarioMPAFishery names fleets of EcospaceScenarioFleet, "
+                "which the database does not have"
+            )
+        fleets = of_scenario(read_ewemdb_table(db_path, "EcospaceScenarioFleet"))
+        ecopath_fleet = {
+            int(row["FleetID"]): int(row["EcopathFleetID"])
+            for _, row in fleets.iterrows()
+        }
+
+    month_col = _column(mpa_df, "MPAmonth")
     zones = []
     for _, row in mpa_df.iterrows():
-        mpa_id = int(row.get("MPAID", 0))
-        name = str(row.get("MPAname", f"MPA{mpa_id}"))
-        start_month = int(row.get("MPAmonth", 0))
-        patches = patch_map.get(mpa_id, [])
-        excluded = fleet_excl_map.get(mpa_id)
-        # If fishery table exists but no exclusions for this MPA -> open (empty list)
-        # If fishery table absent entirely -> no-take (None = all fleets excluded)
-        if excluded is None and has_fishery_table:
-            excluded = []
-
+        mpa_id = int(row["MPAID"])
+        name = name_of(row)
+        cells = _ewe_map_from_string(
+            row[map_col],
+            n_rows,
+            n_cols,
+            fill=False,
+            dtype=bool,
+            name=f"MPAMap of {name}",
+            water=depth_input > 0,
+        )
+        rows = fishery[pd.to_numeric(fishery["MPAID"], errors="coerce") == mpa_id]
+        may_fish = {
+            ecopath_fleet.get(int(fleet_id))
+            for fleet_id in pd.to_numeric(rows["FleetID"], errors="coerce").dropna()
+        }
+        excluded = [place for place, fid in enumerate(fleet_ids) if fid not in may_fish]
+        closed = tuple(
+            not is_open
+            for is_open in _twelve_months(None if month_col is None else row[month_col])
+        )
         zones.append(
             MPAZone(
                 mpa_id=mpa_id,
                 name=name,
-                patches=patches,
-                start_month=start_month,
-                end_month=None,  # EwE 6 MPAs are permanent
-                excluded_fleets=excluded,
-                capacity_bonus=1.0,  # PyPath extension, not in EwE DB
+                patches=[int(p) for p in patch_of_cell[cells & water]],
+                excluded_fleets=None if len(excluded) == len(fleet_ids) else excluded,
+                active_months=None if all(closed) else closed,
             )
         )
 
     return MPAConfig(zones=zones)
+
+
+def _as_bool(value: Any) -> bool:
+    """A yes/no cell: a bool, a number, or the word a CSV table holds."""
+    if _is_missing(value):
+        return False
+    if isinstance(value, str):
+        return value.strip().lower() in ("yes", "true", "1")
+    return bool(value)
 
 
 # ---------------------------------------------------------------------------
