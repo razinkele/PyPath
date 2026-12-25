@@ -82,7 +82,7 @@ output = rsim_run(scenario)  # RK4, as EwE 6 integrates
 | **Ecosim** | Dynamic simulation using foraging arena theory (RK4, Adams-Bashforth and continuous solvers; numba-compiled when numba is installed, EwE mediation included on RK4 and AB; runs with IBM groups compile the step but keep the month loop in Python) |
 | **Ecospace** | Spatially-explicit modeling on regular grids, grids of polygons read from a GIS file (irregular cells, or the hexagons the app draws) and SHYFEM meshes, with EwE's movement and habitat rules and water transport |
 | **IBM** | Individual-based groups coupled to Ecosim monthly (Wisconsin bioenergetics, temperature-dependent appetite, size-structured predation, visiting stocks) |
-| **Autofix** | Automatic crash diagnostics and parameter repair for simulation stability |
+| **Autofix** | Crash diagnostics for a model and its scenario, and a parameter repair to try with care (its [guide](guides/autofix.md) says what it changes) |
 | **Forcing** | Biomass, mortality, recruitment, search rate, migration and prey availability prescribed by month (`adjust_forcing`) |
 | **Prey switching** | EwE's switching power per predator (`SwitchPower`) |
 | **Optimization** | Parameter calibration with differential evolution |
