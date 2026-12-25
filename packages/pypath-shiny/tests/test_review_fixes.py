@@ -429,7 +429,7 @@ class TestAllDownloadHandlersYield:
                     offenders.append(f"{path.name}:{fn.name}")
         assert offenders == []
         # The check is not vacuous: it saw every handler the pages declare.
-        assert handlers == 9
+        assert handlers == 10
 
     def test_no_page_uses_a_deprecated_shiny_call(self):
         import pathlib

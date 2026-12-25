@@ -341,6 +341,16 @@ def test_the_run_and_the_habitat_views_read_the_wizard_configuration():
         assert _handler_reads_wizard_params(source, handler), handler
 
 
+def test_the_biomass_map_has_a_place_for_its_download():
+    # The button itself comes with a run: there is no map to give before one.
+    html = str(ecospace_ui())
+    assert 'id="biomass_map_download_ui"' in html
+    assert html.index('id="ecospace_biomass_map"') < html.index(
+        'id="biomass_map_download_ui"'
+    )
+    assert 'id="download_biomass_map"' not in html
+
+
 def test_dispersal_is_labelled_as_a_rate_per_year():
     # The page passes the value as EcospaceParams.dispersal_rate, a rate per
     # year (dispersal.diffusion_flux), not km²/month; and the page has no

@@ -12,7 +12,11 @@ Coordinates are used as WGS 84 longitude/latitude for every grid.
 
 from __future__ import annotations
 
+import html
+import logging
 import os
+import re
+import unicodedata
 from collections.abc import Sequence
 
 import numpy as np
@@ -20,6 +24,7 @@ from shiny_deckgl import (
     PALETTE_GREENS,
     PALETTE_REDS,
     PALETTE_YELLOW_RED,
+    MapWidget,
     color_range,
     geojson_layer,
     layer_legend_widget,
@@ -45,12 +50,18 @@ __all__ = [
     "grid_overview_layers",
     "gradient_legend",
     "grid_bounds",
+    "map_page",
+    "map_file_name",
+    "biomass_range",
+    "biomass_map_page",
     "drawn_polygon_geometry",
     "polygon_area_km2",
     "study_area_layers",
     "MAP_TOOLTIP",
     "MAP_FIT_PADDING",
 ]
+
+logger = logging.getLogger(__name__)
 
 HABITAT_PALETTE = PALETTE_GREENS
 BIOMASS_PALETTE = PALETTE_YELLOW_RED
@@ -515,6 +526,120 @@ def grid_bounds(grid, boundary_bounds: Sequence[float] | None = None):
         [float(west - pad), float(south - pad)],
         [float(east + pad), float(north + pad)],
     ]
+
+
+# --- a map as a file of its own ----------------------------------------
+
+_MAP_PAGE_ID = "pypath_map"
+_KEY_BOX = (
+    "position:fixed;left:10px;bottom:10px;z-index:5;max-width:24em;"
+    "padding:8px 10px;border-radius:4px;background:rgba(255,255,255,.93);"
+    "color:#222;font:13px/1.35 sans-serif;box-shadow:0 0 4px rgba(0,0,0,.35)"
+)
+
+
+def _colour_key(
+    title: str, notes: Sequence[str], palette: list[list[int]], vmin: float, vmax: float
+) -> str:
+    """The box that says what a map page shows and what its colours mean."""
+    # values_to_colors() runs evenly along the palette, as this ramp does
+    ramp = ", ".join("rgb({}, {}, {})".format(*stop[:3]) for stop in palette)
+    lines = "".join(f"<div>{html.escape(str(note))}</div>" for note in notes)
+    return (
+        f'<div id="pypath-map-key" style="{_KEY_BOX}">'
+        f'<div style="font-weight:600">{html.escape(str(title))}</div>{lines}'
+        f'<div style="height:10px;margin:6px 0 2px;'
+        f'background:linear-gradient(to right, {ramp});"></div>'
+        '<div style="display:flex;justify-content:space-between">'
+        f"<span>{vmin:.3g}</span><span>{vmax:.3g}</span></div>"
+        "</div>"
+    )
+
+
+def map_page(
+    grid,
+    layers: list[dict],
+    *,
+    title: str,
+    notes: Sequence[str] = (),
+    palette: list[list[int]],
+    vmin: float,
+    vmax: float,
+) -> str:
+    """An HTML page that shows *layers* on a map of its own, opened on *grid*.
+
+    The page carries the cells and their colours, so it needs no app. It does
+    need the web: the map library and the basemap are fetched when it opens.
+
+    *title* and *notes* are written into a box in the map's corner with the
+    colour ramp of *palette* between *vmin* and *vmax*. The box is this
+    module's own, because shiny-deckgl puts a legend into an exported page
+    only from 1.18.0 on.
+    """
+    options = {}
+    bounds = grid_bounds(grid)
+    if bounds is not None:
+        options = {
+            "bounds": bounds,
+            "fitBoundsOptions": {"padding": MAP_FIT_PADDING, "maxZoom": 12},
+        }
+    widget = MapWidget(_MAP_PAGE_ID, tooltip=MAP_TOOLTIP, map_options=options)
+    page = widget.to_html(layers, title=title)
+    key = _colour_key(title, notes, palette, vmin, vmax)
+    page, placed = re.subn(
+        r"<body[^>]*>", lambda body: body.group(0) + "\n" + key, page, count=1
+    )
+    if not placed:
+        logger.warning("The map page has no <body> tag: it goes without its key.")
+    return page
+
+
+def biomass_range(biomass) -> tuple[float, float]:
+    """The colour range of a group's biomass map: nothing to its largest value.
+
+    *biomass* is the group's biomass by time step and patch. The range is
+    that of the whole run, so the colours of two time steps compare.
+    """
+    return 0.0, max(float(np.max(biomass)), 1e-10)
+
+
+def biomass_map_page(grid, biomass, group_name: str, step: int) -> str:
+    """A group's biomass at one time step of a run, as a :func:`map_page`.
+
+    *biomass* is the group's biomass by time step and patch. The cells have
+    the colours the animated map gives them at that time step.
+    """
+    biomass = np.asarray(biomass, dtype=float)
+    last = biomass.shape[0] - 1
+    step = min(max(int(step), 0), last)
+    vmin, vmax = biomass_range(biomass)
+    name = f"{group_name} biomass"
+    layers = patch_value_layers(
+        "biomass",
+        grid,
+        biomass[step],
+        palette=BIOMASS_PALETTE,
+        vmin=vmin,
+        vmax=vmax,
+        value_name=name,
+    )
+    return map_page(
+        grid,
+        layers,
+        title=name,
+        notes=[f"Time step {step} of {last}"],
+        palette=BIOMASS_PALETTE,
+        vmin=vmin,
+        vmax=vmax,
+    )
+
+
+def map_file_name(what: str, step: int | None = None) -> str:
+    """A file name for a map of *what*, at time step *step* when given."""
+    plain = unicodedata.normalize("NFKD", str(what))
+    plain = plain.encode("ascii", "ignore").decode("ascii").lower()
+    stem = re.sub(r"[^a-z0-9]+", "_", plain).strip("_") or "map"
+    return f"{stem}.html" if step is None else f"{stem}_t{int(step)}.html"
 
 
 # --- a study area drawn on a map ---------------------------------------

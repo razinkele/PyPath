@@ -37,6 +37,7 @@ from pypath.spatial import (
 from shiny import Inputs, Outputs, Session, reactive, render, ui
 from shiny_deckgl import CARTO_DARK, MapWidget
 
+from pypath_shiny.components import download_icon
 from pypath_shiny.config import SPATIAL
 from pypath_shiny.pages.ecosim import month_progress_tags
 from pypath_shiny.pages.ewe_scenario import (
@@ -61,6 +62,8 @@ from pypath_shiny.services.deckgl_maps import (
     HABITAT_PALETTE,
     MAP_FIT_PADDING,
     MAP_TOOLTIP,
+    biomass_map_page,
+    biomass_range,
     effort_layers,
     frame_block,
     frame_budget,
@@ -69,6 +72,7 @@ from pypath_shiny.services.deckgl_maps import (
     gradient_legend,
     grid_bounds,
     grid_overview_layers,
+    map_file_name,
     patch_frame_layers,
     patch_value_layers,
 )
@@ -1089,6 +1093,7 @@ def ecospace_ui():
                             choices={},
                             width="300px",
                         ),
+                        ui.output_ui("biomass_map_download_ui"),
                         class_="mt-3",
                     ),
                 ),
@@ -2973,6 +2978,36 @@ def ecospace_server(
             )
         return None
 
+    def _biomass_view():
+        """What the biomass map shows: the run, the grid, the group's index
+        and name and the time step; ``None`` while there is nothing to show.
+
+        The map and its download both read it, so the file is of what is on
+        screen.
+        """
+        results = _spatial_results()
+        g = grid()
+        if (
+            results is None
+            or not hasattr(results, "out_Biomass_spatial")
+            or g is None
+            or results.out_Biomass_spatial.shape[-1] != g.n_patches
+        ):
+            return None
+
+        group_str = input.biomass_view_group()
+        group_idx = int(group_str) if group_str else 1
+
+        timestep = int(input.animation_time())
+        timestep = min(timestep, results.out_Biomass_spatial.shape[0] - 1)
+
+        scenario = _sim_scenario() if _sim_scenario is not None else None
+        if scenario and hasattr(scenario.params, "spname"):
+            group_name = scenario.params.spname[group_idx]
+        else:
+            group_name = f"Group {group_idx}"
+        return results, g, group_idx, group_name, timestep
+
     # What the browser's biomass map holds: the run, the grid, the group, its
     # name and the block of time steps its cells carry a colour for. Nothing
     # reactive reads it, so writing it invalidates nothing.
@@ -2987,35 +3022,17 @@ def ecospace_server(
         draw and the tooltip that reads its value: a few hundred bytes where
         a whole map went before (``deckgl_maps.frame_block``).
         """
-        results = _spatial_results()
-        g = grid()
-        if (
-            results is None
-            or not hasattr(results, "out_Biomass_spatial")
-            or g is None
-            or results.out_Biomass_spatial.shape[-1] != g.n_patches
-        ):
+        view = _biomass_view()
+        if view is None:
             _biomass_frames["held"] = None
             await BIOMASS_MAP.update(_session, [], widgets=[])
             return
+        results, g, group_idx, group_name, timestep = view
 
         # [n_months, n_groups+1, n_patches]
         biomass_spatial = results.out_Biomass_spatial
-
-        group_str = input.biomass_view_group()
-        group_idx = int(group_str) if group_str else 1
-
-        timestep = int(input.animation_time())
-        timestep = min(timestep, biomass_spatial.shape[0] - 1)
-
         # Fixed colour range over the whole run, so time steps compare
-        vmax = max(float(biomass_spatial[:, group_idx, :].max()), 1e-10)
-
-        scenario = _sim_scenario() if _sim_scenario is not None else None
-        if scenario and hasattr(scenario.params, "spname"):
-            group_name = scenario.params.spname[group_idx]
-        else:
-            group_name = f"Group {group_idx}"
+        vmin, vmax = biomass_range(biomass_spatial[:, group_idx, :])
 
         block = frame_block(
             timestep, biomass_spatial.shape[0], g.n_patches, frame_budget()
@@ -3039,19 +3056,60 @@ def ecospace_server(
                     g,
                     biomass_spatial[block.start : block.stop, group_idx, :],
                     palette=BIOMASS_PALETTE,
-                    vmin=0.0,
+                    vmin=vmin,
                     vmax=vmax,
                     value_name=f"{group_name} biomass",
                     show=show,
                 ),
                 widgets=[
                     gradient_legend(
-                        f"{group_name} biomass", BIOMASS_PALETTE, 0.0, vmax, "biomass"
+                        f"{group_name} biomass", BIOMASS_PALETTE, vmin, vmax, "biomass"
                     )
                 ],
             )
             _biomass_frames["held"] = (results, g, group_idx, group_name, block)
         await BIOMASS_MAP.update_tooltip(_session, frame_tooltip(show, timestep))
+
+    @render.ui
+    def biomass_map_download_ui():
+        """The download of the map shown, once a run gives a map to show."""
+        if _biomass_view() is None:
+            return None
+        return ui.div(
+            ui.download_button(
+                "download_biomass_map",
+                "Download this map",
+                icon=download_icon(),
+                class_="btn-outline-primary",
+            ),
+            ui.p(
+                "An HTML file with the map of the group and time step shown. "
+                "It opens in a browser that is online: the file fetches the map "
+                "library and the basemap from the web.",
+                class_="text-muted small mt-2",
+            ),
+        )
+
+    def _biomass_map_file_name() -> str:
+        view = _biomass_view()
+        if view is None:
+            return map_file_name("biomass map")
+        return map_file_name(f"{view[3]} biomass", view[4])
+
+    @render.download_button(filename=_biomass_map_file_name)
+    def download_biomass_map():
+        """The biomass map of the group and time step shown, as a file."""
+        view = _biomass_view()
+        if view is None:  # the run went away after the button was drawn
+            yield (
+                "<!DOCTYPE html><title>No map</title>"
+                "<p>There was no spatial run to draw when this file was asked for.</p>"
+            )
+            return
+        results, g, group_idx, group_name, timestep = view
+        yield biomass_map_page(
+            g, results.out_Biomass_spatial[:, group_idx, :], group_name, timestep
+        )
 
     # Spatial metrics table
     @render.ui

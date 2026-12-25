@@ -22,7 +22,7 @@ def test_every_download_button_has_the_download_icon():
                 found += 1
                 icons = [ast.unparse(k.value) for k in node.keywords if k.arg == "icon"]
                 assert icons == ["download_icon()"], f"{path.name}:{node.lineno}"
-    assert found == 9
+    assert found == 10
 
 
 def test_the_download_icon_is_decorative():
