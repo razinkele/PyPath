@@ -103,8 +103,7 @@ functional response, including:
 - **HandleSelf/ScrambleSelf suite pooling** — competition among predators
   sharing the same prey or handling time
 - **HandleSwitch exponent** — prey switching (predators target abundant prey)
-- **Adams-Bashforth 2-step integration** — matches Rpath's AB2 with 1-month
-  RK4 warmup
+- **Adams-Bashforth 2-step integration** — follows Rpath's `Adams_run`
 - **Dynamic foraging time** — Rpath Ftime formula with 0.1 floor and 2.0 cap
 - **Fast equilibrium** — NoIntegrate groups track dynamic equilibrium via
   `biomeq = TotGain / (TotLoss / B)` with SORWT=0.5 smoothing

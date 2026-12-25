@@ -56,8 +56,8 @@ arena theory. Key entry points:
 
 | Method | Description |
 |--------|-------------|
-| `"RK4"` | 4th-order Runge-Kutta. Stable, self-starting. Good for short runs. |
-| `"AB"` | Adams-Bashforth 2-step (matches Rpath). Uses 1 month RK4 warmup then AB2: `B_{n+1} = B_n + dt/2 * (3*f_n - f_{n-1})`. Includes dynamic fast equilibrium for NoIntegrate groups and Rpath-style biomass bounds. Recommended for calibration and comparison with EwE/Rpath. |
+| `"RK4"` | 4th-order Runge-Kutta, the default: the method of EwE 6 and one of Rpath's two. |
+| `"AB"` | Adams-Bashforth 2-step, Rpath's other method: `B_{n+1} = B_n + dt/2 * (3*f_n - f_{n-1})`, with Rpath's biomass bounds and its fast equilibrium for NoIntegrate groups. For comparing with an Rpath run made with `method = "AB"`. |
 | `"lsoda"`, `"dop853"`, `"radau"`, `"bdf"` | Continuous pathway (not EwE parity): SciPy's `solve_ivp`, one call per month, with the defect corrections applied. Results differ from EwE by design; see [Continuous Integration Pathway](#continuous-integration-pathway). |
 
 ### Consumption formula
