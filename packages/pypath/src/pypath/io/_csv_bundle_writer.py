@@ -84,7 +84,7 @@ class CsvBundleWriter:
         # --- EcopathGroup ---
         group_rows: List[Dict[str, Any]] = []
         for i, (_, row) in enumerate(bio_groups.iterrows()):
-            rpath_type = int(row["Type"]) if not pd.isna(row["Type"]) else 0
+            rpath_type = _group_type(row["Type"])
             group_rows.append(
                 {
                     "GroupID": i + 1,
@@ -98,7 +98,7 @@ class CsvBundleWriter:
                     "EcoEfficiency": _input(row.get("EE")),
                     "ProdCons": _input(row.get("ProdCons")),
                     "BiomAcc": _nan_to_none(row.get("BioAcc")),
-                    "BiomAccRate": None,
+                    "BiomAccRate": _nan_to_none(row.get("BioAccRate")),
                     "Unassim": _nan_to_none(row.get("Unassim")),
                     "DtImports": _nan_to_none(row.get("DetInput")),
                     "Export": None,
@@ -235,7 +235,11 @@ class CsvBundleWriter:
                                 "GroupID": gi + 1,
                                 "Landing": landing,
                                 "Discards": discard,
-                                "DiscardMortality": None,
+                                # PyPath's discards are the ones that die
+                                # (read_ewemdb keeps Discards x mortality).
+                                # Empty, the cell is 0 in a native database:
+                                # every discard survives.
+                                "DiscardMortality": 1.0,
                                 "Price": None,
                             }
                         )
@@ -898,6 +902,15 @@ class CsvBundleWriter:
 
 
 _EWE_NULL_VALUE = -9999.0  # cCore.NULL_VALUE: an input left for Ecopath
+
+
+def _group_type(value) -> "int | float":
+    """EcopathGroup.Type: 0, 1 or 2, or a mixotroph's share of primary
+    production in between (a real number in EwE's own database)."""
+    if pd.isna(value):
+        return 0
+    number = float(value)
+    return int(number) if number.is_integer() else number
 
 
 def _nan_to_none(value):

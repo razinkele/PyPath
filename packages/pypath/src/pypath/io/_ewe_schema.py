@@ -50,7 +50,7 @@ EWE_TABLES = {
             ("GroupID", "INTEGER"),
             ("GroupName", "TEXT"),
             ("Sequence", "INTEGER"),
-            ("Type", "INTEGER"),
+            ("Type", "DOUBLE"),  # a mixotroph's is a fraction (Single in EwE)
             ("Biomass", "DOUBLE"),
             ("Area", "DOUBLE"),
             ("ProdBiom", "DOUBLE"),

@@ -124,14 +124,15 @@ def _assert_same_model(read_back, params):
     assert list(back["Group"]) == list(model["Group"])
     fleets = list(model.loc[model["Type"] == 3, "Group"])
     pools = list(model.loc[model["Type"] == 2, "Group"])
-    columns = ["Type", "Biomass", "PB", "QB", "EE", "BioAcc", "Unassim", "DetInput"]
-    columns += fleets + [f"{fleet}.disc" for fleet in fleets] + pools
-    for column in columns:
+    columns = ["Type", "Biomass", "PB", "QB", "EE", "ProdCons", "Unassim", "DetInput"]
+    flows = ["BioAcc", "BioAccRate", "Immigration", "Emigration", "EmigRate"]
+    flows += fleets + [f"{fleet}.disc" for fleet in fleets] + pools
+    for column in columns + flows:
         if column not in model.columns:
             continue
         expected = pd.to_numeric(model[column], errors="coerce").to_numpy(float)
         found = pd.to_numeric(back[column], errors="coerce").to_numpy(float)
-        if column in fleets or column.endswith(".disc") or column in pools:
+        if column in flows:  # no flow and a flow of 0 are the same model
             expected, found = np.nan_to_num(expected), np.nan_to_num(found)
         np.testing.assert_allclose(
             found, expected, rtol=1e-6, atol=1e-12, equal_nan=True, err_msg=column
@@ -284,3 +285,47 @@ def test_a_balanced_mixotroph_is_exported_with_the_diet_it_was_given():
     again = _balance(rebuilt)
     np.testing.assert_allclose(again.DC, balanced.DC, atol=1e-12)
     np.testing.assert_allclose(again.EE, balanced.EE, rtol=1e-9)
+
+
+# --- every input of a model is written ---------------------------------------
+
+
+def test_every_field_of_a_model_comes_back_from_its_bundle(tmp_path):
+    params = _every_field_model()
+
+    read_back = _read(_bundle(params, tmp_path))
+
+    _assert_same_model(read_back, params)
+    balanced, again = _balance(params), _balance(read_back)
+    for field in ("Biomass", "PB", "QB", "EE", "BA", "Emigration", "EmigRate"):
+        np.testing.assert_allclose(
+            np.asarray(getattr(again, field), dtype=float),
+            np.asarray(getattr(balanced, field), dtype=float),
+            rtol=1e-5,
+            atol=1e-9,
+            err_msg=field,
+        )
+
+
+def test_exported_discards_are_the_ones_that_die(tmp_path):
+    """PyPath's discards are dead discards: EwE's DiscardMortality is 1.
+
+    Left empty, the cell is 0 in a native database, where EwE and PyPath's
+    own reader take it as "every discard survives".
+    """
+    catches = _table(_bundle(_every_field_model(), tmp_path), "EcopathCatch")
+
+    assert (catches["Discards"] > 0).any()
+    assert catches["DiscardMortality"].tolist() == [1.0] * len(catches)
+
+
+def test_a_mixotroph_is_written_with_its_share_of_primary_production(tmp_path):
+    """EcopathGroup.Type is a real number in EwE: 0.6 is a mixotroph, and
+    written as a whole number it becomes a consumer."""
+    params = _every_field_model(mixotroph=True)
+
+    groups = _table(_bundle(params, tmp_path), "EcopathGroup")
+
+    types = dict(zip(groups["GroupName"], groups["Type"]))
+    assert types["Ciliates"] == pytest.approx(0.6)
+    assert types["Algae"] == 1 and types["Detritus"] == 2
