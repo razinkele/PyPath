@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.11+-blue.svg" alt="Python 3.11+"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
-  <img src="https://img.shields.io/badge/tests-1500%2B%20passing-brightgreen" alt="Tests Passing">
+  <a href="https://github.com/razinkele/PyPath/actions/workflows/ci.yml"><img src="https://github.com/razinkele/PyPath/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/version-1.37.3-blue" alt="Version">
   <a href="https://anaconda.org/razinka/pypath-ewe"><img src="https://img.shields.io/badge/conda-razinka-orange" alt="Conda"></a>
   <a href="https://razinkele.github.io/PyPath/"><img src="https://img.shields.io/badge/docs-API%20Reference-teal" alt="API Reference"></a>
@@ -70,7 +70,7 @@ PyPath is a monorepo with two distributable packages:
 ### User Resources & Examples
 
 - 📘 **[PyPath User Manual (PDF)](PyPath_User_Manual_v0.5.0.pdf)**
-- 🌊 **[Curonian Lagoon Ecosim Example](CURONIAN_ECOSIM_README.md)**
+- 🌊 **[Curonian Lagoon example model](packages/pypath/src/pypath/examples/data/Curonian_Lagoon/README.md)** ([how to load it](https://razinkele.github.io/PyPath/examples/example-models/))
 - ⚙️ **[PEST Calibration Framework](PEST_CALIBRATION_GUIDE.md)**
 - 🐠 **[Multi-Stanza Age-Structured Models](MULTISTANZA_GUIDE.md)**
 
@@ -154,7 +154,7 @@ params = SmeltParams.baltic_defaults_zonal()
 ibm = SmeltIBM(group_index=2, n_groups=6, params=params)
 ibm.initialize_from_ecosim(biomass=1.0, params={})
 
-# Run coupled with Ecosim via apply_ibm_to_derivative()
+# An Ecosim run steps it once a month: see the quick start below
 ```
 
 **References:**
@@ -167,18 +167,18 @@ ibm.initialize_from_ecosim(biomass=1.0, params={})
 
 - **Ecopath**: Mass-balance food web modeling with multi-stanza support
 - **Ecosim**: Dynamic simulation with foraging arena theory (RK4 + Adams-Bashforth)
-- **Ecospace**: Spatially-explicit modeling (regular, hexagonal, irregular grids)
+- **Ecospace**: Spatially-explicit modeling (regular grids, grids from polygon files and SHYFEM meshes; the app also draws hexagons)
 - **Time Series Calibration**: SS fitting against observed data (EwE standard workflow)
 - **Mediation Functions**: Trophic mediation via third-party biomass
 - **Monte Carlo / Pedigree**: Uncertainty analysis with Morris/Sobol sensitivity
 - **Contaminant tracer**: Simplified contaminant tracking through the food web (not a port of EwE's Ecotracer)
 - **Fleet Dynamics / MSE**: Profit-driven effort, quota management
 - **Ecological Network Analysis**: Ascendency, Finn's cycling indices, average path length, indirect/direct flow ratios, EwE's total system throughput and B/TST, system maturity ([guide](https://razinkele.github.io/PyPath/guides/network-analysis/))
-- **Autofix**: Automatic crash diagnostics and parameter repair
+- **Crash diagnosis**: what in a model or a scenario may make a run unstable ([guide](https://razinkele.github.io/PyPath/guides/autofix/))
 
 ### EwE Feature Parity (audited 84-table scope)
 
-Baseline from automated parity audit (`packages/pypath/scripts/ewe_parity_audit.py`): **31 implemented**, **53 partial**, **0 missing** across the frozen 84-table target set.
+The parity audit (`packages/pypath/scripts/ewe_parity_audit.py`, run in CI) holds the table matrix [`docs/parity/ewe_parity_matrix.csv`](docs/parity/ewe_parity_matrix.csv) to the code. Of the 84 EwE database tables in scope: **29 implemented**, **55 partial**, **0 missing**.
 
 | Feature | Module | Status |
 |---------|--------|--------|
@@ -200,49 +200,58 @@ conda install pypath-shiny -c razinka -c conda-forge
 pypath-shiny
 ```
 
-11 professional themes, multi-file data import, real-time validation, interactive parameter editing, results visualization and export.
+Light and dark theme, multi-file data import, real-time validation, interactive parameter editing, results visualization and export.
 
 ## Quick Start
 
 ### Basic Ecopath/Ecosim
 ```python
-from pypath import create_rpath_params, rpath, rsim_scenario, rsim_run
+from pypath import rpath, rsim_run
+from pypath.examples import example_ecosim_scenario, load_example_model
 
-# Create and balance a model
-params = create_rpath_params(
-    groups=["Phytoplankton", "Zooplankton", "Fish", "Detritus"],
-    types=[1, 0, 0, 2],
-)
-# ... set biomass, PB, QB, diet matrix ...
-model = rpath(params)
+# One of the models shipped with the package: the Central Baltic Sea
+params = load_example_model("Central_Baltic")
+model = rpath(params)  # balance it (Ecopath)
+print(model.summary())
 
-# Run 50-year dynamic simulation
-scenario = rsim_scenario(model, params, years=range(1, 51))
-output = rsim_run(scenario, method="AB")
+# 50 years with the example's own Ecosim settings
+scenario = example_ecosim_scenario("Central_Baltic", years=range(1, 51))
+output = rsim_run(scenario)
+print(output.annual_Biomass[-1])
 ```
 
+[Getting Started](https://razinkele.github.io/PyPath/getting-started/) builds a model from scratch.
+
 ### Loading Native EwE Databases
+<!-- not run: needs an EwE database of your own -->
 ```python
 from pypath.io.ewemdb import ecosim_scenario_from_ewemdb
 from pypath import rsim_run
 
 scenario = ecosim_scenario_from_ewemdb("model.eweaccdb", scenario=16)
-output = rsim_run(scenario, method="AB")
+output = rsim_run(scenario)
 ```
 
 ### IBM-Coupled Ecosim Simulation
+<!-- not run: needs a model with a smelt group; the IBM example builds one -->
 ```python
-from pypath.ibm import SmeltIBM, SmeltParams
-from pypath.ibm.integration import apply_ibm_to_derivative
+from pypath import SmeltIBM, SmeltParams, rsim_run
 
-# Set up IBM with early life stages
-params = SmeltParams.baltic_defaults_els()
-ibm = SmeltIBM(group_index=2, n_groups=6, params=params)
-ibm.initialize_from_ecosim(biomass=1.0, params={})
+# scenario: an Ecosim scenario whose group 3 is the smelt
+smelt = SmeltIBM(
+    group_index=3,
+    n_groups=scenario.params.NUM_GROUPS,
+    params=SmeltParams.baltic_defaults(),
+)
+smelt.initialize_from_ecosim(biomass=scenario.start_state.Biomass[3], params={})
+scenario.params.ibm_groups = {3: smelt}
 
-# IBM integrates via apply_ibm_to_derivative() in the Ecosim ODE loop
-# Eggs develop, hatch, feed, grow, and recruit back into the food web
+# The run steps the individuals once a month and takes the group's
+# biomass from them
+output = rsim_run(scenario)
 ```
+
+The [IBM example](https://razinkele.github.io/PyPath/examples/ibm/) builds the whole model.
 
 ## Detailed Platform Comparison: PyPath vs Rpath vs Original EwE
 
@@ -281,7 +290,7 @@ pytest packages/pypath/tests/ -q -m "not integration and not slow" --ignore=pack
 # Full suite
 pytest packages/pypath/tests/ -q --ignore=packages/pypath/tests/scripts
 
-# IBM tests only (232 tests)
+# IBM tests only
 pytest packages/pypath/tests/test_ibm_*.py -v
 
 # Shiny app tests
@@ -292,7 +301,7 @@ pytest packages/pypath-shiny/tests/ -q --ignore=packages/pypath-shiny/tests/ui
 
 ### Current Version: 1.37.3
 
-All features production-ready. 1500+ tests passing, 0 failures.
+The core package has more than 4,000 tests, run in CI on every push; the app has about 1,400.
 
 **Completed:**
 - [x] Core Ecopath/Ecosim (100% Rpath compatible)
