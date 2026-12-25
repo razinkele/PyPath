@@ -1147,6 +1147,7 @@ def _run_spatial(
         DELTA_T,
         STEPS_PER_YEAR,
         RunCancelled,
+        _check_run_length,
         _check_run_years,
         rsim_run,
     )
@@ -1167,6 +1168,7 @@ def _run_spatial(
         n_years = len(years)
 
     n_months = n_years * STEPS_PER_YEAR
+    _check_run_length(scenario, n_months)
 
     # Setup spatial dimensions
     n_patches = ecospace.grid.n_patches

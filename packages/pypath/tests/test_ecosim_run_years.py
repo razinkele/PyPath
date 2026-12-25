@@ -88,3 +88,57 @@ def test_rsim_run_spatial_refuses_an_offset_range_with_ecospace():
         scen, ecospace=_uniform_ecospace(ng), years=range(2000, 2001)
     )
     assert part.out_Biomass.shape[0] == 13
+
+
+# A run past the scenario's end: the review's A5.1. Only the first year was
+# checked, so the run went on until a forcing matrix had no row left and
+# ended in "index 60 is out of bounds for axis 0 with size 60".
+
+
+@pytest.mark.parametrize("method", ["RK4", "AB", "lsoda"])
+@pytest.mark.parametrize("first", [1, 2000])
+def test_a_run_longer_than_the_scenario_is_refused(first, method):
+    scen = _scen(range(first, first + 5))
+    with pytest.raises(ValueError, match="holds 5 years") as refusal:
+        rsim_run(scen, method=method, years=range(first, first + 7))
+    # and says how to get the longer run
+    assert f"range({first}, {first + 7})" in str(refusal.value)
+
+
+def test_a_run_of_the_scenarios_whole_length_is_not_refused():
+    scen = _scen(range(1, 4))
+    assert rsim_run(scen, method="RK4", years=range(1, 4)).out_Biomass.shape[0] == 37
+
+
+def test_the_other_runners_refuse_a_longer_run_too():
+    from pypath.core.ecosim_advanced import rsim_run_advanced
+    from pypath.spatial import rsim_run_spatial
+
+    scen = _scen(range(1, 3))
+    with pytest.raises(ValueError, match="holds 2 years"):
+        rsim_run_advanced(scen, years=range(1, 5))
+    ng = scen.params.NUM_GROUPS + 1
+    with pytest.raises(ValueError, match="holds 2 years"):
+        rsim_run_spatial(scen, ecospace=_uniform_ecospace(ng), years=range(1, 5))
+
+
+@pytest.mark.parametrize(
+    "matrix, years",
+    [
+        ("ForcedBio", range(1, 5)),
+        ("ForcedMigrate", range(1, 5)),
+        ("ForcedRecs", range(1, 5)),
+        ("ForcedActresp", range(1, 5)),
+        # without years the run is as long as ForcedBio, so that one is left
+        ("ForcedMigrate", None),
+        ("ForcedRecs", None),
+        ("ForcedActresp", None),
+    ],
+)
+def test_a_forcing_matrix_shorter_than_the_run_is_named(matrix, years):
+    """A matrix replaced by a shorter one: the run read it month by month
+    and ended in the same bare IndexError, two years in."""
+    scen = _scen(range(1, 5))
+    setattr(scen.forcing, matrix, getattr(scen.forcing, matrix)[:24])
+    with pytest.raises(ValueError, match=f"{matrix} 24"):
+        rsim_run(scen, method="RK4", years=years)

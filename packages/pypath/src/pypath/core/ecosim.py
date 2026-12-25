@@ -1942,6 +1942,43 @@ def _check_run_years(scenario: RsimScenario, years) -> None:
         )
 
 
+#: The forcing matrices a run reads one row of in every month. The others
+#: (ForcedPrey, ForcedSearch, ForcedMort, the effort, the nutrient and link
+#: forcing) take their neutral value past their end.
+_READ_EVERY_MONTH = ("ForcedBio", "ForcedMigrate", "ForcedRecs", "ForcedActresp")
+
+
+def _check_run_length(scenario: RsimScenario, n_months: int) -> None:
+    """Refuse a run of more months than the scenario's forcing holds.
+
+    A scenario is built for a number of years and its matrices have one row
+    for each of their months. A longer run went on until one of them had no
+    row left and ended in a bare ``IndexError``.
+    """
+    rows = {
+        name: len(matrix)
+        for name in _READ_EVERY_MONTH
+        if (matrix := getattr(scenario.forcing, name, None)) is not None
+    }
+    if not rows or n_months <= min(rows.values()):
+        return
+    asked = n_months // 12
+    if len(set(rows.values())) == 1:
+        first = getattr(scenario, "start_year", 1)
+        held = min(rows.values()) // 12
+        raise ValueError(
+            f"the scenario holds {held} years of forcing and a run of {asked} "
+            "years was asked. A run cannot go past the scenario's end: build "
+            "the scenario for the longer period, "
+            f"rsim_scenario(..., years=range({first}, {first + asked}))."
+        )
+    short = ", ".join(f"{name} {n}" for name, n in rows.items() if n < n_months)
+    raise ValueError(
+        f"a run of {n_months} months reads one row of forcing a month, and "
+        f"the scenario's matrices hold fewer rows: {short}."
+    )
+
+
 def _warn_forced_fishing_on_pools(scenario: RsimScenario) -> None:
     """Warn (EwE rule) when ForcedFRate or ForcedCatch is set on a detritus
     pool: the EwE rule ignores fishing on a pool, as EwE6 does (R6). These
@@ -2137,6 +2174,7 @@ def _run_setup(
         _check_run_years(scenario, years)
         n_years = len(years)
         n_months = n_years * 12
+    _check_run_length(scenario, n_months)
     _warn_forced_fishing_on_pools(scenario)
 
     n_groups = params.NUM_GROUPS + 1
