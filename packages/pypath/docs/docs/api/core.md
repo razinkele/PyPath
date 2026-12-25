@@ -406,8 +406,8 @@ validation, and integration with biodiversity data systems.
 
 ## Size Distribution System (Phase 1B.3)
 
-Population size structure and age-size conversions for age-structured
-modeling and Individual-Based Model (IBM) frameworks.
+Population size structure and age-size conversions. These classes stand
+alone: the multi-stanza code and the IBM do not use them.
 
 ::: pypath.core.size
     options:
@@ -427,9 +427,9 @@ modeling and Individual-Based Model (IBM) frameworks.
 
 ## Fleet & Discard Dynamics (Phase 1B.4)
 
-Dynamic fishing fleet management with gear types, catchability, effort
-allocation, and discard routing to multiple fates. Highest complexity
-Phase 1B module with integration to Ecosim fishing mortality.
+Data classes for fleets: gear types, catchability, effort allocation and
+the routing of discards to their fates. They stand alone: Ecopath and Ecosim
+take a model's fleets from `RpathParams`, not from these classes.
 
 ::: pypath.core.fleet
     options:
@@ -451,8 +451,9 @@ Phase 1B module with integration to Ecosim fishing mortality.
 ## Nutrient Cycling System (Phase 1B.5)
 
 Ecosystem-level nutrient cycling (N, P, C) with excretion, uptake kinetics,
-and stoichiometric relationships. Implements Monod saturation for producer
-nutrient limitation.
+and stoichiometric relationships, with Monod saturation of a producer's
+uptake. These classes stand alone: Ecosim's nutrient limitation does not
+read them.
 
 ::: pypath.core.nutrients
     options:
@@ -467,14 +468,15 @@ nutrient limitation.
 - `NutrientCycle` — Ecosystem-level cycling with mass balance
 
 **Key Functions:**
-- `uptake_rate_monod()` — Monod saturation function for producer uptake
+- `NutrientUptake.calculate_uptake()` — Monod saturation of a producer's uptake
 - `validate_nutrient_cycle()` — Consistency checks across groups
 - `estimate_excretion_from_pb()` — Heuristic excretion estimation from P/B
 
 ## Enhanced Landings System (Phase 1B.6)
 
 Catch and landings tracking with temporal (seasonal) distribution, landing
-types, and aggregation. Interfaces with dynamic Ecosim monthly dispatch.
+types, and aggregation. These classes stand alone: an Ecosim run does not
+read them.
 
 ::: pypath.core.landings
     options:
@@ -490,7 +492,7 @@ types, and aggregation. Interfaces with dynamic Ecosim monthly dispatch.
 **Key Functions:**
 - `estimate_seasonality_from_records()` — Infer monthly patterns from data
 - `aggregate_landings()` — Flexible aggregation (by group, year, type, season)
-- `dispatch_to_monthly_steps()` — Convert annual landings to monthly for Ecosim
+- `validate_landings()` — Consistency checks of a set of records
 
 ## Sensitivity Analysis
 
