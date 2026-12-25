@@ -105,6 +105,47 @@ def test_a_fit_moves_toward_the_data(five_groups):
     assert result.sum_of_squared_residuals < start_ssr
 
 
+def test_an_observation_that_is_not_a_biomass_is_refused(five_groups):
+    """Every observation is compared with a biomass: a catch would be too."""
+    model, params = five_groups
+    calibrator = PestCalibrator(model, params)
+    with pytest.raises(ValueError, match="biomass"):
+        calibrator.add_observation(
+            PestObservation(name="c", value=0.5, o_type="catch", group_index=FISH)
+        )
+    assert calibrator.pest_observations == []
+
+
+def test_a_weight_counts_in_the_step_as_in_the_misfit(five_groups):
+    """A residual is scaled by the root of its weight; so is its Jacobian row.
+
+    The rows were left unscaled, so the normal equations mixed weighted
+    residuals with unweighted sensitivities.
+    """
+    model, params = five_groups
+    base = rsim_scenario(model, params, years=np.arange(1, 21))
+
+    def at(weight):
+        calibrator = PestCalibrator(model, params)
+        calibrator.add_parameter(
+            PestParameter(name="vv", initial=2.0, lower=1.01, upper=10.0)
+        )
+        calibrator.add_observation(
+            PestObservation(
+                name="fish", value=1.0, weight=weight, group_index=FISH, time_year=9.0
+            )
+        )
+        return calibrator._evaluate_residuals_and_jacobian(
+            _fished_harder, base, np.array([2.0])
+        )
+
+    _, residuals_1, jacobian_1 = at(1.0)
+    _, residuals_4, jacobian_4 = at(4.0)
+    assert jacobian_1[0, 0] != 0
+    assert residuals_4[0] == pytest.approx(2.0 * residuals_1[0])
+    assert jacobian_4[0, 0] == pytest.approx(2.0 * jacobian_1[0, 0])
+
+
 # --- EcosimOptimizer ----------------------------------------------------------------
 
 
@@ -125,6 +166,32 @@ def test_a_name_the_optimiser_does_not_know_is_refused(name):
         optimization.check_parameter_names([name])
 
 
+@pytest.mark.parametrize("name", ["VV_1", "QQ_1", "DD_1", "PB_1", "PB_3"])
+def test_a_number_inside_the_model_passes(five_groups, name):
+    model, params = five_groups
+    scenario = rsim_scenario(model, params, years=range(1, 3))
+    optimization.check_parameter_numbers([name, "vulnerability"], scenario.params)
+
+
+@pytest.mark.parametrize(
+    "name, what",
+    [
+        ("VV_0", "links"),  # entry 0 of the link arrays is a placeholder
+        ("QQ_99", "links"),
+        ("DD_99", "links"),
+        ("PB_0", "groups"),  # "Outside"
+        ("PB_4", "groups"),  # the detritus group: no production rate
+        ("PB_99", "groups"),
+    ],
+)
+def test_a_number_outside_the_model_is_refused(five_groups, name, what):
+    """``PB_99`` ended the first simulation with a bare IndexError."""
+    model, params = five_groups
+    scenario = rsim_scenario(model, params, years=range(1, 3))
+    with pytest.raises(ValueError, match=f"{name}.*{what}"):
+        optimization.check_parameter_numbers([name], scenario.params)
+
+
 def test_a_plot_is_titled_with_the_group_it_shows(five_groups):
     """Observed data are keyed by Ecosim number; the model's names start at 0."""
     model, _ = five_groups
@@ -140,6 +207,8 @@ def test_parameters_are_checked_before_anything_is_run(five_groups):
     )
     with pytest.raises(ValueError, match="QB_3"):
         optimizer.optimize({"QB_3": (1.0, 5.0)}, n_calls=5, n_initial_points=2)
+    with pytest.raises(ValueError, match="PB_99"):
+        optimizer.optimize({"PB_99": (1.0, 5.0)}, n_calls=5, n_initial_points=2)
     assert optimizer.n_calls == 0
 
 

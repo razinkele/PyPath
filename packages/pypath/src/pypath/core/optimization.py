@@ -180,6 +180,32 @@ def check_parameter_names(names) -> None:
         _parse_parameter_name(name)
 
 
+def check_parameter_numbers(names, params) -> None:
+    """Refuse a parameter whose number is not a link or a group of the model.
+
+    A link's number runs from 1 to the number of predator-prey links (entry 0
+    of the link arrays is a placeholder), a group's from 1 to the number of
+    living groups.
+
+    Parameters
+    ----------
+    names : iterable of str
+        Parameter names, as ``EcosimOptimizer.optimize`` takes them.
+    params : RsimParams
+        The Ecosim parameters the numbers refer to (``scenario.params``).
+    """
+    for name in names:
+        field, index = _parse_parameter_name(name)
+        if index is None:
+            continue
+        if field == "PBopt":
+            last, what = int(params.NUM_LIVING), "living groups"
+        else:
+            last, what = int(params.NumPredPreyLinks), "predator-prey links"
+        if not 1 <= index <= last:
+            raise ValueError(f"{name}: the model has {what} 1 to {last}.")
+
+
 def observed_group_name(model: Rpath, group_number: int) -> str:
     """The name of the group that observed data are keyed by.
 
@@ -413,6 +439,10 @@ class EcosimOptimizer:
         import time
 
         check_parameter_names(param_bounds)
+        check_parameter_numbers(
+            param_bounds,
+            rsim_scenario(self.model, self.params, years=self.years).params,
+        )
 
         start_time = time.time()
 
