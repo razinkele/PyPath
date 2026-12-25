@@ -6,15 +6,32 @@ import numpy as np
 DEFAULT_PREFERENCE = 0.5
 
 
-def auto_preference_note(prefs) -> str:
+# The habitat types a suggestion is made for: sublittoral sediment and the
+# deep-sea bed (EUNIS). Depths say nothing about the others.
+SUGGESTED_HABITATS = ("A5", "A6")
+
+
+def auto_preference_note(prefs, habitat_types=None) -> str:
     """One or two sentences on what "Auto-suggest" found.
 
     A group it finds no depths for keeps the default, which is also what
-    "Manual" starts from: the table alone cannot tell the two apart.
+    "Manual" starts from: the table alone cannot tell the two apart. With
+    the area's ``habitat_types`` given, an area that has none of the types
+    a suggestion is made for is named as the reason nothing was suggested.
     """
     prefs = np.asarray(prefs, dtype=float)
     n_groups = len(prefs)
     suggested = int(np.any(prefs != DEFAULT_PREFERENCE, axis=1).sum())
+    if (
+        suggested == 0
+        and habitat_types is not None
+        and not any(str(h).startswith(SUGGESTED_HABITATS) for h in habitat_types)
+    ):
+        return (
+            "A suggestion is made for sublittoral sediment (EUNIS A5) and the "
+            "deep-sea bed (A6) only, and this area has neither, so every value "
+            f"is the default {DEFAULT_PREFERENCE}."
+        )
     if suggested == 0:
         return (
             f"No suggestion could be made for any of the {n_groups} groups, so "

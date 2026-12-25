@@ -43,6 +43,29 @@ def test_it_says_so_when_no_group_got_one():
     assert "species name" in note
 
 
+def test_an_area_with_no_habitat_the_rule_covers_is_named_as_the_reason():
+    """Depths only move sublittoral sediment (A5) and the deep-sea bed (A6)."""
+    note = auto_preference_note(np.full((4, 3), 0.5), ["A3.1", "A4.2", "B1.1"])
+    assert "A5" in note and "A6" in note
+    assert "this area has neither" in note
+    assert "every value is the default 0.5" in note
+    # the names and the libraries are not at fault here
+    assert "species name" not in note and "pyworms" not in note
+
+
+def test_with_such_a_habitat_and_no_suggestion_the_names_are_the_reason():
+    note = auto_preference_note(np.full((4, 3), 0.5), ["A3.1", "A5.2", "A6.1"])
+    assert note.startswith("No suggestion could be made for any of the 4 groups")
+    assert "species name" in note
+
+
+def test_the_habitats_do_not_change_what_is_said_of_suggestions_made():
+    prefs = np.array([[0.5, 0.8, 0.2], [0.5, 0.5, 0.5]])
+    assert auto_preference_note(prefs, ["A3.1", "A5.2", "A6.1"]) == (
+        auto_preference_note(prefs)
+    )
+
+
 def test_the_editor_shows_the_note_for_the_auto_preset_only():
     tree = ast.parse(WIZARD_PAGE.read_text(encoding="utf-8"))
     (editor,) = [
@@ -54,7 +77,7 @@ def test_the_editor_shows_the_note_for_the_auto_preset_only():
         ast.unparse(n)
         for n in ast.walk(editor)
         if isinstance(n, ast.IfExp | ast.If)
-        and "auto_preference_note(prefs)" in ast.unparse(n)
+        and "auto_preference_note(prefs, habitat_types)" in ast.unparse(n)
     ]
     assert guarded, "the note is not in the editor"
     assert all("input.wizard_preset() == 'auto'" in g for g in guarded)

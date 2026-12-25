@@ -838,7 +838,10 @@ def ecospace_wizard_server(
                 class_="text-muted small",
             ),
             (
-                ui.p(auto_preference_note(prefs), class_="text-muted small")
+                ui.p(
+                    auto_preference_note(prefs, habitat_types),
+                    class_="text-muted small",
+                )
                 if input.wizard_preset() == "auto"
                 else None
             ),
