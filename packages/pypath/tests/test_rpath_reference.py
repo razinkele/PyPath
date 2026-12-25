@@ -468,11 +468,10 @@ class TestForcingScenarios:
         "JuvFlatfish2",
         "AduFlatfish2",
     }
-    # Max relative error over 50 years. Measured after the M0 nudges were
-    # removed (#54): RK4 below 3e-4 for every group; AB below 0.0045 except
-    # Discards (0.041, AB's one-month lag on a pool fed by the catch).
-    STANZA_TOLERANCE = {"RK4": 1e-3, "AB": 0.01}
-    OTHER_TOLERANCE = {"RK4": 1e-3, "AB": 0.05}
+    # Max relative error over 50 years, each run compared by the rows its
+    # Rpath function writes (see the test). Measured for both methods: 4.8e-5
+    # with effort x2 and 3.1e-4 without fishing, on a stanza group each time.
+    TOLERANCE = 1e-3
     # Every group is compared. (Until the RK4 fast-group fix, RK4 held the
     # fast-turnover groups at baseline and AB's fast-equilibrium update left
     # out production, respiration and detritus flows, so Seabirds, Discards,
@@ -502,27 +501,34 @@ class TestForcingScenarios:
         assert scenario.stanzas is not None and scenario.stanzas.n_split == 4
         scenario.fishing.ForcedEffort = scenario.fishing.ForcedEffort * effort
         output = rsim_run(scenario, method=method, years=range(1, 51))
-        # rsim_run row 0 is the start; Rpath row m is the end of month m
-        pypath_biomass = output.out_Biomass[1:]
+        # rsim_run's row 0 is the start. Rpath's rk4_run writes a month's row
+        # after the step: rsim_run's next row. Its Adams_run writes the biomass
+        # the month started with, rsim_run's same row, except that by then
+        # SplitSetPred has put the stanza groups' new biomass in its place.
+        after_the_month = output.out_Biomass[1:]
+        before_the_month = output.out_Biomass[:-1]
 
         group_names = rpath_traj.columns[1:].tolist()
         assert group_names == list(scenario.params.spname[: len(group_names)])
-        n_months = min(len(rpath_traj), len(pypath_biomass))
+        n_months = min(len(rpath_traj), len(after_the_month))
 
         failures = []
         for col_idx, group_name in enumerate(group_names):
             if col_idx == 0 or group_name in self.KNOWN_GAPS[method]:
                 continue
             r = rpath_traj[group_name].to_numpy(dtype=float)[:n_months]
-            p = pypath_biomass[:n_months, col_idx]
-            error = float(np.max(np.abs(p - r) / r))
-            tol = (
-                self.STANZA_TOLERANCE[method]
-                if group_name in self.STANZA_GROUPS
-                else self.OTHER_TOLERANCE[method]
+            rows = (
+                after_the_month
+                if method == "RK4" or group_name in self.STANZA_GROUPS
+                else before_the_month
             )
-            if not error < tol:
-                failures.append(f"{group_name}: max error {error:.4f} >= {tol}")
+            p = rows[:n_months, col_idx]
+            error = np.abs(p - r) / r
+            if not error.max() < self.TOLERANCE:
+                failures.append(
+                    f"{group_name}: max error {error.max():.2e} in row "
+                    f"{int(np.argmax(error))} >= {self.TOLERANCE}"
+                )
         assert not failures, f"{method} effort x{effort:g}: " + "; ".join(failures)
 
 

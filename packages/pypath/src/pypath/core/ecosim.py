@@ -3014,7 +3014,12 @@ def rsim_run(
         Integration method, case-insensitive:
 
         - ``'RK4'`` (Runge-Kutta 4) and ``'AB'`` (Adams-Bashforth) step
-          EwE's and Rpath's monthly scheme (the parity paths);
+          EwE's and Rpath's monthly scheme (the parity paths). ``'AB'``
+          is Rpath's ``Adams_run``: the 2-step formula from the second
+          month on, an Euler step in the first, and the fast groups
+          half-way to their equilibrium in every month. Under the EwE rule
+          set, which has no Adams-Bashforth to follow, the first month is
+          one RK4 step instead;
         - ``'lsoda'`` (the choice for stiff models), ``'dop853'``,
           ``'radau'`` and ``'bdf'`` (``CONTINUOUS_METHODS``) solve the
           continuous Ecosim equations month by month with SciPy's
@@ -3157,8 +3162,11 @@ def rsim_run(
 
     out_biomass[0] = state
 
-    # History for Adams-Bashforth
+    # History for Adams-Bashforth, and how its first month, which has none,
+    # is taken: as Rpath's Adams_run under the Rpath rule set, as one RK4
+    # step under the EwE rule set (see the Adams-Bashforth branch below)
     derivs_history = []
+    _ab_rk4_first = bool(params_dict.get("RK4_FAST_EQUILIBRIUM", True))
 
     dt = 1.0 / 12.0  # Monthly timestep
     # Rpath integrates each month in RK4_STEPS sub-steps
@@ -3694,7 +3702,7 @@ def rsim_run(
         elif method.upper() == "AB" and _fast_ab is not None:
             # integrate_ab and its bookkeeping below, on the compiled derivative
             _ab_packed = _fast_ab.month(forcing_dict, _month_f, _month_link_f, 1, dt)
-            if month <= 1:
+            if month <= 1 and _ab_rk4_first:
                 state = _fast_ab.step(state, forcing_dict, _month_f, _month_link_f, dt)
                 new_deriv, _ = _fast_ab.deriv(state, _ab_packed)
                 new_deriv = np.nan_to_num(new_deriv, nan=0.0, posinf=1e6, neginf=-1e6)
@@ -3722,9 +3730,13 @@ def rsim_run(
             if len(derivs_history) > 1:
                 derivs_history.pop()
         elif method.upper() == "AB":
-            # Warmup: use RK4 for the first month to populate derivative history
-            # before switching to Adams-Bashforth 2-step (matching Rpath)
-            if month <= 1:
+            # The first month has no derivative history. Rpath's Adams_run
+            # starts from the derivative at the start state, which makes its
+            # first month the branch below on an empty history: an Euler step
+            # for the integrated groups, the fast ones half-way to equilibrium.
+            # The EwE rule set, which has no Adams-Bashforth of its own to
+            # follow, takes one RK4 step (it solves the fast groups inside).
+            if month <= 1 and _ab_rk4_first:
                 # Use one RK4 step then switch to AB2
                 old_state = state.copy()
                 # Mark parent integration method so RK4 instrumentation reports 'AB' for warmup

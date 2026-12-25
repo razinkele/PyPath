@@ -2209,12 +2209,14 @@ def _sanitize(v):
 
 
 @_njit
-def _ab_month(state, month_start, month, IV, FV, A1, A2, AI, RA, rates):
+def _ab_month(state, month_start, month, IV, FV, A1, A2, AI, RA, rates, rk4_first):
     """rsim_run's Adams-Bashforth month (integrate_ab and its bookkeeping).
 
-    Month 1 takes one RK4 step and stores the derivative of its end state;
-    later months take the 2-step Adams-Bashforth step on the stored one,
-    with Rpath's bounds, NoIntegrate groups at their equilibrium biomass.
+    The 2-step Adams-Bashforth step on the stored derivative, with Rpath's
+    bounds, NoIntegrate groups half-way to their equilibrium. Month 1 has no
+    stored derivative: it is an Euler step with the same bounds and
+    equilibrium (Rpath's first month), or, with ``rk4_first`` (the EwE rule
+    set), one RK4 step that stores the derivative of its end state.
     """
     n = len(state)
     nb = IV[I_NL] + IV[I_ND]
@@ -2225,7 +2227,7 @@ def _ab_month(state, month_start, month, IV, FV, A1, A2, AI, RA, rates):
     for i in range(n):
         if noint[i] != 0.0:
             any_ni = True
-    if month <= 1:
+    if month <= 1 and rk4_first:
         scratch_a = np.zeros((5, n))
         scratch_b = np.zeros((5, n))
         new = _rk4_month(
@@ -2240,11 +2242,16 @@ def _ab_month(state, month_start, month, IV, FV, A1, A2, AI, RA, rates):
             hist[i] = d[i]
         return new
     d = _sanitize(_deriv(state, IV, FV, A1, A2, AI, rates))
-    h = _sanitize(hist)
-    half = FV[F_DT] / 2.0
     new = np.empty(n)
-    for i in range(n):
-        new[i] = state[i] + half * (3.0 * d[i] - h[i])
+    if month <= 1:
+        step = FV[F_DT]
+        for i in range(n):
+            new[i] = state[i] + step * d[i]
+    else:
+        h = _sanitize(hist)
+        half = FV[F_DT] / 2.0
+        for i in range(n):
+            new[i] = state[i] + half * (3.0 * d[i] - h[i])
     for i in range(1, n):
         if bb[i] > 0:
             lo = bb[i] * 1e-15
@@ -2524,7 +2531,9 @@ def _run_months(
                 IV[I_HDEN_FROZEN] = 1
                 _deriv(month_start.copy(), IV, FV, A1, A2, AI, first)
                 IV[I_HDEN_FROZEN] = 0
-            state = _ab_month(state, month_start, month, IV, FV, A1, A2, AI, RA, rates)
+            state = _ab_month(
+                state, month_start, month, IV, FV, A1, A2, AI, RA, rates, RF[R_AB] == 1
+            )
         else:
             cbio[:] = 0.0
             state = _rk4_month(state, IV, FV, A1, A2, AI, first, last, cbio)
@@ -2898,7 +2907,9 @@ class CompiledRun:
         rf[R_START_YEAR] = int(scenario.start_year)
         rf[R_FS_Q] = 1
         rf[R_MO_UNSCALED] = int(bool(p.get("DETRITUS_MO_UNSCALED", False)))
-        rf[R_AB] = int(ab)
+        # 0 RK4; Adams-Bashforth with 1 an RK4 first month (the EwE rule
+        # set), 2 Rpath's first month
+        rf[R_AB] = (1 if p.get("RK4_FAST_EQUILIBRIUM", True) else 2) if ab else 0
         rf[R_CATCH_LOGMEAN] = int(bool(getattr(params, "CATCH_LOG_MEAN", False)))
         self.rf = rf
 

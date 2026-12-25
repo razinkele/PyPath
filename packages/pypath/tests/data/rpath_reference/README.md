@@ -33,8 +33,23 @@ This directory contains reference data extracted from the Rpath R package.
   and HandleSelf 0.5 on every link (`scrambleselfwt`, `handleselfwt`),
   mscramble 2, mhandle 1000, preyswitch 1, fishing effort x2 for every fleet
 
+- `biomass_ab_first_month.csv`: a five-group model without stanzas, two
+  years of Adams-Bashforth (24 monthly rows of `out_Biomass`), the crab's
+  other mortality 1.5 times its base in months 1 to 3: a run that is not at
+  balance in its first month. Used by `tests/test_rpath_ab_first_month.py`
+
 The baseline trajectories stay at equilibrium (flat to ~5e-5), so only the
 fishing scenarios exercise the dynamics.
+
+### Which month a row is
+
+Rpath's two run functions write a month's row at different moments.
+`rk4_run` writes it after the step: row m is the state after m months.
+`Adams_run` writes the biomass the month started with: row m is the state
+after m - 1 months, and row 1 is the start. One exception: by the time the
+row is written the stanza update has put the stanza groups' new biomass in
+its place, so in an Adams-Bashforth file the stanza groups are a month
+ahead of the other groups. `rsim_run`'s row 0 is the start for both methods.
 
 ## Generation
 Everything except the four fishing-scenario files:
@@ -51,6 +66,9 @@ Fishing-scenario files (`biomass_*_fishing*.csv`):
 - The 2026-01-12 versions scaled `forcing$ForcedEffort`, which `rsim.run` does
   not read, so they were baseline runs. Effort is in `fishing$ForcedEffort`.
 
+
+`ecosim/biomass_ab_first_month.csv` (Rpath 1.1.0, R 4.6.2, 2026-12-25):
+`Rscript scripts/extract_rpath_ab_first_month.R packages/pypath/tests/data/rpath_reference`
 
 `ecosim/suite_weights.csv` (Rpath 1.1.0):
 `Rscript -e 'library(Rpath); s <- rsim.params(rpath(REco.params), mscramble=2, mhandle=1000, preyswitch=1); write.csv(data.frame(from=s$PreyFrom, to=s$PreyTo, ppw=s$PredPredWeight, pyw=s$PreyPreyWeight), "packages/pypath/tests/data/rpath_reference/ecosim/suite_weights.csv", row.names=FALSE)'`

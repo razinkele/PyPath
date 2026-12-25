@@ -30,7 +30,9 @@ for (sc in names(scenarios)) {
     run <- rsim.run(sim, method = meth, years = 1:50)
     bio <- as.data.frame(run$out_Biomass)
     colnames(bio) <- sim$params$spname[seq_len(ncol(bio))]
-    # Rpath row m is the state at the end of month m
+    # rk4_run's row m is the state at the end of month m. Adams_run's row m
+    # is the state at its start, with the stanza groups already a month on
+    # (see "Which month a row is" in the reference README)
     out <- cbind(Month = seq_len(nrow(bio)), bio)
     file <- file.path(output_dir, "ecosim", sprintf("biomass_%s_fishing%s.csv", sc, methods[[meth]]))
     write.csv(out, file, row.names = FALSE)
