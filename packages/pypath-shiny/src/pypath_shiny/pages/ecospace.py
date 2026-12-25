@@ -139,6 +139,15 @@ FIELD_MAP = MapWidget("ecospace_field_map", **_MAP_OPTIONS)
 _MAPS = (GRID_MAP, HABITAT_MAP, EFFORT_MAP, BIOMASS_MAP, FIELD_MAP)
 
 
+def lattice_grid(nx: int, ny: int):
+    """The page's "Regular 2D Grid": nx x ny cells that stand for no place.
+
+    A lattice of equal square cells (``planar``), not a box of longitude and
+    latitude, whose cells a latitude would narrow.
+    """
+    return create_regular_grid(bounds=(0, 0, nx, ny), nx=nx, ny=ny, planar=True)
+
+
 def spatial_task_alert(task_state: TaskState) -> tuple[str, str, str]:
     """Map spatial run task state to Bootstrap alert class, icon, and message."""
     if task_state.status is TaskStatus.RUNNING:
@@ -1849,7 +1858,7 @@ def ecospace_server(
                 nx, ny = int(nx), int(ny)
 
                 # Create regular grid
-                new_grid = create_regular_grid(bounds=(0, 0, nx, ny), nx=nx, ny=ny)
+                new_grid = lattice_grid(nx, ny)
                 grid.set(new_grid)
                 # Results from a previous grid no longer match this geometry
                 _spatial_results.set(None)

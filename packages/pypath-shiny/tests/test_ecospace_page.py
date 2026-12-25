@@ -349,3 +349,20 @@ def test_dispersal_is_labelled_as_a_rate_per_year():
     assert "Dispersal Rate (per year)" in html
     assert "km²/month" not in html
     assert "advanced settings" not in html
+
+
+# --- the page's own grids ---
+
+
+def test_the_pages_regular_grid_is_a_lattice_of_equal_square_cells():
+    """It stands for no place, so its cells are not narrowed by a latitude:
+    read as longitude and latitude, thirty rows would reach 30 N."""
+    import numpy as np
+
+    from pypath_shiny.pages.ecospace import lattice_grid
+
+    grid = lattice_grid(4, 30)
+
+    assert grid.n_patches == 120
+    assert np.ptp(grid.patch_areas) == 0.0
+    assert len(set(grid.edge_lengths.values())) == 1, "square: one border length"
