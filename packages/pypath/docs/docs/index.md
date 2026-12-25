@@ -28,22 +28,24 @@ from source.
 ## Quick Example
 
 ```python
-from pypath import create_rpath_params, rpath, rsim_scenario, rsim_run
+from pypath import rpath, rsim_run
+from pypath.examples import example_ecosim_scenario, load_example_model
 
-# Create a simple 3-group model
-params = create_rpath_params(
-    groups=["Phytoplankton", "Zooplankton", "Detritus"],
-    types=[1, 0, 2],
-)
-# Set biomass, PB, QB, diet matrix...
+# One of the models shipped with PyPath: the Central Baltic Sea, 22 groups
+params = load_example_model("Central_Baltic")
 
-# Balance the model
+# Balance it (Ecopath)
 model = rpath(params)
+print(model.summary())
 
-# Run 50-year dynamic simulation (AB method matches Rpath)
-scenario = rsim_scenario(model, params, years=range(1, 51))
-output = rsim_run(scenario, method="AB")
+# Run 50 years with the example's own Ecosim settings (Ecosim)
+scenario = example_ecosim_scenario("Central_Baltic", years=range(1, 51))
+output = rsim_run(scenario)
+print(output.annual_Biomass[-1])  # the last year's mean biomass per group
 ```
+
+[Getting Started](getting-started.md) builds a model of your own from
+scratch.
 
 ## Recent developments
 
@@ -61,13 +63,15 @@ See [What's new since 1.0](whats-new.md) for the full summary.
 
 ### Loading EwE Database Models
 
+<!-- not run: needs an EwE database of your own -->
+
 ```python
 from pypath.io.ewemdb import ecosim_scenario_from_ewemdb
 from pypath import rsim_run
 
-# Load a complete scenario with all EwE settings
-scenario = ecosim_scenario_from_ewemdb("model.eweaccdb", scenario=16)
-output = rsim_run(scenario, method="AB")
+# Load a complete scenario with all EwE settings, by its number or name
+scenario = ecosim_scenario_from_ewemdb("model.eweaccdb", scenario=1)
+output = rsim_run(scenario)  # RK4, as EwE 6 integrates
 ```
 
 ## Key Features
@@ -76,11 +80,11 @@ output = rsim_run(scenario, method="AB")
 |---------|-------------|
 | **Ecopath** | Mass-balance food web modeling with multi-stanza support |
 | **Ecosim** | Dynamic simulation using foraging arena theory (RK4, Adams-Bashforth and continuous solvers; numba-compiled when numba is installed, EwE mediation included on RK4 and AB; runs with IBM groups compile the step but keep the month loop in Python) |
-| **Ecospace** | Spatially-explicit modeling on regular, hexagonal, irregular and SHYFEM mesh grids, with EwE's movement and habitat rules and water transport |
+| **Ecospace** | Spatially-explicit modeling on regular grids, grids of polygons read from a GIS file (irregular cells, or the hexagons the app draws) and SHYFEM meshes, with EwE's movement and habitat rules and water transport |
 | **IBM** | Individual-based groups coupled to Ecosim monthly (Wisconsin bioenergetics, temperature-dependent appetite, size-structured predation, visiting stocks) |
 | **Autofix** | Automatic crash diagnostics and parameter repair for simulation stability |
-| **State-Variable Forcing** | Data assimilation and prescribed scenarios |
-| **Diet Rewiring** | Adaptive foraging and prey switching |
+| **Forcing** | Biomass, mortality, recruitment, search rate, migration and prey availability prescribed by month (`adjust_forcing`) |
+| **Prey switching** | EwE's switching power per predator (`SwitchPower`) |
 | **Optimization** | Parameter calibration with differential evolution |
 | **Data Import/Export** | Native EwE 6.6+ databases (.eweaccdb) read & write, EwE databases in SQLite, EwE-F models, EcoBase, CSV, WoRMS/OBIS/FishBase/SeaLifeBase, EMODnet, SHYFEM |
 | **Time Series & Calibration** | SS fitting against observed biomass, catch, effort, fishing mortality |
@@ -104,8 +108,8 @@ functional response, including:
 - **Dynamic foraging time** — Rpath Ftime formula with 0.1 floor and 2.0 cap
 - **Fast equilibrium** — NoIntegrate groups track dynamic equilibrium via
   `biomeq = TotGain / (TotLoss / B)` with SORWT=0.5 smoothing
-- **Environmental forcing** — ForcedPrey, PP_forcing, and ForcedBio arrays
-  propagated through the simulation loop
+- **Forcing** — the ForcedPrey, ForcedSearch, ForcedMort and ForcedBio arrays
+  act in every month of the run
 
 ## Packages
 
