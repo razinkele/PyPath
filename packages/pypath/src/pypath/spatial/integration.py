@@ -1058,6 +1058,8 @@ def rsim_run_spatial(
         - out_Biomass: Total biomass (summed over patches) for compatibility
         - out_Biomass_spatial: Spatial biomass [n_months, n_groups+1, n_patches] (if spatial)
         - annual_Qlink and annual_QB: not computed on a grid (zeros)
+        - crash_year and crashed_groups: not checked on a grid (-1 and an
+          empty set)
         - Other outputs as per standard Ecosim
 
     Examples

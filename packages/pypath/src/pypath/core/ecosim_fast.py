@@ -1716,7 +1716,6 @@ class FastRK4:
 # arrays, as ``_month_forcing`` and ``_forced_fishing_rate`` read them).
 
 EPSILON = 1e-10
-CRASH_THRESHOLD = 1e-4
 
 # month tables (MT, 2-D float64, months x n)
 (
@@ -1784,8 +1783,9 @@ CRASH_THRESHOLD = 1e-4
     Q_LOWER,
     Q_BBASE,
     Q_ABHIST,
+    Q_CRASH,
     Q_N,
-) = range(15)
+) = range(16)
 
 # stanza ints (SI1: n_stanzas, rec_stanza, fixed, idx) and 2-D (SI2)
 (S_NST, S_REC, S_FIXED, S_IDX, S_I1N) = range(5)
@@ -2366,6 +2366,7 @@ def _run_months(
     stanza_idx = SI1[S_IDX]
     base_pred = SF1[S_BPRED]
     bref = RA[Q_BBASEREF]
+    crash_floor = RA[Q_CRASH]
     has_arena = IV[I_ARENA] != 0
     ff_rate = np.zeros(n)
     ff_repl = np.zeros(n)
@@ -2586,7 +2587,7 @@ def _run_months(
         if crash[0] < 0:
             low = False
             for i in range(1, NL + 1):
-                if state[i] < CRASH_THRESHOLD:
+                if state[i] < crash_floor[i]:
                     low = True
                     crashed[i] = 1
             if low:
@@ -2934,7 +2935,10 @@ class CompiledRun:
             raise _Unsupported("AB without Bbase")
         ra[Q_BBASE] = np.zeros(n) if bbase is None else np.asarray(bbase, dtype=float)
         ra[Q_ABHIST] = np.zeros(n)
+        # each group's crash floor, by rsim_run's rule (ecosim._crash_floor)
+        ra[Q_CRASH] = np.asarray(setup.crash_floor, dtype=float)
         for k in (
+            Q_CRASH,
             Q_BBASEREF,
             Q_FTADJ,
             Q_QBOPT,

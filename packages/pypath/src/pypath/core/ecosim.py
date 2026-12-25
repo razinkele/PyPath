@@ -534,9 +534,14 @@ class RsimOutput:
     end_state : RsimState
         Final state at end of simulation
     crash_year : int
-        Year of crash (-1 if no crash)
+        The year of the first month end at which a living group was below a
+        ten-thousandth of its base biomass (``CRASH_FRACTION``, the lower of
+        Rpath's SENSE_LIMIT); -1 when none was. The run goes on after it. A
+        group rarer than 1e-6 has crashed when it is at the 1e-10 at which
+        the run holds biomass.
     crashed_groups : set
-        Set of group indices that crashed (biomass < threshold)
+        The groups below that floor at that month end (Ecosim numbers, as
+        in ``params.spname``); later falls are not added.
     pred : np.ndarray
         Predator names for Qlink columns
     prey : np.ndarray
@@ -2098,6 +2103,31 @@ def _warn_forced_fishing_on_pools(scenario: RsimScenario) -> None:
         )
 
 
+#: A group has crashed when its biomass is below this fraction of its base
+#: biomass (the lower of Rpath's SENSE_LIMIT).
+CRASH_FRACTION = 1e-4
+
+
+def _crash_floor(base: np.ndarray) -> np.ndarray:
+    """The biomass below which each group counts as crashed.
+
+    ``base`` is the groups' base biomass (``B_BaseRef``; index 0 is
+    Outside). The result has its shape: a run sets ``crash_year`` to the
+    year of the first month end at which a living group is below its floor,
+    and ``crashed_groups`` to the groups below theirs at that month end.
+    Both month loops (Python and compiled) read this array.
+    """
+    # TODO(maintainer): the rule is yours to choose. This one is Rpath's
+    # lower sense limit, a ten-thousandth of the group's own base biomass.
+    base = np.asarray(base, dtype=float)
+    floor = CRASH_FRACTION * base
+    # The month loop holds biomass at EPSILON, so a group whose floor lies
+    # below that can never be seen under it: found at EPSILON it has crashed.
+    # A group that starts there has nowhere to fall and is never reported.
+    held_at = EPSILON * (1.0 + 1e-9)
+    return np.where(base > 10.0 * EPSILON, np.maximum(floor, held_at), 0.0)
+
+
 @dataclass
 class RunSetup:
     """The per-run inputs that ``rsim_run``'s paths share (``_run_setup``).
@@ -2111,6 +2141,8 @@ class RunSetup:
     off) and ``handling`` ``_ewe_handling_setup``'s ``(hden0, hden_start,
     cmco_qb)`` or None. ``params_dict["_hden"]`` is ``hden_start``, EwE's
     start value, before the run's start-of-run derivative advances it.
+    ``crash_floor`` is each group's biomass below which it has crashed
+    (``_crash_floor``).
     """
 
     params_dict: dict
@@ -2125,6 +2157,7 @@ class RunSetup:
     ftime: np.ndarray
     risk0: Optional[np.ndarray]
     handling: Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]]
+    crash_floor: np.ndarray
 
 
 def _without_stanza_forced_biomass(
@@ -2872,6 +2905,7 @@ def _run_setup(
         ftime=_ftime_current,
         risk0=_risk0,
         handling=_handling,
+        crash_floor=_crash_floor(np.asarray(params.B_BaseRef, dtype=float)),
     )
 
 
@@ -3379,7 +3413,7 @@ def rsim_run(
     _catch_log_mean = bool(getattr(params, "CATCH_LOG_MEAN", False))
     crash_year = -1
     crashed_groups = set()  # Track which groups have crashed
-    crash_threshold = 1e-4  # More reasonable threshold (0.0001 vs 0.000001)
+    crash_floor = setup.crash_floor[1 : params.NUM_LIVING + 1]
 
     # Initialize annual Qlink accumulator if links exist
     annual_qlink = (
@@ -4249,11 +4283,10 @@ def rsim_run(
             split_set_pred(stanzas_obj, stanza_state, state)
             stanza_biomass[month, stanza_idx] = state[stanza_idx]
 
-        # Check for crash (biomass < threshold)
-        # Use more reasonable threshold to avoid false alarms from numerical noise
+        # Check for crash: a living group below its floor (_crash_floor)
         if crash_year < 0:
             low_biomass_groups = np.where(
-                state[1 : params.NUM_LIVING + 1] < crash_threshold
+                state[1 : params.NUM_LIVING + 1] < crash_floor
             )[0]
             if len(low_biomass_groups) > 0:
                 # Record first crash year
