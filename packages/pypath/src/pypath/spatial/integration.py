@@ -1020,7 +1020,8 @@ def rsim_run_spatial(
     scenario : RsimScenario
         Simulation scenario (params, forcing, fishing, start state)
     method : str
-        Integration method (default: 'RK4')
+        Integration method, in any case (default: 'RK4'). A run on a grid
+        has RK4 only; without ``ecospace`` the name goes to ``rsim_run``.
         Currently only RK4 is implemented
     years : range, optional
         Years to simulate (default: use scenario years). As in ``rsim_run``
@@ -1207,8 +1208,8 @@ def _run_spatial(
     )
     from pypath.spatial.ecospace_params import SpatialState
 
-    # Validate method
-    if method != "RK4":
+    # Validate method (named in any case, as rsim_run takes it)
+    if not isinstance(method, str) or method.upper() != "RK4":
         raise ValueError(f"Only RK4 method implemented for spatial, got '{method}'")
 
     # Setup years range
