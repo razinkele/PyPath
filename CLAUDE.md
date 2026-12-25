@@ -126,7 +126,7 @@ In `.github/workflows/`:
 - `ci-shiny-smoke.yml` - the app's unit tests and a browser smoke test
 - `ci-auto-fix.yml` - after a failed CI run, reports the lint and format fixes ruff would make
 - `ci-performance-benchmarks.yml` - spatial benchmark gate
-- `integration-tests.yml` - weekly: the core tests marked `integration` or `slow`
+- `integration-tests.yml` - weekly: every core test but the benchmarks, with the extras installed
 - `shiny-browser-tests.yml` - weekly: the app's browser tests (`packages/pypath-shiny/tests/ui`)
 - `docs.yml` - builds the documentation strictly (pull requests) and deploys it (main)
 - `parity-audit.yml`, `parity-coverage.yml` - EwE table parity reports

@@ -1,21 +1,33 @@
-name: Integration and slow tests (weekly)
+name: Whole core suite with the extras (weekly)
 
-# The core tests the CI test job deselects:
-# - those marked `integration`, which read the EwE databases in Data/ or call
+# Every core test but the benchmarks, with the package's extras installed.
+# That is what the CI test job does not run:
+# - tests marked `integration`, which read the EwE databases in Data/ or call
 #   a live service (EcoBase, WoRMS, OBIS, FishBase): a slow server must not
 #   fail a build or a release;
-# - those marked `slow` (long Ecosim, Ecospace, Monte Carlo and optimisation
-#   runs), which would lengthen every push.
-# This run keeps both exercised. packages/pypath/tests/
-# test_workflow_test_selection.py checks that the two jobs together leave no
-# test out.
+# - tests marked `slow` (long Ecosim, Ecospace, Monte Carlo and calibration
+#   runs), which would lengthen every push;
+# - tests that need an optional library (geopandas, pyarrow, networkx, plotly,
+#   pyworms, pyobis). The CI job tests the bare install, so there they skip;
+#   with the extras 58 more tests ran when this was written.
+# The unmarked tests were run here with these extras and no network at all,
+# and passed; every attempt to open a connection or look up a name was
+# logged, and the only ones were the process pools' own local sockets. So
+# none of them calls a live service.
+# packages/pypath/tests/test_workflow_test_selection.py checks that this job
+# chooses every test the CI job chooses, and that the two leave no test out.
+#
+# Still skipped here, for want of something no extra brings: the tests of the
+# EwE-F HDF5 reader (h5py), of the optimiser (scikit-optimize) and of NetCDF
+# files (netCDF4), and those that read databases kept out of the repository.
+# The list of skipped tests is printed at the end of the run.
 #
 # It does not gate merges: it runs on a schedule, by hand, and on a pull
 # request only when that request changes this file. A red run is a signal to
 # look, and a live service being down is one possible cause.
 #
 # Left out:
-# - tests also marked `benchmark`: they assert CPU-time ratios, which a shared
+# - tests marked `benchmark`: they assert CPU-time ratios, which a shared
 #   runner cannot hold steady;
 # - tests/test_biodata_integration.py: about 50 tests that each call WoRMS,
 #   OBIS or FishBase. On a GitHub runner WoRMS starts refusing connections
@@ -42,7 +54,7 @@ concurrency:
 
 jobs:
   integration:
-    name: Integration and slow tests
+    name: Whole core suite with the extras
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -61,15 +73,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y mdbtools
 
-      # The extras the marked tests import: maps (spatial), the WoRMS, OBIS
+      # The extras the tests import: maps (spatial), the WoRMS, OBIS
       # and FishBase clients (biodata) and plotting (interactive).
       - name: Install pypath with the extras the tests use
         run: |
           python -m pip install --upgrade pip
           pip install -e 'packages/pypath[dev,spatial,biodata,interactive]'
 
-      - name: Run integration and slow tests
+      - name: Run every test but the benchmarks
         run: |
-          pytest packages/pypath/tests -m "(integration or slow) and not benchmark" \
+          pytest packages/pypath/tests -m "not benchmark" \
             --ignore=packages/pypath/tests/test_biodata_integration.py \
             -q --disable-warnings --durations=15 -rs
