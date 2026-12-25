@@ -2059,6 +2059,48 @@ def _without_stanza_forced_biomass(
     return out, [note]
 
 
+def _notes_on_unapplied_options(scenario: RsimScenario) -> List[str]:
+    """Notes on what the scenario carries and a run does not apply.
+
+    A run reads the scenario's forcing and fishing matrices. What
+    ``set_parameter_ramp``, ``set_environmental_forcing`` and
+    ``set_recruitment_model`` store on the scenario is not among them, so
+    it changes no run by itself: a ramp and an environmental forcing have
+    no way into a run, and a recruitment model acts only through the
+    recruitment multipliers it was written into
+    (``apply_recruitment_to_forcing``). Each such option is named in a
+    warning, and the notes go with the run's output.
+    """
+    notes = []
+    ramps = getattr(scenario, "ramps", None)
+    if ramps:
+        names = ", ".join(f"{group}.{parameter}" for group, parameter in ramps)
+        notes.append(
+            f"The parameter ramps ({names}) are not applied: a run reads the "
+            "scenario's forcing and fishing matrices only. Write a ramp's "
+            "values into them (adjust_forcing, adjust_fishing) for it to act"
+        )
+    forcings = getattr(scenario, "_environmental_forcings", None)
+    if forcings:
+        names = ", ".join(str(name) for name in forcings)
+        notes.append(
+            f"The environmental forcings ({names}) are not applied: a run "
+            "reads the scenario's forcing and fishing matrices only. Write "
+            "their factors into them (adjust_forcing) for them to act"
+        )
+    models = getattr(scenario, "_recruitment_models", None)
+    if models and np.all(np.asarray(scenario.forcing.ForcedRecs) == 1.0):
+        names = ", ".join(str(name) for name in models)
+        notes.append(
+            f"The recruitment models ({names}) are not applied: they act "
+            "through the recruitment multipliers, which are all 1. Write "
+            "them in with apply_recruitment_to_forcing, month by month"
+        )
+    for note in notes:
+        warnings.warn(note, UserWarning, stacklevel=3)
+    return notes
+
+
 def _run_setup(
     scenario: RsimScenario, years: Optional[range] = None, *, mediation=None
 ) -> RunSetup:
@@ -3129,6 +3171,7 @@ def rsim_run(
             )
 
     scenario, _run_notes = _without_stanza_forced_biomass(scenario)
+    _run_notes = _run_notes + _notes_on_unapplied_options(scenario)
     setup = _run_setup(scenario, years, mediation=mediation)
     params = scenario.params
     fishing_obj = scenario.fishing

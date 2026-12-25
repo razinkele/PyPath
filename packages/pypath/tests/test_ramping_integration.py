@@ -1,4 +1,12 @@
-"""Integration tests for ramping within Ecosim simulations."""
+"""Ramps registered on an Ecosim scenario.
+
+``set_parameter_ramp`` stores a ramp and ``get_parameter_value`` evaluates
+it. A run does not apply a registered ramp: it reads the scenario's forcing
+and fishing matrices only, warns, and puts a note on its output. Six tests
+here used to run a scenario with ramps and assert only that there was
+output, under names such as "ramp affects biomass". They are one test now,
+which states what happens.
+"""
 
 from __future__ import annotations
 
@@ -10,43 +18,36 @@ import pytest
 from pypath.core.ecosim import rsim_run
 from pypath.core.ramping import LinearRamp, PolynomialRamp, SplineRamp, StepwiseRamp
 
+REGISTERED_RAMPS = {
+    "fishing mortality ramped up": [("Fish", "M2", LinearRamp(0, 1.0, 10, 3.0))],
+    "growth ramped up": [("Zoo", "K", LinearRamp(0, 0.3, 10, 1.0))],
+    "two ramps at once": [
+        ("Fish", "M2", LinearRamp(0, 0.1, 10, 0.3)),
+        ("Zoo", "K", PolynomialRamp(0, 0.5, 10, 1.0, degree=2)),
+    ],
+    "management transition": [("Fish", "M2", LinearRamp(0, 0.5, 10, 2.0))],
+    "fishing ramped down": [("Fish", "M2", LinearRamp(0, 2.0, 10, 0.1))],
+    "flat ramp": [("Zoo", "K", LinearRamp(0, 1.0, 10, 1.0))],
+}
+
 
 class TestRampingInEcosim:
-    """Test ramping effects within actual Ecosim simulations."""
+    """What a run does with ramps registered on its scenario, and ramp values."""
 
-    def test_fishing_mortality_ramp_affects_biomass(self, spatial_scenario):
-        """Ramped fishing mortality affects biomass trajectory."""
+    @pytest.mark.parametrize("case", list(REGISTERED_RAMPS))
+    def test_a_run_does_not_apply_a_registered_ramp(self, spatial_scenario, case):
+        """The run is the plain run, and it says so."""
         scenario, _ = spatial_scenario
+        plain = rsim_run(scenario)
 
-        # Ramp fishing mortality from low to high over 10 years
-        ramp = LinearRamp(t0=0, v0=1.0, t1=10, v1=3.0)
-        scenario.set_parameter_ramp("Fish", "M2", ramp)
+        for group, parameter, ramp in REGISTERED_RAMPS[case]:
+            scenario.set_parameter_ramp(group, parameter, ramp)
+        with pytest.warns(UserWarning, match="ramps.*not applied"):
+            result = rsim_run(scenario)
 
-        # Run simulation - should complete without error
-        result = rsim_run(scenario)
-
-        # Verify output is valid
-        assert result.out_Biomass.shape[0] > 0, "No timesteps in output"
-        assert not np.any(np.isnan(result.out_Biomass)), "NaN values in output"
-        assert result.annual_Biomass.shape[0] > 0, "No annual data"
-
-    def test_growth_parameter_ramp_affects_growth(self, spatial_scenario):
-        """Ramped growth parameter K affects growth rate."""
-        scenario, _ = spatial_scenario
-
-        # Ramp K from low to high - lower K means resource limitation
-        ramp = LinearRamp(t0=0, v0=0.3, t1=10, v1=1.0)
-        scenario.set_parameter_ramp("Zoo", "K", ramp)
-
-        # Run simulation
-        result = rsim_run(scenario)
-
-        # Verify growth changes over time
-        # Growth should accelerate as K increases
-
-        # With increasing K, biomass should be higher in later years
-        assert result.annual_Biomass.shape[0] > 0
-        assert not np.any(np.isnan(result.annual_Biomass))
+        assert np.array_equal(result.out_Biomass, plain.out_Biomass)
+        assert len(result.notes) == 1
+        assert not np.any(np.isnan(result.out_Biomass))
 
     def test_polynomial_ramp_smoother_than_linear(self, spatial_scenario):
         """Polynomial ramp creates smoother transitions than linear."""
@@ -69,24 +70,6 @@ class TestRampingInEcosim:
         assert abs(poly_derivs[-1]) < abs(linear_derivs[-1]), (
             "Poly should ramp down more gradually"
         )
-
-    def test_multiple_simultaneous_ramps(self, spatial_scenario):
-        """Multiple parameters ramping simultaneously."""
-        scenario, _ = spatial_scenario
-
-        # Ramp different parameters at same time
-        ramp_M2 = LinearRamp(0, 0.1, 10, 0.3)
-        ramp_K = PolynomialRamp(0, 0.5, 10, 1.0, degree=2)
-
-        scenario.set_parameter_ramp("Fish", "M2", ramp_M2)
-        scenario.set_parameter_ramp("Zoo", "K", ramp_K)
-
-        # Run simulation - should complete without error
-        result = rsim_run(scenario)
-
-        # Verify output is reasonable
-        assert result.out_Biomass.shape[0] > 0
-        assert not np.any(np.isnan(result.out_Biomass))
 
     def test_ramp_parameter_outside_range(self, spatial_scenario):
         """Ramp parameters outside simulation range."""
@@ -137,58 +120,10 @@ class TestRampingScenarioWorkflows:
         assert before == pytest.approx(1.0)
         assert after == pytest.approx(0.0)
 
-    def test_gradual_management_transition(self, spatial_scenario):
-        """Gradual management transition over 10 years."""
-        scenario, _ = spatial_scenario
-
-        # Transition fishing strategy over 10 years
-        ramp = LinearRamp(t0=0, v0=0.5, t1=10, v1=2.0)
-        scenario.set_parameter_ramp("Fish", "M2", ramp)
-
-        # Run simulation
-        result = rsim_run(scenario)
-
-        # Verify simulation completed successfully
-        assert result.out_Biomass.shape[0] > 0
-        assert not np.any(np.isnan(result.out_Biomass))
-
-    def test_recovery_after_crash(self, spatial_scenario):
-        """Ramp fishing down after detecting crash."""
-        scenario, _ = spatial_scenario
-
-        # High fishing initially, then reduced recovery period
-        ramp = LinearRamp(t0=0, v0=2.0, t1=10, v1=0.1)
-        scenario.set_parameter_ramp("Fish", "M2", ramp)
-
-        # Run simulation
-        result = rsim_run(scenario)
-
-        # Biomass should increase in later years as fishing decreases
-        assert result.out_Biomass.shape[0] > 0
-
 
 class TestRampingPerformance:
     """Performance tests for ramping."""
 
-    def test_ramp_overhead_minimal(self, spatial_scenario):
-        """Verify ramping adds minimal overhead."""
-        scenario, _ = spatial_scenario
-
-        # Time without ramping
-        result_no_ramp = rsim_run(scenario)
-
-        # Add minimal ramp
-        ramp = LinearRamp(0, 1.0, 10, 1.0)  # Flat ramp
-        scenario.set_parameter_ramp("Zoo", "K", ramp)
-
-        # Time with ramping
-        result_with_ramp = rsim_run(scenario)
-
-        # Both should produce valid results
-        assert result_no_ramp.out_Biomass.shape == result_with_ramp.out_Biomass.shape
-        assert not np.any(np.isnan(result_with_ramp.out_Biomass))
-
-    @pytest.mark.slow  # wall-clock threshold; flaky on shared CI runners
     def test_ramp_evaluation_batch_performance(self):
         """10k evaluations should complete in < 1ms."""
         ramp = LinearRamp(0, 0.1, 10, 0.5)

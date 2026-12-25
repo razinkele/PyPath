@@ -2,8 +2,14 @@
 
 This module provides automatic patching of the RsimScenario class to support
 environmental forcing mechanisms (Week 2 Tasks 2.1-2.3). When imported, it
-automatically adds methods to RsimScenario for managing and applying
-environmental forcings during ecosystem simulations.
+automatically adds methods to RsimScenario for keeping environmental
+forcings on a scenario and evaluating them.
+
+A run does not apply a registered forcing: it reads the scenario's forcing
+and fishing matrices only, and names the forcings it left out in a warning
+and in ``RsimOutput.notes``. For a forcing to act, evaluate it
+(``apply_environmental_forcing``, ``get_forcing_trajectory``) and write the
+factors into those matrices, for example with ``adjust_forcing``.
 
 The patching adds the following methods to RsimScenario:
 - set_environmental_forcing: Register an environmental forcing
@@ -40,8 +46,9 @@ logger = logging.getLogger(__name__)
 def add_environmental_forcing_support() -> None:
     """Auto-patch RsimScenario with environmental forcing methods.
 
-    This function adds six new methods to RsimScenario class to enable
-    management and application of environmental forcings during simulation.
+    This function adds six new methods to RsimScenario class to keep
+    environmental forcings on a scenario and evaluate them. A run does not
+    apply them (see the module docstring).
     The patching happens at module import time and is non-destructive—it
     does not override existing methods.
 
@@ -93,8 +100,9 @@ def add_environmental_forcing_support() -> None:
     ) -> None:
         """Register an environmental forcing with the scenario.
 
-        Stores the forcing object for later retrieval and application during
-        simulation. Can override existing forcings with the same name.
+        Stores the forcing object for later retrieval and evaluation. A run
+        does not apply it (see the module docstring). Can override existing
+        forcings with the same name.
 
         Parameters
         ----------
@@ -236,11 +244,8 @@ def add_environmental_forcing_support() -> None:
         """Evaluate all active environmental forcings at a given time.
 
         Computes scaling factors for all registered forcings at the specified
-        time point. Results are used by deriv_vector() to modify ecosystem
-        dynamics (growth rates, recruitment, mortality, etc.).
-
-        This method is typically called during integration steps to get current
-        forcing values based on time-dependent environmental conditions.
+        time point. Nothing in a run calls this: the factors are for the
+        caller to write into the scenario's forcing matrices.
 
         Parameters
         ----------
@@ -274,7 +279,7 @@ def add_environmental_forcing_support() -> None:
         - Returned factors are not combined; caller decides aggregation
         - Empty dict is returned if no forcings registered (safe)
         - Non-numeric time values will raise TypeError
-        - Used in deriv_vector to scale rates by forcing factors
+        - Not used by a run (see the module docstring)
         """
         # Validate input
         try:
