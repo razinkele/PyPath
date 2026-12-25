@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from pypath.core.constants import EWE_MISSING
 from pypath.core.ecopath import Rpath, rpath
 from pypath.core.params import RpathParams
 from pypath.core.sampling import SampleContainer
@@ -76,11 +77,9 @@ class EnsembleResult:
     Examples
     --------
     >>> from pypath.core.ensemble import run_ensemble_rpath
-    >>> from pypath.core.params import create_rpath_params
-    >>> from pypath.io.ewemdb import read_ewe_samples
-    >>> params = create_rpath_params("model.csv")
-    >>> samples = read_ewe_samples("model.eweaccdb", n_replicates=100)
-    >>> result = run_ensemble_rpath(params, samples, random_seed=42)
+    >>> # params: the model's RpathParams; container: a SampleContainer
+    >>> # holding 100 replicates (see run_ensemble_rpath)
+    >>> result = run_ensemble_rpath(params, container, random_seed=42)
     >>> result.n_replicates
     100
     >>> bio_ci = result.confidence_interval("Cod", "biomass", alpha=0.05)
@@ -420,8 +419,8 @@ def run_ensemble_rpath(
     eco_area : float, optional
         Area of ecosystem in km² (default: 1.0).
     random_seed : int, optional
-        Random seed for reproducibility. If provided, stored in result
-        but doesn't affect deterministic replicate application.
+        The seed the samples were drawn with, to keep with the result. It
+        is recorded only: nothing is drawn here.
     verbose : bool, optional
         If True, print progress for each replicate (default: False).
 
@@ -439,27 +438,55 @@ def run_ensemble_rpath(
 
     Notes
     -----
-    The ensemble is run sequentially. Each replicate applies samples to
-    a deep copy of base_params before calling rpath(). Groups with samples
-    have their Biomass, PB, QB, and EE values overwritten; groups without
-    samples retain their base_params values.
+    The ensemble is run sequentially. Each replicate applies its samples
+    to a deep copy of base_params before calling rpath():
+
+    - a group sample gives the group's Biomass, PB, QB and EE, except where
+      it holds NaN or EwE's -9999 ("not an input"): that parameter stays
+      the model's own, the unknown the balance finds;
+    - a diet sample gives a predator's fraction of one prey. A predator
+      that imports part of its diet then imports what its prey leave of
+      the total its diet had (1 for a whole diet);
+    - a catch sample gives a group's landings by a fleet.
+
+    What has no sample keeps its base_params value. Samples that name a
+    group or fleet the model does not have are left out and reported once
+    in the log. Nothing is drawn here (the samples are drawn beforehand),
+    so NumPy's random state is not touched; ``random_seed`` is recorded
+    with the result.
 
     Example
     -------
-    >>> from pypath.io.ewemdb import read_ewe_samples
-    >>> params = create_rpath_params(...)
-    >>> sample_container = read_ewe_samples("model.eweaccdb")
+    >>> import numpy as np
+    >>> from pypath.core.sampling import EcopathGroupSample, SampleContainer
+    >>> sample_container = SampleContainer(n_replicates=3)
+    >>> sample_container.add_group_sample(
+    ...     EcopathGroupSample(
+    ...         group_name="Cod",
+    ...         biomass_samples=np.array([1.8, 2.0, 2.3]),
+    ...         pb_samples=np.array([0.9, 1.0, 1.1]),
+    ...         qb_samples=np.array([4.6, 5.0, 5.2]),
+    ...         ee_samples=np.full(3, np.nan),  # left for the balance
+    ...     )
+    ... )
     >>> ensemble_result = run_ensemble_rpath(
     ...     params, sample_container, eco_name="Baltic Sea"
     ... )
     >>> ci = ensemble_result.confidence_interval("Cod", "biomass")
     >>> print(f"95% CI for Cod biomass: {ci[0]:.3f} - {ci[1]:.3f} t/km²")
+
+    The parameter sets EwE's Ecosampler recorded in a database are read by
+    ``pypath.io.ewemdb.read_ewe_samples``.
     """
     if not sample_container.group_samples:
         raise ValueError("sample_container has no group samples")
 
-    if random_seed is not None:
-        np.random.seed(random_seed)
+    unknown = _names_not_in_the_model(base_params, sample_container)
+    if unknown:
+        logger.warning(
+            "Samples name what the model does not have; they are left out: %s",
+            ", ".join(unknown),
+        )
 
     replicate_models: List[Rpath] = []
     replicate_params_list: List[RpathParams] = []
@@ -673,14 +700,59 @@ def ensemble_statistics(ensemble_result: EnsembleResult) -> Dict[str, Any]:
     }
 
 
+_GROUP_PARAMETERS = (
+    ("Biomass", "biomass_samples"),
+    ("PB", "pb_samples"),
+    ("QB", "qb_samples"),
+    ("EE", "ee_samples"),
+)
+
+
+def _held(value) -> Optional[float]:
+    """A sampled value, or None where the sample holds none.
+
+    None for NaN and for EwE's placeholder (-9999): in a recorded sample it
+    marks a parameter that is not an input of the model, the one the
+    balance finds.
+    """
+    value = float(value)
+    if np.isnan(value) or value == EWE_MISSING:
+        return None
+    return value
+
+
+def _names_not_in_the_model(
+    params: RpathParams, sample_container: SampleContainer
+) -> List[str]:
+    """What the container's samples name and the model does not have."""
+    groups = set(params.model["Group"])
+    predators = set(params.diet.columns) - {"Group"}
+    prey = set(params.diet["Group"])
+    columns = set(params.model.columns)
+    unknown = [
+        f"group '{name}'"
+        for name in sample_container.group_samples
+        if name not in groups
+    ]
+    for predator, prey_name in sample_container.diet_samples:
+        if predator not in predators:
+            unknown.append(f"predator '{predator}'")
+        if prey_name not in prey:
+            unknown.append(f"prey '{prey_name}'")
+    for group, fleet in sample_container.catch_samples:
+        if group not in groups:
+            unknown.append(f"group '{group}'")
+        if fleet not in columns:
+            unknown.append(f"fleet '{fleet}'")
+    return list(dict.fromkeys(unknown))
+
+
 def _apply_replicate_to_params(
     params: RpathParams, sample_container: SampleContainer, rep_idx: int
 ) -> None:
     """Apply samples from a specific replicate to RpathParams in-place.
 
-    Internal helper function that overwrites Biomass, PB, QB, EE for groups
-    that have samples in the sample container. Called once per replicate
-    during ensemble run.
+    Internal helper, called once per replicate during an ensemble run.
 
     Parameters
     ----------
@@ -694,30 +766,65 @@ def _apply_replicate_to_params(
 
     Notes
     -----
-    This function modifies params.model DataFrame in-place by setting:
-    - Group's Biomass to sample_container.group_samples[Group].biomass_samples[rep_idx]
-    - Group's PB to sample_container.group_samples[Group].pb_samples[rep_idx]
-    - Group's QB to sample_container.group_samples[Group].qb_samples[rep_idx]
-    - Group's EE to sample_container.group_samples[Group].ee_samples[rep_idx]
+    Written into ``params``:
 
-    Groups without samples are not modified.
+    - a group's Biomass, PB, QB and EE, where the sample holds a value. NaN
+      and EwE's -9999 ("not an input") leave the model's own entry, which
+      for such a parameter is the unknown the balance finds;
+    - a diet link's fraction, for each (predator, prey) sample. The other
+      links of the predator stay. A predator that imports part of its diet
+      then imports what its prey leave of the total its diet had (1 for a
+      whole diet), since a recorded sample lists the prey and not the
+      import; a predator without import gets none;
+    - a group's landings by a fleet, for each (group, fleet) sample.
+
+    A sample that names a group or fleet the model does not have is left
+    out; ``run_ensemble_rpath`` reports those names once.
 
     Warning
     -------
     This is an internal utility; users should call run_ensemble_rpath()
     instead of using this directly.
     """
+    model, diet = params.model, params.diet
+
     for group_name, sample in sample_container.group_samples.items():
-        # Find group in model DataFrame
-        mask = params.model["Group"] == group_name
+        mask = model["Group"] == group_name
         if not mask.any():
-            logger.warning(f"Group '{group_name}' not found in params")
             continue
+        idx = model.index[mask][0]
+        for column, samples_of in _GROUP_PARAMETERS:
+            value = _held(getattr(sample, samples_of)[rep_idx])
+            if value is not None:
+                model.loc[idx, column] = value
 
-        idx = params.model.index[mask][0]
+    # What each predator's diet summed to, import included, before sampling
+    totals: Dict[str, float] = {}
+    for (predator, prey), sample in sample_container.diet_samples.items():
+        rows = diet.index[diet["Group"] == prey]
+        if predator not in diet.columns or predator == "Group" or len(rows) == 0:
+            continue
+        value = _held(sample.diet_fraction_samples[rep_idx])
+        if value is None:
+            continue
+        if predator not in totals:
+            totals[predator] = float(np.nansum(diet[predator].to_numpy(dtype=float)))
+        diet.loc[rows[0], predator] = value
+    import_rows = diet.index[diet["Group"] == "Import"]
+    if len(import_rows) > 0:
+        import_row = import_rows[0]
+        for predator, total in totals.items():
+            imported = diet.loc[import_row, predator]
+            if pd.isna(imported) or float(imported) <= 0:
+                continue
+            eaten = diet.loc[diet.index != import_row, predator]
+            eaten = float(np.nansum(eaten.to_numpy(dtype=float)))
+            diet.loc[import_row, predator] = max(0.0, total - eaten)
 
-        # Overwrite with sample values
-        params.model.loc[idx, "Biomass"] = float(sample.biomass_samples[rep_idx])
-        params.model.loc[idx, "PB"] = float(sample.pb_samples[rep_idx])
-        params.model.loc[idx, "QB"] = float(sample.qb_samples[rep_idx])
-        params.model.loc[idx, "EE"] = float(sample.ee_samples[rep_idx])
+    for (group_name, fleet), sample in sample_container.catch_samples.items():
+        mask = model["Group"] == group_name
+        if fleet not in model.columns or not mask.any():
+            continue
+        value = _held(sample.catch_samples[rep_idx])
+        if value is not None:
+            model.loc[model.index[mask][0], fleet] = value
