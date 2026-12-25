@@ -1,15 +1,28 @@
-"""Centralized logging configuration for PyPath Shiny app.
+"""Logging configuration for the PyPath Shiny app.
 
-Import-time side effects are deliberately avoided: call `configure_logging()`
-once from the application entry point. Library code should only ever do
-`logger = logging.getLogger(__name__)`.
+Importing this module has no side effects: :func:`configure_logging` is
+called where the app is made (``pypath_shiny.app``, on import: a server
+imports that module and never calls its ``main()``). Every other module only
+does ``logger = logging.getLogger(__name__)``.
+
+The records written are those of the app's pages and services
+(``pypath_shiny.*``), of the library (``pypath.*``) and of ``app.py``
+(``pypath_app``); other packages keep Python's default (warnings only).
 """
 
 import logging
+import os
 import sys
 from pathlib import Path
 
 APP_LOGGER_NAME = "pypath_app"
+
+#: The loggers the app writes the records of.
+LOGGER_NAMES = ("pypath_shiny", "pypath", APP_LOGGER_NAME)
+_LIBRARY_LOGGER_NAME = "pypath"
+
+#: Environment variable with the console level of a served app (e.g. DEBUG).
+LOG_LEVEL_VARIABLE = "PYPATH_SHINY_LOG_LEVEL"
 
 _FORMAT = (
     "%(asctime)s - %(name)s - %(levelname)s - %(filename)s:%(lineno)d - %(message)s"
@@ -21,43 +34,80 @@ _DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 logger = logging.getLogger(APP_LOGGER_NAME)
 
 
+class _ConsoleHandler(logging.StreamHandler):
+    """Writes to what ``sys.stderr`` is when a record comes.
+
+    A server keeps the process's standard error as the app's log. The
+    stream is looked up at each record, as Python's own last-resort handler
+    does, so a stream replaced later (a test's capture) is still followed.
+    """
+
+    def __init__(self) -> None:
+        logging.Handler.__init__(self)
+
+    @property
+    def stream(self):
+        return sys.stderr
+
+
+def level_from_environment() -> int:
+    """The console level asked for in the environment; INFO without one.
+
+    ``PYPATH_SHINY_LOG_LEVEL`` holds a level's name (``DEBUG``, ``WARNING``,
+    ...), in either case. Anything else gives INFO.
+    """
+    name = os.environ.get(LOG_LEVEL_VARIABLE, "").strip().upper()
+    return logging.getLevelNamesMapping().get(name, logging.INFO)
+
+
+def _remove_own_handlers(target: logging.Logger) -> None:
+    """Take off the handlers an earlier configure_logging() attached."""
+    for handler in list(target.handlers):
+        if getattr(handler, "_pypath_shiny", False):
+            target.removeHandler(handler)
+            if isinstance(handler, logging.FileHandler):
+                handler.close()
+
+
 def configure_logging(
-    level: int = logging.INFO,
+    level: int | None = None,
     log_dir: Path | str | None = None,
     to_file: bool = True,
 ) -> logging.Logger:
-    """Attach console (and optionally file) handlers to the app logger.
+    """Attach console (and optionally file) handlers to the app's loggers.
 
-    Safe to call more than once: existing handlers are cleared first, so
-    repeated calls do not duplicate log lines.
+    Safe to call more than once: the handlers of an earlier call are taken
+    off first, so repeated calls do not duplicate log lines.
 
     Parameters
     ----------
-    level : int
-        Level for the console handler.
+    level : int, optional
+        Level for the console handler. Defaults to
+        :func:`level_from_environment` (INFO unless the environment says
+        otherwise).
     log_dir : Path or str, optional
         Directory for the log file. Defaults to a `logs/` directory beside the
         package.
     to_file : bool
-        Whether to also write to a rotating-free plain log file.
+        Whether to also write a plain log file, at the DEBUG level for the
+        app's own records. The library's stay at the console level: its
+        derivative logs at DEBUG inside the integration loop.
 
     Returns
     -------
     logging.Logger
-        The configured application logger.
+        The application logger (``pypath_app``).
     """
-    logger = logging.getLogger(APP_LOGGER_NAME)
-    logger.setLevel(logging.DEBUG)
-    for handler in list(logger.handlers):
-        logger.removeHandler(handler)
-
+    if level is None:
+        level = level_from_environment()
     formatter = logging.Formatter(_FORMAT, datefmt=_DATE_FORMAT)
 
-    console_handler = logging.StreamHandler(sys.stdout)
+    handlers: list[logging.Handler] = []
+    console_handler = _ConsoleHandler()
     console_handler.setLevel(level)
-    console_handler.setFormatter(formatter)
-    logger.addHandler(console_handler)
+    handlers.append(console_handler)
 
+    file_error = None
     if to_file:
         directory = Path(log_dir) if log_dir else Path(__file__).parent.parent / "logs"
         try:
@@ -68,12 +118,25 @@ def configure_logging(
                 directory / "pypath_app.log", encoding="utf-8"
             )
             file_handler.setLevel(logging.DEBUG)
-            file_handler.setFormatter(formatter)
-            logger.addHandler(file_handler)
+            handlers.append(file_handler)
         except OSError as e:
-            logger.warning("Could not create log directory '%s': %s", directory, e)
+            file_error = (directory, e)
 
-    return logger
+    lowest = min(handler.level for handler in handlers)
+    for handler in handlers:
+        handler.setFormatter(formatter)
+        handler._pypath_shiny = True
+    for name in LOGGER_NAMES:
+        target = logging.getLogger(name)
+        _remove_own_handlers(target)
+        for handler in handlers:
+            target.addHandler(handler)
+        target.setLevel(level if name == _LIBRARY_LOGGER_NAME else lowest)
+
+    app_logger = logging.getLogger(APP_LOGGER_NAME)
+    if file_error is not None:
+        app_logger.warning("Could not create log directory '%s': %s", *file_error)
+    return app_logger
 
 
 def get_logger(name: str = None) -> logging.Logger:
