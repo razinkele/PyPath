@@ -503,7 +503,7 @@ class TestExportModelToEwe:
 
         export_model_to_ewe(model, str(outpath), backend="csv")
 
-        assert "lossy" in caplog.text.lower()
+        assert "multi-stanza structure and pedigree" in caplog.text
 
 
 class TestCsvBundleEcosimSettings:

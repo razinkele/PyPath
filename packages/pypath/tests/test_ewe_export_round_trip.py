@@ -6,6 +6,7 @@ that is every Linux install. Nothing could read the bundle, so no test
 ever compared an export with the model it came from. These do.
 """
 
+import io
 import warnings
 import zipfile
 
@@ -14,8 +15,9 @@ import pandas as pd
 import pytest
 
 from pypath.core.ecopath import rpath
+from pypath.core.params import create_rpath_params
 from pypath.examples import list_example_models, load_example_model
-from pypath.io.ewe_writer import export_model_to_ewe
+from pypath.io.ewe_writer import _rpath_to_params, export_model_to_ewe
 from pypath.io.ewemdb import (
     EwEDatabaseError,
     list_ewemdb_tables,
@@ -46,10 +48,74 @@ def _read(path):
         return read_ewemdb(path)
 
 
-def _numbers(frame, column):
-    if column not in frame.columns:
-        return np.zeros(len(frame))
-    return pd.to_numeric(frame[column], errors="coerce").fillna(0.0).to_numpy(float)
+def _table(path, table):
+    """One table of a bundle as it was written, not as a reader takes it."""
+    with zipfile.ZipFile(path) as archive:
+        return pd.read_csv(io.BytesIO(archive.read(f"{table}.csv")))
+
+
+def _every_field_model(mixotroph=False):
+    """A small model with a value in every field an export carries.
+
+    The bundled examples have no accumulation rate, no emigration rate and
+    one detritus pool, so a field the export drops does not show on them.
+    """
+    names = ["Algae", "Zooplankton", "Sprat", "Cod", "Detritus", "Offal"]
+    types = [1, 0, 0, 0, 2, 2]
+    if mixotroph:
+        names.insert(1, "Ciliates")
+        types.insert(1, 0.6)
+    params = create_rpath_params(names + ["Trawl", "Gillnet"], types + [3, 3])
+    model = params.model.set_index("Group")
+    groups = model["Type"] < 3  # a fleet has none of these
+    for column in ("BioAcc", "BioAccRate", "Unassim", "Detritus", "Offal"):
+        model[column] = np.where(groups, 0.0, np.nan)
+    for column in ("Immigration", "Emigration", "EmigRate"):
+        model[column] = np.where(groups, 0.0, np.nan)
+    values = {
+        "Biomass": {"Algae": 20.0, "Zooplankton": 8.0, "Sprat": 3.0, "Cod": 0.8},
+        "PB": {"Algae": 150.0, "Zooplankton": 30.0, "Sprat": 1.2, "Cod": 0.5},
+        "QB": {"Zooplankton": 100.0, "Sprat": 6.0, "Cod": 2.5},
+        "Unassim": {"Zooplankton": 0.3, "Sprat": 0.2, "Cod": 0.2},
+        "BioAcc": {"Sprat": 0.05},
+        "BioAccRate": {"Cod": 0.02},
+        "Immigration": {"Sprat": 0.3},
+        "Emigration": {"Sprat": 0.1},
+        "EmigRate": {"Cod": 0.04},
+        "DetInput": {"Detritus": 4.0, "Offal": 0.0},
+        # where each group's detritus, and each fleet's discards, go
+        "Detritus": {
+            "Algae": 0.7,
+            "Zooplankton": 1.0,
+            "Sprat": 0.6,
+            "Cod": 0.5,
+            "Offal": 1.0,
+            "Gillnet": 0.2,
+        },
+        "Offal": {"Algae": 0.3, "Sprat": 0.4, "Cod": 0.5, "Trawl": 1.0, "Gillnet": 0.8},
+        "Trawl": {"Sprat": 0.6, "Cod": 0.05},
+        "Trawl.disc": {"Sprat": 0.1, "Cod": 0.01},
+        "Gillnet": {"Cod": 0.08},
+        "Gillnet.disc": {"Sprat": 0.02},
+    }
+    diet = params.diet.set_index("Group").fillna(0.0)
+    diet.loc[["Algae", "Detritus"], "Zooplankton"] = [0.8, 0.2]
+    diet.loc[["Zooplankton", "Import"], "Sprat"] = [0.9, 0.1]
+    diet.loc[["Sprat", "Zooplankton", "Offal", "Import"], "Cod"] = [0.7, 0.1, 0.1, 0.1]
+    if mixotroph:
+        values["Biomass"]["Ciliates"] = 4.0
+        values["PB"]["Ciliates"] = 60.0
+        values["QB"]["Ciliates"] = 150.0
+        values["Unassim"]["Ciliates"] = 0.3
+        values["Detritus"]["Ciliates"] = 1.0
+        diet.loc[["Algae", "Detritus", "Import"], "Ciliates"] = [0.5, 0.4, 0.1]
+        diet.loc[["Algae", "Ciliates"], "Zooplankton"] = [0.6, 0.2]
+    for column, cells in values.items():
+        for group, value in cells.items():
+            model.loc[group, column] = value
+    params.model = model.reset_index()
+    params.diet = diet.reset_index()
+    return params
 
 
 def _assert_same_model(read_back, params):
@@ -80,7 +146,7 @@ def _assert_same_model(read_back, params):
     )
 
 
-# --- the bundle is read like a database -------------------------------------
+# --- the bundle is read like a database --------------------------------------
 
 
 def test_a_bundle_lists_its_tables(tmp_path):
@@ -149,3 +215,72 @@ def test_reading_a_bundle_warns_of_no_odd_file_type(tmp_path):
         read_ewemdb(path)
 
     assert not [w for w in caught if "Unexpected file extension" in str(w.message)]
+
+
+# --- a balanced model is exported whole --------------------------------------
+
+
+def _example_or_every_field(name):
+    return _every_field_model() if name == "every field" else load_example_model(name)
+
+
+@pytest.mark.parametrize("name", EXAMPLES + ["every field"])
+def test_a_balanced_model_is_exported_with_its_diet_and_catch(name, tmp_path):
+    """Exporting the balanced model wrote no diet and no catch at all."""
+    balanced = _balance(_example_or_every_field(name))
+
+    again = _balance(_read(_bundle(balanced, tmp_path)))
+
+    assert [str(g) for g in again.Group] == [str(g) for g in balanced.Group]
+    np.testing.assert_allclose(again.type, balanced.type)
+    assert np.count_nonzero(balanced.DC) > 0
+    np.testing.assert_allclose(again.DC, balanced.DC, rtol=1e-6, atol=1e-9)
+    assert np.nansum(balanced.Landings) > 0
+    for field in ("Landings", "Discards", "DetFate"):
+        np.testing.assert_allclose(
+            np.nan_to_num(getattr(again, field)),
+            np.nan_to_num(getattr(balanced, field)),
+            rtol=1e-6,
+            atol=1e-9,
+            err_msg=field,
+        )
+    fields = ("Biomass", "PB", "QB", "EE", "TL", "BA", "Immigration", "Emigration")
+    for field in fields + ("EmigRate", "DetInput"):
+        np.testing.assert_allclose(
+            np.asarray(getattr(again, field), dtype=float),
+            np.asarray(getattr(balanced, field), dtype=float),
+            rtol=1e-5,
+            atol=1e-8,
+            equal_nan=True,
+            err_msg=field,
+        )
+
+
+def test_a_balanced_model_is_exported_with_ee_left_to_ecopath(tmp_path):
+    """With all four inputs entered a balance computes nothing: a flow the
+    export lost would not show. EwE computes EE again in that case too."""
+    balanced = _balance(_every_field_model())
+
+    groups = _table(_bundle(balanced, tmp_path), "EcopathGroup")
+
+    living = groups["Type"] < 2
+    assert (groups.loc[living, "EcoEfficiency"] == -9999).all()
+    assert (groups.loc[living, "Biomass"] > 0).all()
+
+
+def test_a_balanced_mixotroph_is_exported_with_the_diet_it_was_given():
+    """Ecopath scales a mixotroph's diet by the part of it that feeds; the
+    parameters hold the diet as entered, or a balance scales it twice."""
+    params = _every_field_model(mixotroph=True)
+    balanced = _balance(params)
+
+    rebuilt = _rpath_to_params(balanced)
+
+    types = dict(zip(rebuilt.model["Group"], rebuilt.model["Type"]))
+    assert types["Ciliates"] == pytest.approx(0.6)
+    entered = params.diet.set_index("Group")["Ciliates"]
+    found = rebuilt.diet.set_index("Group")["Ciliates"].astype(float)
+    np.testing.assert_allclose(found.to_numpy(), entered.to_numpy(), atol=1e-12)
+    again = _balance(rebuilt)
+    np.testing.assert_allclose(again.DC, balanced.DC, atol=1e-12)
+    np.testing.assert_allclose(again.EE, balanced.EE, rtol=1e-9)

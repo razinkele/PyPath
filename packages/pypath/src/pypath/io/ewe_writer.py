@@ -72,49 +72,89 @@ def _odbc_available() -> bool:
 
 
 def _rpath_to_params(model: "Rpath") -> "RpathParams":
-    """Reconstruct a best-effort RpathParams from a balanced Rpath model.
+    """Rebuild the parameters a balanced Rpath model can be solved from.
+
+    Everything the balanced model holds comes back: the groups and their
+    types, biomass, P/B and Q/B, the diets with their imports, the landings
+    and discards of every fleet, the detritus fates, the detritus import,
+    the biomass accumulation and the migration.
+
+    EE is left for Ecopath to compute. With all four basic inputs entered a
+    balance has nothing to solve, so a flow lost on the way would not show;
+    EwE computes EE again in that case too (cEcoPathModel, EstimateWhat
+    NotSet). P/Q is left out likewise: P/B and Q/B give it.
 
     Notes
     -----
-    This reconstruction is inherently lossy because balanced Rpath outputs
-    do not retain every original input assumption. Prefer passing original
-    RpathParams when available.
+    A balanced model does not hold the multi-stanza structure or the
+    pedigree, and does not say which basic input was the unknown one. Pass
+    the original RpathParams when they are available.
     """
     from pypath.core.params import create_rpath_params
 
     groups = [str(g) for g in model.Group.tolist()]
-    types = [int(t) for t in model.type.tolist()]
+    # 0, 1, 2 or 3, or a mixotroph's share of primary production in between
+    types = [int(t) if float(t).is_integer() else float(t) for t in model.type]
+    n = len(groups)
+    living = [i for i, t in enumerate(types) if t < 2]
+    prey = [i for i, t in enumerate(types) if t < 3]
+    pools = [i for i, t in enumerate(types) if t == 2]
+    fleets = [i for i, t in enumerate(types) if t == 3]
+    is_fleet = np.isin(np.arange(n), fleets)
+    is_pool = np.isin(np.arange(n), pools)
+    consumes = np.array([t < 1 for t in types])  # consumers and mixotrophs
+
+    def held(name: str, shape: tuple) -> np.ndarray:
+        values = np.asarray(getattr(model, name), dtype=float)
+        if values.shape != shape:
+            raise ValueError(
+                f"The balanced model's {name} has shape {values.shape}, "
+                f"expected {shape} for its {n} groups: it cannot be exported"
+            )
+        return values
+
+    def of_groups(name: str) -> np.ndarray:
+        """A value per group; a fleet has none."""
+        return np.where(is_fleet, np.nan, held(name, (n,)))
 
     params = create_rpath_params(groups=groups, types=types)
     params.compat = getattr(model, "compat", "rpath")
+    params.emig_rate_in_ecosim = bool(getattr(model, "emig_rate_in_ecosim", False))
+    table = params.model
 
-    n = len(groups)
-    params.model["Biomass"] = model.Biomass[:n]
-    params.model["PB"] = model.PB[:n]
-    params.model["QB"] = model.QB[:n]
-    params.model["EE"] = model.EE[:n]
-    params.model["ProdCons"] = model.GE[:n]
-    params.model["BioAcc"] = model.BA[:n]
+    table["Biomass"] = of_groups("Biomass")
+    table["PB"] = np.where(is_pool, np.nan, of_groups("PB"))  # a pool's is derived
+    table["QB"] = np.where(consumes, of_groups("QB"), np.nan)
+    table["EE"] = np.nan
+    table["ProdCons"] = np.nan
+    table["BioAcc"] = of_groups("BA")  # a flow: a rate is already in it
+    table["Unassim"] = of_groups("Unassim")
     det_input = np.asarray(getattr(model, "DetInput", np.zeros(0)), dtype=float)
-    if len(det_input) >= n:
-        params.model["DetInput"] = np.where(
-            np.asarray(types[:n]) == 2, det_input[:n], np.nan
-        )
-    params.model["Unassim"] = model.Unassim[:n]
+    if len(det_input) == n:
+        table["DetInput"] = np.where(is_pool, det_input, np.nan)
+    for name in ("Immigration", "Emigration", "EmigRate"):
+        if len(np.asarray(getattr(model, name, ()))) == n:  # absent on old models
+            table[name] = of_groups(name)
 
-    # Best-effort diet transfer for living predators/prey where dimensions align.
-    # If dimensions differ, keep default shell matrix from create_rpath_params.
-    try:
-        prey_rows = [g for g, t in zip(groups, types) if t < 3]
-        pred_cols = [g for g, t in zip(groups, types) if t < 2]
-        if model.DC.shape == (len(prey_rows), len(pred_cols)):
-            for i, prey in enumerate(prey_rows):
-                for j, pred in enumerate(pred_cols):
-                    params.diet.loc[params.diet["Group"] == prey, pred] = model.DC[i, j]
-    except Exception:
-        logger.debug(
-            "Could not transfer DC matrix during Rpath->RpathParams reconstruction"
-        )
+    # Where each group's detritus, and each fleet's discards, go
+    fate = held("DetFate", (n, len(pools)))
+    for column, pool in enumerate(pools):
+        table[groups[pool]] = fate[:, column]
+
+    landings = held("Landings", (n, len(fleets)))
+    discards = held("Discards", (n, len(fleets)))
+    for gear, fleet in enumerate(fleets):
+        table[groups[fleet]] = np.where(is_fleet, np.nan, landings[:, gear])
+        table[f"{groups[fleet]}.disc"] = np.where(is_fleet, np.nan, discards[:, gear])
+
+    # The diet: a row per group and the import, a column per living group.
+    # Ecopath holds a mixotroph's diet scaled by the part of it that feeds
+    # (1 - type) and scales the entered diet again at the next balance.
+    diet = held("DC", (n + 1, len(living))).copy()
+    for column, group in enumerate(living):
+        if 0 < types[group] < 1:
+            diet[:, column] /= 1.0 - types[group]
+    params.diet[[groups[i] for i in living]] = diet[prey + [n], :]
 
     return params
 
@@ -140,8 +180,10 @@ def export_model_to_ewe(
     Parameters
     ----------
     model : Rpath or RpathParams
-        Model to export. If ``Rpath`` is provided and ``params`` is omitted,
-        a best-effort reconstruction of ``RpathParams`` is used.
+        Model to export. A balanced ``Rpath`` given without ``params`` is
+        exported with everything it holds (groups, basic inputs, diets,
+        catches, detritus fates, migration) and EE left for Ecopath to
+        compute; its multi-stanza structure and pedigree are not on it.
     path : str
         Output file path.
     params : RpathParams, optional
@@ -159,8 +201,10 @@ def export_model_to_ewe(
             resolved_params = params
         else:
             logger.warning(
-                "Reconstructing RpathParams from balanced Rpath model; "
-                "this may be lossy. Pass original params for faithful export."
+                "Exporting a balanced model without its parameters: its "
+                "multi-stanza structure and pedigree are not on it and are "
+                "not exported. Pass the original parameters as params= to "
+                "export them."
             )
             resolved_params = _rpath_to_params(model)
     else:
