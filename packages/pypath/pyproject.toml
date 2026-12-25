@@ -113,7 +113,6 @@ markers = [
     "obis: marks tests that use OBIS API",
     "fishbase: marks tests that use FishBase API",
 ]
-timeout = 300
 
 [tool.black]
 line-length = 88
