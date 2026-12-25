@@ -123,10 +123,33 @@ def load_spatial_grid(
     )
 
 
+#: kilometres to a degree of latitude, and to one of longitude at the equator
+KM_PER_DEGREE = 111.0
+
+
 def create_regular_grid(
-    bounds: Tuple[float, float, float, float], nx: int, ny: int
+    bounds: Tuple[float, float, float, float],
+    nx: int,
+    ny: int,
+    *,
+    planar: bool = False,
 ) -> "EcospaceGrid":
-    """Create regular rectangular grid for testing.
+    """Create a regular rectangular grid of equal cells.
+
+    By default the bounds are longitude and latitude. A degree of latitude
+    is 111 km and a degree of longitude 111 km x the cosine of the grid's
+    middle latitude, so the cells are as wide on the grid as on the ground
+    (at 55 N a degree of longitude is 64 km). The one scale for the whole
+    grid keeps its cells equal; over a few degrees of latitude it is within
+    a few percent of each row's own. The grid carries its centroids on that
+    plane in km (``centroid_km``), which is what dispersal, the connectivity
+    matrices and effort by distance from port measure with.
+
+    ``planar=True`` is a lattice that stands for no place: a unit of the
+    bounds is 111 km both ways, wherever they lie. It is what this function
+    built for every grid before, also for one given real coordinates.
+    Bounds that cannot be latitudes (beyond -90 to 90) are refused unless
+    the lattice is asked for.
 
     Parameters
     ----------
@@ -136,24 +159,43 @@ def create_regular_grid(
         Number of grid cells in x direction
     ny : int
         Number of grid cells in y direction
+    planar : bool
+        Count 111 km to a unit both ways (a schematic lattice) instead of
+        reading the bounds as longitude and latitude
 
     Returns
     -------
     EcospaceGrid
+        Patches are numbered row by row from the south-west corner;
+        ``patch_centroids`` are in the units of the bounds.
     """
     # Import here to avoid circular imports
     from pypath.spatial.ecospace_params import EcospaceGrid
 
     min_lon, min_lat, max_lon, max_lat = bounds
+    if not planar and not (-90.0 <= min_lat <= 90.0 and -90.0 <= max_lat <= 90.0):
+        raise ValueError(
+            f"bounds {tuple(bounds)} are read as (min_lon, min_lat, max_lon, "
+            f"max_lat), and {min_lat} to {max_lat} are not latitudes. For a "
+            "lattice that stands for no place pass planar=True."
+        )
 
-    # Grid spacing
+    # Grid spacing, in the units of the bounds and in km
     dx = (max_lon - min_lon) / nx
     dy = (max_lat - min_lat) / ny
+    if planar:
+        km_x = km_y = KM_PER_DEGREE
+    else:
+        km_y = KM_PER_DEGREE
+        km_x = KM_PER_DEGREE * float(np.cos(np.radians(0.5 * (min_lat + max_lat))))
 
     # Create grid cells
     n_patches = nx * ny
     patch_ids = np.arange(n_patches)
-    patch_areas = np.full(n_patches, dx * dy * 111 * 111)  # Rough km² conversion
+    if planar:
+        patch_areas = np.full(n_patches, dx * dy * 111 * 111)
+    else:
+        patch_areas = np.full(n_patches, (dx * km_x) * (dy * km_y))
     patch_centroids = np.zeros((n_patches, 2))
 
     # Build adjacency matrix for regular grid
@@ -172,27 +214,36 @@ def create_regular_grid(
             patch_centroids[patch_idx] = [lon, lat]
 
             # Add neighbors (rook adjacency: 4-connected)
-            # Right neighbor
+            # Right neighbor: the shared border is a cell's height
             if ix < nx - 1:
                 neighbor_idx = iy * nx + (ix + 1)
                 rows.extend([patch_idx, neighbor_idx])
                 cols.extend([neighbor_idx, patch_idx])
                 edge_key = (min(patch_idx, neighbor_idx), max(patch_idx, neighbor_idx))
-                edge_lengths[edge_key] = dy * 111  # Rough km conversion
+                edge_lengths[edge_key] = dy * km_y
 
-            # Top neighbor
+            # Top neighbor: the shared border is a cell's width
             if iy < ny - 1:
                 neighbor_idx = (iy + 1) * nx + ix
                 rows.extend([patch_idx, neighbor_idx])
                 cols.extend([neighbor_idx, patch_idx])
                 edge_key = (min(patch_idx, neighbor_idx), max(patch_idx, neighbor_idx))
-                edge_lengths[edge_key] = dx * 111  # Rough km conversion
+                edge_lengths[edge_key] = dx * km_x
 
     # Create sparse adjacency matrix
     data = np.ones(len(rows))
     adjacency_matrix = scipy.sparse.csr_matrix(
         (data, (rows, cols)), shape=(n_patches, n_patches)
     )
+
+    # A lattice has no plane of its own: its centroids are read as degrees
+    # at 111 km each, as before. A geographic grid says where its cells are
+    # in km, from its south-west corner.
+    centroid_km = None
+    if not planar:
+        centroid_km = (patch_centroids - np.array([min_lon, min_lat])) * np.array(
+            [km_x, km_y]
+        )
 
     return EcospaceGrid(
         n_patches=n_patches,
@@ -203,6 +254,7 @@ def create_regular_grid(
         edge_lengths=edge_lengths,
         crs="EPSG:4326",
         geometry=None,
+        centroid_km=centroid_km,
     )
 
 

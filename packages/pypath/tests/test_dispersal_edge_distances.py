@@ -52,7 +52,8 @@ def _grids():
     depth = np.ones((6, 7))
     depth[2, 3] = depth[4, 1] = 0  # land breaks some links
     return {
-        "regular": create_regular_grid(bounds=(0, 0, 5, 4), nx=5, ny=4),
+        # a lattice has no km plane of its own: read as degrees x 111
+        "regular": create_regular_grid(bounds=(0, 0, 5, 4), nx=5, ny=4, planar=True),
         "ewe": _build_fallback_grid(
             6, 7, cell_length=10.0, min_lon=20, min_lat=56, depth=depth
         ),
