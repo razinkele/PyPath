@@ -1,9 +1,14 @@
-name: Integration tests (weekly)
+name: Integration and slow tests (weekly)
 
-# The core tests marked `integration`: they read the EwE databases in Data/
-# or call a live service (EcoBase, WoRMS, OBIS, FishBase). The CI test job
-# deselects them, so that a slow server cannot fail a build or a release;
-# this run keeps them exercised.
+# The core tests the CI test job deselects:
+# - those marked `integration`, which read the EwE databases in Data/ or call
+#   a live service (EcoBase, WoRMS, OBIS, FishBase): a slow server must not
+#   fail a build or a release;
+# - those marked `slow` (long Ecosim, Ecospace, Monte Carlo and optimisation
+#   runs), which would lengthen every push.
+# This run keeps both exercised. packages/pypath/tests/
+# test_workflow_test_selection.py checks that the two jobs together leave no
+# test out.
 #
 # It does not gate merges: it runs on a schedule, by hand, and on a pull
 # request only when that request changes this file. A red run is a signal to
@@ -37,7 +42,7 @@ concurrency:
 
 jobs:
   integration:
-    name: Integration tests
+    name: Integration and slow tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -63,8 +68,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e 'packages/pypath[dev,spatial,biodata,interactive]'
 
-      - name: Run integration tests
+      - name: Run integration and slow tests
         run: |
-          pytest packages/pypath/tests -m "integration and not benchmark" \
+          pytest packages/pypath/tests -m "(integration or slow) and not benchmark" \
             --ignore=packages/pypath/tests/test_biodata_integration.py \
             -q --disable-warnings --durations=15 -rs
