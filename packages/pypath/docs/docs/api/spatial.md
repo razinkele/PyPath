@@ -12,7 +12,8 @@ respond to spatially varying habitat and environmental conditions.
 | **Coupled state-vector initialization** | `build_initial_state_vector()` | Convert total-biomass vectors into patch-resolved coupled vectors |
 | **End-to-end coupled run** | `run_coupled_simulation()`, `rsim_run_spatial()` | Spatially explicit Ecosim-Ecospace simulation with optional vector roundtrip |
 | **Patch-level custom derivatives** | `deriv_vector_spatial()` | Direct access to local+movement derivative calculations for custom integrators |
-| **Spatial policy controls** | `rsim_run_spatial(..., mpa=..., spatial_fishing=..., environmental_drivers=...)` | Marine protected area closures, fleet redistribution, and habitat/environment forcing |
+| **Spatial policy controls** | `rsim_run_spatial(..., mpa=..., spatial_fishing=...)` | Marine protected area closures and fleet redistribution |
+| **Habitat from the environment** | `capacity_from_layers()`, `MonthlyCapacity.from_layers()` | A habitat capacity map, or one per month, from environmental layers and response functions |
 
 ### Coupled run pattern
 
@@ -131,7 +132,11 @@ capacity and foraging efficiency per species per patch.
 ## Environmental Drivers
 
 Spatially and temporally varying environmental layers (temperature,
-salinity, depth) that influence growth, metabolism, and movement.
+salinity, depth). A run does not read them itself: `rsim_run_spatial` takes
+`environmental_drivers` and does not evaluate it. Make a habitat capacity
+from the layers with `capacity_from_layers` (one map) or
+`MonthlyCapacity.from_layers` (a map per month); see the
+[spatial example](../examples/spatial.md#step-5-a-map-that-is-not-uniform).
 
 ::: pypath.spatial.environmental
     options:
