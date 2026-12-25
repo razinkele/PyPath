@@ -447,7 +447,12 @@ def run_ensemble_rpath(
     - a diet sample gives a predator's fraction of one prey. A predator
       that imports part of its diet then imports what its prey leave of
       the total its diet had (1 for a whole diet);
-    - a catch sample gives a group's landings by a fleet.
+    - a catch sample gives a group's landings by a fleet, and its discards
+      where the sample has them (``discard_samples``);
+    - a group sample with an accumulation rate (``ba_rate_samples``) gives
+      the group's ``BioAccRate``, except for a group whose accumulation is
+      entered as an amount (``BioAcc``, which outranks a rate in the
+      balance) and for a stage of a multi-stanza group.
 
     What has no sample keeps its base_params value. Samples that name a
     group or fleet the model does not have are left out and reported once
@@ -721,6 +726,22 @@ def _held(value) -> Optional[float]:
     return value
 
 
+def _stanza_stage_groups(params: RpathParams) -> set:
+    """The names of the groups that are stages of a multi-stanza group."""
+    stindiv = getattr(getattr(params, "stanzas", None), "stindiv", None)
+    if stindiv is None or "Group" not in stindiv.columns:
+        return set()
+    return {str(group) for group in stindiv["Group"]}
+
+
+def _has_no_amount_of_accumulation(model: pd.DataFrame, idx) -> bool:
+    """Whether the group's ``BioAcc`` is 0 or not given, so that a rate counts."""
+    if "BioAcc" not in model.columns:
+        return True
+    amount = pd.to_numeric(model.loc[idx, "BioAcc"], errors="coerce")
+    return bool(pd.isna(amount) or amount == 0)
+
+
 def _names_not_in_the_model(
     params: RpathParams, sample_container: SampleContainer
 ) -> List[str]:
@@ -776,7 +797,16 @@ def _apply_replicate_to_params(
       then imports what its prey leave of the total its diet had (1 for a
       whole diet), since a recorded sample lists the prey and not the
       import; a predator without import gets none;
-    - a group's landings by a fleet, for each (group, fleet) sample.
+    - a group's landings by a fleet, for each (group, fleet) sample, and
+      its discards where the sample has them;
+    - a group's biomass accumulation rate (``BioAccRate``), where the sample
+      has one, 0 included, as EwE takes it. Two kinds of group keep what
+      they have. One whose accumulation is entered as an amount
+      (``BioAcc``): the amount is what counts, in EwE's balance and in
+      ``rpath()``; EwE stores both for a group of known biomass and varies
+      only the rate between samples, so the sampled rate changes nothing
+      there either. And a stage of a multi-stanza group, whose accumulation
+      EwE leaves out of its balance and the database reader drops.
 
     A sample that names a group or fleet the model does not have is left
     out; ``run_ensemble_rpath`` reports those names once.
@@ -787,6 +817,7 @@ def _apply_replicate_to_params(
     instead of using this directly.
     """
     model, diet = params.model, params.diet
+    stages = _stanza_stage_groups(params)
 
     for group_name, sample in sample_container.group_samples.items():
         mask = model["Group"] == group_name
@@ -797,6 +828,12 @@ def _apply_replicate_to_params(
             value = _held(getattr(sample, samples_of)[rep_idx])
             if value is not None:
                 model.loc[idx, column] = value
+        if sample.ba_rate_samples is not None and group_name not in stages:
+            value = _held(sample.ba_rate_samples[rep_idx])
+            if value is not None and _has_no_amount_of_accumulation(model, idx):
+                if "BioAccRate" not in model.columns:
+                    model["BioAccRate"] = 0.0
+                model.loc[idx, "BioAccRate"] = value
 
     # What each predator's diet summed to, import included, before sampling
     totals: Dict[str, float] = {}
@@ -825,6 +862,12 @@ def _apply_replicate_to_params(
         mask = model["Group"] == group_name
         if fleet not in model.columns or not mask.any():
             continue
+        row = model.index[mask][0]
         value = _held(sample.catch_samples[rep_idx])
         if value is not None:
-            model.loc[model.index[mask][0], fleet] = value
+            model.loc[row, fleet] = value
+        discards = f"{fleet}.disc"
+        if sample.discard_samples is not None and discards in model.columns:
+            value = _held(sample.discard_samples[rep_idx])
+            if value is not None:
+                model.loc[row, discards] = value

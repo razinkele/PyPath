@@ -71,6 +71,10 @@ class EcopathGroupSample:
         CV of Consumption/Biomass estimate (default: 0).
     ee_se : float, optional
         CV of Ecotrophic Efficiency estimate (default: 0).
+    ba_rate_samples : np.ndarray, shape (n_replicates,), optional
+        Samples of the biomass accumulation rate (1/year): the accumulation
+        as a fraction of the biomass, EwE's BiomAccRate. None when the
+        samples hold none.
 
     Methods
     -------
@@ -118,6 +122,7 @@ class EcopathGroupSample:
     pb_se: float = 0.0
     qb_se: float = 0.0
     ee_se: float = 0.0
+    ba_rate_samples: Optional[np.ndarray] = None
 
     def __post_init__(self):
         """Validate sample shapes are consistent.
@@ -134,6 +139,8 @@ class EcopathGroupSample:
         if not all(
             len(s) == n for s in [self.pb_samples, self.qb_samples, self.ee_samples]
         ):
+            raise ValueError("All sample arrays must have same length")
+        if self.ba_rate_samples is not None and len(self.ba_rate_samples) != n:
             raise ValueError("All sample arrays must have same length")
 
     @property
@@ -274,6 +281,10 @@ class EcopathGroupCatchSample:
     catch_se : float, optional
         Coefficient of variation (CV) of catch estimate (default: 0).
         Documents source of uncertainty (e.g., reporting errors).
+    discard_samples : np.ndarray, shape (n_replicates,), optional
+        Samples of what the fleet discards of the group (t/km²/year), where
+        ``catch_samples`` holds what it lands. None when the samples hold
+        landings only.
 
     Properties
     ----------
@@ -288,6 +299,14 @@ class EcopathGroupCatchSample:
     fleet_name: str
     catch_samples: np.ndarray
     catch_se: float = 0.0
+    discard_samples: Optional[np.ndarray] = None
+
+    def __post_init__(self):
+        """Check that the discards, when given, match the landings."""
+        if self.discard_samples is not None and len(self.discard_samples) != len(
+            self.catch_samples
+        ):
+            raise ValueError("All sample arrays must have same length")
 
     @property
     def n_replicates(self) -> int:
