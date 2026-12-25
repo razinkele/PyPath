@@ -31,6 +31,7 @@ from pypath_shiny.services.wizard_jobs import (
     suggest_group_preferences,
     suggestion_for,
     suggestion_key,
+    suggestion_state,
 )
 
 PAGE = Path(pages_pkg.__file__).parent / "ecospace_wizard.py"
@@ -185,6 +186,43 @@ def test_nothing_is_used_before_a_suggestion_has_come():
 # --- the page -------------------------------------------------------------------
 
 
+# --- lookups that failed can be tried again ------------------------------------------
+#
+# A failed lookup was stored as if it had answered with the defaults. Seen
+# in a browser: after one failure, choosing "Auto-suggest" again looked
+# nothing up for the rest of the session, and the note blamed the group
+# names ("A suggestion needs a group named as a species name ...").
+
+KEY = suggestion_key(["Cod", "Sprat"], ["A5.25", "A6.1"])
+OTHER_KEY = suggestion_key(["Cod", "Herring"], ["A5.25", "A6.1"])
+MATRIX = np.full((2, 2), 0.8)
+
+
+def test_nothing_is_wanted_without_the_automatic_preset():
+    assert suggestion_state(None, (KEY, MATRIX), None) == "idle"
+
+
+def test_a_suggestion_that_has_come_is_ready():
+    assert suggestion_state(KEY, (KEY, MATRIX), None) == "ready"
+
+
+def test_a_suggestion_not_yet_here_is_pending():
+    assert suggestion_state(KEY, None, None) == "pending"
+    assert suggestion_state(KEY, (OTHER_KEY, MATRIX), None) == "pending"
+
+
+def test_lookups_that_failed_are_neither_ready_nor_pending():
+    assert suggestion_state(KEY, None, (KEY, "no answer")) == "failed"
+
+
+def test_the_failure_of_other_groups_lookups_is_not_this_ones():
+    assert suggestion_state(KEY, None, (OTHER_KEY, "no answer")) == "pending"
+
+
+def test_a_result_counts_whatever_failed_before_it():
+    assert suggestion_state(KEY, (KEY, MATRIX), (KEY, "no answer")) == "ready"
+
+
 # --- one grid for one area and one choice of cells --------------------------------
 #
 # The grid was made again at every arrival on step 3, and nothing downloaded
@@ -317,3 +355,46 @@ def test_a_grid_does_not_outlive_its_study_area():
     assert "drawn_polygon.get()" in watch
     assert "made_for_area(" in watch
     assert "ecospace_grid.set(None)" in watch
+
+
+def test_failed_lookups_are_not_kept_as_an_answer():
+    """Kept as an answer, they were never tried again."""
+    land = ast.unparse(_function("_land_suggestion"))
+    assert "suggest_failed.set(" in land
+    assert "np.full" not in land, "a failure is stored as the defaults again"
+
+
+def test_a_new_try_forgets_the_failure_before_it():
+    start = ast.unparse(_function("_start_suggestion"))
+    assert "suggest_failed.set(None)" in start
+
+
+def test_the_page_tells_failed_lookups_from_groups_nothing_was_found_for():
+    """The editor's note goes by the state of the lookups, and says why
+    they failed."""
+    assert "suggestion_state(" in ast.unparse(_function("_suggestion_state"))
+    editor = ast.unparse(_function("wizard_preference_editor"))
+    assert "auto_preset_note(" in editor
+    assert "_suggestion_state()" in editor
+    assert "suggest_failed.get()" in editor
+
+
+def test_only_the_wizard_itself_makes_or_drops_its_grid():
+    """The record of what the grid was made for is true only if every
+    change of the grid goes with a change of the record."""
+    server = _server()
+    writers = sorted(
+        f.name
+        for f in ast.walk(server)
+        if isinstance(f, ast.FunctionDef)
+        and f is not server
+        and any(
+            isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Attribute)
+            and n.func.attr == "set"
+            and isinstance(n.func.value, ast.Name)
+            and n.func.value.id == "ecospace_grid"
+            for n in ast.walk(f)
+        )
+    )
+    assert writers == ["_ensure_grid", "_forget_the_grid_of_another_area"]

@@ -12,7 +12,10 @@ from pathlib import Path
 import numpy as np
 
 import pypath_shiny.pages as pages_pkg
-from pypath_shiny.services.habitat_suggestions import auto_preference_note
+from pypath_shiny.services.habitat_suggestions import (
+    auto_preference_note,
+    auto_preset_note,
+)
 
 WIZARD_PAGE = Path(pages_pkg.__file__).parent / "ecospace_wizard.py"
 
@@ -76,24 +79,45 @@ def test_the_editor_shows_the_note_for_the_auto_preset_only():
     guarded = [
         ast.unparse(n)
         for n in ast.walk(editor)
-        if isinstance(n, ast.IfExp | ast.If)
-        and "auto_preference_note(prefs, habitat_types)" in ast.unparse(n)
+        if isinstance(n, ast.IfExp | ast.If) and "auto_preset_note(" in ast.unparse(n)
     ]
     assert guarded, "the note is not in the editor"
-    # the outermost condition around the note is the preset (inside it, the
-    # note gives way to a line on the lookups while they run)
+    # the outermost condition around the note is the preset
     outermost = max(guarded, key=len)
     assert "input.wizard_preset() == 'auto'" in outermost
     assert outermost.rstrip().endswith("if input.wizard_preset() == 'auto' else None")
 
 
-def test_while_the_lookups_run_the_editor_says_so_instead():
-    tree = ast.parse(WIZARD_PAGE.read_text(encoding="utf-8"))
-    (editor,) = [
-        n
-        for n in ast.walk(tree)
-        if isinstance(n, ast.FunctionDef) and n.name == "wizard_preference_editor"
-    ]
-    source = ast.unparse(editor)
-    assert "if _suggestion_pending() else auto_preference_note(" in source
-    assert "the values above are the defaults until" in source.replace("' '", "")
+# --- the note goes by where the lookups stand ---------------------------------------
+
+DEFAULTS = np.full((5, 2), 0.5)
+HABITATS = ["A5.25", "A6.1"]
+
+
+def test_while_the_lookups_run_the_note_says_so_instead():
+    note = auto_preset_note("pending", DEFAULTS, HABITATS)
+    assert note.startswith("Looking 5 groups up online")
+    assert "the values above are the defaults until that is done" in note
+
+
+def test_failed_lookups_are_named_as_the_reason_for_the_defaults():
+    note = auto_preset_note(
+        "failed", DEFAULTS, HABITATS, failure="WoRMS: no result within 30 s"
+    )
+    assert "WoRMS: no result within 30 s" in note
+    assert "default 0.5" in note
+    assert "Auto-suggest again" in note, "it does not say how to try again"
+
+
+def test_failed_lookups_are_not_blamed_on_the_group_names():
+    """Seen in a browser: "A suggestion needs a group named as a species name
+    the online lookup knows", under a table of lookups that had broken."""
+    note = auto_preset_note("failed", DEFAULTS, HABITATS, failure="no answer")
+    assert "group named" not in note
+
+
+def test_an_answer_is_described_as_it_was():
+    prefs = np.array([[0.8, 0.2], [0.5, 0.5]])
+    assert auto_preset_note("ready", prefs, HABITATS) == auto_preference_note(
+        prefs, HABITATS
+    )

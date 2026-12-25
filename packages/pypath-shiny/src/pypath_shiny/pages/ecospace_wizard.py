@@ -24,7 +24,7 @@ from pypath_shiny.services.deckgl_maps import (
     polygon_area_km2,
     study_area_layers,
 )
-from pypath_shiny.services.habitat_suggestions import auto_preference_note
+from pypath_shiny.services.habitat_suggestions import auto_preset_note
 from pypath_shiny.services.io_tasks import blocking_task, task_outcome
 from pypath_shiny.services.notifications import (
     notify_error,
@@ -58,6 +58,7 @@ from pypath_shiny.services.wizard_jobs import (
     suggest_group_preferences,
     suggestion_for,
     suggestion_key,
+    suggestion_state,
 )
 
 logger = logging.getLogger(__name__)
@@ -851,6 +852,7 @@ def ecospace_wizard_server(
     # defaults, and the model is not created from those.
     suggest_task = blocking_task(suggest_group_preferences)
     suggested = reactive.value(None)  # (key, matrix) of the last finished lookups
+    suggest_failed = reactive.value(None)  # (key, reason) of lookups that broke
     suggest_launch = {"key": None}
 
     def _preset() -> str:
@@ -869,10 +871,16 @@ def ecospace_wizard_server(
         return suggestion_key(shared_group_names(shared_data), sorted(set(hab)))
 
     @reactive.calc
+    def _suggestion_state() -> str:
+        """Where the automatic preferences the page wants stand."""
+        return suggestion_state(
+            _suggestion_wanted(), suggested.get(), suggest_failed.get()
+        )
+
+    @reactive.calc
     def _suggestion_pending() -> bool:
         """Whether automatic preferences are wanted and have not come yet."""
-        key = _suggestion_wanted()
-        return key is not None and suggestion_for(suggested.get(), key) is None
+        return _suggestion_state() == "pending"
 
     @reactive.effect
     def _start_suggestion():
@@ -889,6 +897,7 @@ def ecospace_wizard_server(
                 # for other groups or habitats: not waited for any longer
                 suggest_task.cancel()
             suggest_launch["key"] = key
+            suggest_failed.set(None)  # a new try
             suggest_task.invoke(*key)
 
     @reactive.effect
@@ -901,10 +910,11 @@ def ecospace_wizard_server(
             kind, value = outcome
             key = suggest_launch["key"]
             if kind == "error":
+                # not kept as an answer: the lookups can be tried again
                 logger.error("Automatic preferences failed: %s", value)
                 notify_error(f"The automatic preferences failed: {value}")
-                groups, habitats = key
-                value = np.full((len(groups), len(habitats)), 0.5)
+                suggest_failed.set((key, str(value)))
+                return
             suggested.set((key, value))
 
     @reactive.calc
@@ -971,12 +981,11 @@ def ecospace_wizard_server(
             ),
             (
                 ui.p(
-                    (
-                        f"Looking {len(group_names)} groups up online, a few "
-                        "seconds each: the values above are the defaults until "
-                        "that is done."
-                        if _suggestion_pending()
-                        else auto_preference_note(prefs, habitat_types)
+                    auto_preset_note(
+                        _suggestion_state(),
+                        prefs,
+                        habitat_types,
+                        failure=(suggest_failed.get() or (None, ""))[1],
                     ),
                     class_="text-muted small",
                 )

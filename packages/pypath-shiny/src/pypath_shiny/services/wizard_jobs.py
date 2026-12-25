@@ -24,6 +24,7 @@ __all__ = [
     "grid_request",
     "made_for_area",
     "suggest_group_preferences",
+    "suggestion_state",
     "suggestion_for",
     "suggestion_key",
 ]
@@ -172,3 +173,23 @@ def made_for_area(request: Optional[tuple], polygon: Any) -> bool:
     return (
         request is not None and polygon is not None and request[0] == _area_key(polygon)
     )
+
+
+def suggestion_state(
+    wanted: Optional[tuple], suggested: Optional[tuple], failed: Optional[tuple]
+) -> str:
+    """Where the automatic preferences for the key ``wanted`` stand.
+
+    ``"idle"``: none are wanted (another preset, or no habitats yet).
+    ``"ready"``: the lookups answered (``suggested`` is ``(key, matrix)``).
+    ``"failed"``: they broke (``failed`` is ``(key, reason)``); nothing is
+    kept as their answer, so they can be tried again.
+    ``"pending"``: not here yet.
+    """
+    if wanted is None:
+        return "idle"
+    if suggestion_for(suggested, wanted) is not None:
+        return "ready"
+    if failed is not None and failed[0] == wanted:
+        return "failed"
+    return "pending"

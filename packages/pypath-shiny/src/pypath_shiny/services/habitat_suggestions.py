@@ -45,3 +45,25 @@ def auto_preference_note(prefs, habitat_types=None) -> str:
         keeps = "keeps" if rest == 1 else "keep"
         note += f"; the other {rest} {keeps} the default {DEFAULT_PREFERENCE}"
     return note + "."
+
+
+def auto_preset_note(state: str, prefs, habitat_types=None, failure=None) -> str:
+    """The line under the preference table while "Auto-suggest" is chosen.
+
+    It goes by where the online lookups stand (``state``, as
+    ``wizard_jobs.suggestion_state`` gives it): still running, broken
+    (``failure`` says why), or answered. Only an answer is described by
+    what it found: a table of defaults means something else in each case.
+    """
+    if state == "pending":
+        return (
+            f"Looking {len(prefs)} groups up online, a few seconds each: the "
+            "values above are the defaults until that is done."
+        )
+    if state == "failed":
+        return (
+            f"The online lookup failed ({failure}), so every value is the "
+            f"default {DEFAULT_PREFERENCE}. Choose another preset and then "
+            "Auto-suggest again to try once more."
+        )
+    return auto_preference_note(prefs, habitat_types)
