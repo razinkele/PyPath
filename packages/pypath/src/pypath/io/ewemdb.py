@@ -1744,28 +1744,14 @@ def read_ewemdb(
                     "Ecosim_Scenario_Forcing_Matrix",
                 ],
             )
-            # Ecospace tables
-            _try_read_table_variants(
-                filepath,
-                [
-                    "EcospaceHabitat",
-                    "EcospaceLayer",
-                    "Ecospace_Habitat",
-                    "Ecospace Habitat",
-                ],
-            )
-            _try_read_table_variants(
-                filepath,
-                ["EcospaceGrid", "Ecospace_Grid", "EcospaceGridTable"],
-            )
-            _try_read_table_variants(
-                filepath,
-                [
-                    "EcospaceDispersal",
-                    "EcospaceDispersalTable",
-                    "Ecospace_Dispersal",
-                ],
-            )
+            # Ecospace tables: they belong to the file, not to a scenario,
+            # so they are read once here (each name tried is a call of
+            # mdb-export) and every scenario gets its own copy below.
+            try:
+                ecospace_tables = _map_ecospace_tables(filepath)
+            except (EwEDatabaseError, FileNotFoundError, ValueError, KeyError) as e:
+                logger.debug("Could not read ecospace tables: %s", e)
+                ecospace_tables = {}
 
             # EwE identifies groups by GroupID (creation order) in every
             # scenario table; the model order is EcopathGroup.Sequence.
@@ -2179,13 +2165,11 @@ def read_ewemdb(
                             f"Failed to parse fishing for scenario {sid}: {_e}"
                         )
 
-                # Try to attach ecospace tables if present
-                try:
-                    ecospace_tables = _map_ecospace_tables(filepath)
-                    if ecospace_tables:
-                        scen["ecospace"] = ecospace_tables
-                except (EwEDatabaseError, FileNotFoundError, ValueError, KeyError) as e:
-                    logger.debug("Could not read ecospace tables: %s", e)
+                # Attach the ecospace tables if present
+                if ecospace_tables:
+                    scen["ecospace"] = {
+                        name: table.copy() for name, table in ecospace_tables.items()
+                    }
 
                 ecosim_meta["scenarios"].append(scen)
         params.ecosim = ecosim_meta
