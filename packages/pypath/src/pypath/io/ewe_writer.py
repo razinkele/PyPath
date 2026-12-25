@@ -17,6 +17,8 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from pypath.core.constants import EWE_MISSING
+
 if TYPE_CHECKING:
     from pypath.core.ecopath import Rpath
     from pypath.core.params import RpathParams
@@ -344,6 +346,24 @@ def write_ewemdb(
         raise
 
 
+# EwE's mark for a value a sample does not give
+_NOT_GIVEN = float(EWE_MISSING)
+
+
+def _sample_value(samples, replicate: int) -> float:
+    """A replicate's value as a sample table of EwE holds it.
+
+    -9999 where the container holds none (no such array, or NaN, PyPath's
+    mark for a parameter the balance finds). When EwE loads a sample it
+    takes every value above -9999 as an input of the model, 0 included, and
+    its loader fails on an empty cell.
+    """
+    if samples is None:
+        return _NOT_GIVEN
+    value = float(samples[replicate])
+    return _NOT_GIVEN if np.isnan(value) else value
+
+
 def write_ewe_samples(
     sample_container: "SampleContainer",
     db_path: str | Path,
@@ -385,6 +405,17 @@ def write_ewe_samples(
     Creates n_replicates rows in EcopathSample, with one row per group/diet/catch
     link in the corresponding detail tables. For example:
     - n_replicates=100: 100 EcopathSample rows + (100 × n_groups) EcopathGroupSample rows
+
+    What the container does not hold is written as -9999, EwE's mark for
+    "not given": a parameter that is NaN (the balance's to find), a group's
+    biomass accumulation and its diet import, and the accumulation rate
+    and the discards where the samples have none. When EwE loads a sample
+    it keeps the model's own value there. A diet link that is not given in
+    a replicate gets no row.
+
+    The samples carry a hash of PyPath's own. EwE compares a sample's hash
+    with that of the model, and when the model is saved it offers to delete
+    the samples that do not match.
     """
     from pypath.io.ewemdb import list_ewemdb_tables, read_ewemdb_table
 
@@ -550,21 +581,15 @@ def write_ewe_samples(
                 row = (
                     current_sample_id,
                     group_id,
-                    float(group_sample.biomass_samples[i])
-                    if group_sample.biomass_samples is not None
-                    else 0.0,
-                    float(group_sample.pb_samples[i])
-                    if group_sample.pb_samples is not None
-                    else 0.0,
-                    float(group_sample.qb_samples[i])
-                    if group_sample.qb_samples is not None
-                    else 0.0,
-                    float(group_sample.ee_samples[i])
-                    if group_sample.ee_samples is not None
-                    else 0.0,
-                    0.0,  # BiomAcc
-                    0.0,  # ImpVar
-                    0.0,  # BiomAccRate
+                    _sample_value(group_sample.biomass_samples, i),
+                    _sample_value(group_sample.pb_samples, i),
+                    _sample_value(group_sample.qb_samples, i),
+                    _sample_value(group_sample.ee_samples, i),
+                    _NOT_GIVEN,  # BiomAcc
+                    _NOT_GIVEN,  # ImpVar
+                    _sample_value(
+                        getattr(group_sample, "ba_rate_samples", None), i
+                    ),  # BiomAccRate
                 )
                 try:
                     cursor.execute(sql_group, row)
@@ -592,12 +617,10 @@ def write_ewe_samples(
                     logger.warning("Unknown prey name: %s", prey_name)
                     continue
 
-                row = (
-                    current_sample_id,
-                    pred_id,
-                    prey_id,
-                    float(diet_sample.diet_fraction_samples[i]),
-                )
+                fraction = _sample_value(diet_sample.diet_fraction_samples, i)
+                if fraction == _NOT_GIVEN:
+                    continue  # a link the sample does not give has no row
+                row = (current_sample_id, pred_id, prey_id, fraction)
                 try:
                     cursor.execute(sql_diet, row)
                     total_diet_rows += 1
@@ -629,8 +652,8 @@ def write_ewe_samples(
                     current_sample_id,
                     group_id,
                     fleet_id,
-                    float(catch_sample.catch_samples[i]),
-                    0.0,  # Discards
+                    _sample_value(catch_sample.catch_samples, i),
+                    _sample_value(getattr(catch_sample, "discard_samples", None), i),
                 )
                 try:
                     cursor.execute(sql_catch, row)
