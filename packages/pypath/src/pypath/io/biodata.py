@@ -400,6 +400,15 @@ _biodata_cache = BiodiversityCache()
 # pypath.io.utils to avoid code duplication
 
 
+#: The answers by which WoRMS, being there, declines one name: 400 is its
+#: documented answer to a bad name, 404 what it gave to an encoded "/", 414
+#: and 422 are about the request's content too. A caller that looks up many
+#: names goes on to the next after these. Every other failure (no answer, a
+#: server error, 403, 408, 429) is about the service or the moment, and is
+#: an APIConnectionError.
+_WORMS_REFUSES_THE_NAME = frozenset({400, 404, 414, 422})
+
+
 def _fetch_worms_vernacular(
     common_name: str, cache: bool = True, timeout: int = 30
 ) -> List[Dict[str, Any]]:
@@ -422,9 +431,11 @@ def _fetch_worms_vernacular(
     Raises
     ------
     SpeciesNotFoundError
-        If no matches found
+        If nothing matches, or the service is there and will not search
+        this name (HTTP 400, 404, 414 or 422).
     APIConnectionError
-        If API connection fails
+        If the service cannot be reached or cannot answer now: no
+        connection, no answer in time, or any other error status.
     ImportError
         If ``requests`` is not installed
 
@@ -460,13 +471,28 @@ def _fetch_worms_vernacular(
     url = f"{WORMS_REST_URL}/AphiaRecordsByVernacular/{quote(common_name, safe='')}"
     try:
         resp = requests.get(url, timeout=timeout)
-        if resp.status_code == 204:  # "no content": nothing matches
-            results = []
-        else:
-            resp.raise_for_status()
-            results = resp.json()
     except Exception as e:
         raise APIConnectionError(f"Failed to query WoRMS: {e}") from e
+
+    status = resp.status_code
+    if status in _WORMS_REFUSES_THE_NAME:
+        raise SpeciesNotFoundError(
+            f"WoRMS does not search the common name {common_name!r} (HTTP {status})"
+        )
+    if status >= 400:
+        reason = resp.reason if isinstance(resp.reason, str) else ""
+        raise APIConnectionError(
+            f"Failed to query WoRMS: it answered {status} {reason}".rstrip()
+        )
+    if status == 204:  # "no content": nothing matches
+        results = []
+    else:
+        try:
+            results = resp.json()
+        except Exception as e:
+            raise APIConnectionError(
+                f"Failed to query WoRMS: its answer could not be read ({e})"
+            ) from e
 
     if not results:
         raise SpeciesNotFoundError(f"No species found for common name: {common_name}")
@@ -1296,7 +1322,9 @@ def get_species_info(
     include_traits : bool
         Whether to fetch FishBase trait data
     strict : bool
-        If True, raise errors on any failure. If False, return partial data.
+        What a failure to fetch the occurrence or trait data does: if True
+        it is raised; if False it is a warning and the record comes without
+        those data. The species itself is needed either way (see Notes).
     cache : bool
         Whether to use cached results
     timeout : int
@@ -1310,11 +1338,22 @@ def get_species_info(
     Raises
     ------
     SpeciesNotFoundError
-        If species not found in WoRMS (only in strict mode)
-    AmbiguousSpeciesError
-        If multiple species match and auto-selection fails
+        If WoRMS has no species of that name.
     APIConnectionError
-        If API connection fails (only in strict mode)
+        If WoRMS cannot be reached or does not answer; in strict mode also
+        if OBIS or FishBase does not.
+    ImportError
+        If a library the lookup needs is not installed: ``requests`` and
+        ``pyworms`` for the species itself; in strict mode also ``pyobis``
+        for the occurrences.
+
+    Notes
+    -----
+    The species itself (steps 1 and 2) has nothing to fall back on, so what
+    keeps it from an answer is raised as it is, strict or not: a missing
+    library is not a failed connection, and a service that does not answer
+    is not a species that does not exist. ``strict`` is about the occurrence
+    and trait data, which a record can do without.
 
     Example
     -------
@@ -1326,34 +1365,20 @@ def get_species_info(
     4.4
     >>> print(f"Found {info.occurrence_count} OBIS records")
     """
-    # Step 1: Search WoRMS by common name
-    try:
-        matches = _fetch_worms_vernacular(common_name, cache=cache, timeout=timeout)
+    # Step 1: Search WoRMS by common name. Each error of steps 1 and 2 says
+    # which name and why, and is the caller's as it is (see Notes).
+    matches = _fetch_worms_vernacular(common_name, cache=cache, timeout=timeout)
 
-        # Handle multiple matches
-        if len(matches) > 1:
-            best_match = _select_best_match(matches, common_name)
-        else:
-            best_match = matches[0]
+    # Handle multiple matches
+    if len(matches) > 1:
+        best_match = _select_best_match(matches, common_name)
+    else:
+        best_match = matches[0]
 
-        aphia_id = best_match.get("AphiaID")
-
-    except SpeciesNotFoundError:
-        raise  # it already says which name and why
-    except Exception as e:
-        if strict:
-            raise
-        warnings.warn(f"Failed to find species in WoRMS: {e}")
-        raise SpeciesNotFoundError(f"Could not find species: {common_name}")
+    aphia_id = best_match.get("AphiaID")
 
     # Step 2: Get accepted name from AphiaID
-    try:
-        worms_data = _fetch_worms_accepted(aphia_id, cache=cache, timeout=timeout)
-    except Exception as e:
-        if strict:
-            raise
-        warnings.warn(f"Failed to get accepted name: {e}")
-        raise APIConnectionError(f"Failed to get accepted name for AphiaID {aphia_id}")
+    worms_data = _fetch_worms_accepted(aphia_id, cache=cache, timeout=timeout)
 
     scientific_name = worms_data.get("scientificname", worms_data.get("valid_name", ""))
 
@@ -1425,7 +1450,20 @@ def batch_get_species_info(
     Returns
     -------
     pd.DataFrame
-        DataFrame with one row per species, columns for all retrieved data
+        DataFrame with one row per species, columns for all retrieved data.
+        A name that could not be fetched has no row; a warning gives each
+        such name with its reason.
+
+    Raises
+    ------
+    ImportError
+        If no species was fetched and a library the lookup needs is not
+        installed.
+    SpeciesNotFoundError
+        If no species was fetched because no name is one WoRMS knows.
+    APIConnectionError
+        If no species was fetched and a name got no answer (it may be found
+        at the next try). The message gives each name with its reason.
 
     Example
     -------
@@ -1448,7 +1486,7 @@ def batch_get_species_info(
                 timeout=timeout,
             )
         except Exception as e:
-            errors.append((name, str(e)))
+            errors.append((name, e))
             return None
 
     # Fetch in parallel
@@ -1462,15 +1500,20 @@ def batch_get_species_info(
             if result is not None:
                 results.append(result)
 
-    # Report errors
+    # Report errors, each name with its reason
+    reasons = [f"{name}: {err}" for name, err in errors]
     if errors and not results:
-        error_msg = "\n".join([f"{name}: {err}" for name, err in errors])
-        raise SpeciesNotFoundError(f"Failed to fetch any species:\n{error_msg}")
+        # By cause: without a library no lookup can work; a name that got no
+        # answer may be found at the next try; otherwise no name is a species.
+        missing = [err for _, err in errors if isinstance(err, ImportError)]
+        if missing:
+            raise missing[0]
+        message = "Failed to fetch any species:\n" + "\n".join(reasons)
+        if all(isinstance(err, SpeciesNotFoundError) for _, err in errors):
+            raise SpeciesNotFoundError(message)
+        raise APIConnectionError(message)
     elif errors:
-        warnings.warn(
-            f"Failed to fetch {len(errors)} species: "
-            + ", ".join([name for name, _ in errors])
-        )
+        warnings.warn(f"Failed to fetch {len(errors)} species: " + "; ".join(reasons))
 
     # Convert to DataFrame
     if not results:
