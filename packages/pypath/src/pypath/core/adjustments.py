@@ -9,6 +9,7 @@ Based on Rpath's adjust.fishing(), adjust.forcing(), and adjust.scenario() funct
 
 from __future__ import annotations
 
+import warnings
 from typing import TYPE_CHECKING, List, Optional, Union
 
 import numpy as np
@@ -339,9 +340,23 @@ def set_handling_time(
 ) -> RsimScenario:
     """Set handling time (d) for a predator-prey link.
 
-    Handling time controls predator satiation:
-    - d = 1000: Off (default)
-    - d = 0: Maximum satiation effect
+    A run under the Rpath rule set multiplies the link's intake by
+    ``d / (d - 1 + prey)``, ``prey`` being the prey's biomass relative to
+    its base:
+
+    - d = 1000 (the default): the term stays at 1, no satiation
+    - toward 1 the intake follows the prey less and less
+    - d = 1: the intake no longer follows the prey at all, the strongest
+      satiation there is
+    - below 1 the term has no meaning (at 0 the link stops feeding, and
+      between 0 and 1 its denominator reaches 0 as the prey declines), so
+      such a value is refused
+
+    A run under the EwE rule set (``fast_group_rule="ewe"``, the default for
+    models from EwE, EwE-F and EcoBase) has no per-link term and does not
+    read the value: the setter stores it and warns. There handling time
+    acts on a predator's whole intake, through its QBmax/QBo (the
+    ``cm_co`` entry of ``rsim_scenario``'s ``scenario_overrides``).
 
     Parameters
     ----------
@@ -352,7 +367,7 @@ def set_handling_time(
     prey : Union[str, int]
         The prey: its group name, or its 0-based position in the model
     value : float
-        New handling time value
+        New handling time value, 1 or more
 
     Returns
     -------
@@ -362,9 +377,28 @@ def set_handling_time(
     Raises
     ------
     ValueError
-        If a group is not in the model, or the predator does not eat the prey
+        If a group is not in the model, the predator does not eat the prey,
+        or the value is below 1 or not a finite number
     """
-    scenario.params.DD[_find_link(scenario, predator, prey)] = value
+    value = float(value)
+    if not np.isfinite(value) or value < 1.0:
+        raise ValueError(
+            f"handling time must be 1 or more, got {value}: 1000 is no "
+            "satiation, 1 the strongest (the intake no longer follows the prey)"
+        )
+    link = _find_link(scenario, predator, prey)
+    scenario.params.DD[link] = value
+    if not getattr(scenario.params, "LINK_HANDLING_TERM", True):
+        warnings.warn(
+            "set_handling_time: this scenario follows the EwE rule set, whose "
+            "runs have no per-link handling term, so the value changes "
+            "nothing in a run. Build the scenario with "
+            'fast_group_rule="rpath" to use it, or set the predator\'s '
+            "QBmax/QBo (scenario_overrides={'cm_co': ...}), which is handling "
+            "time under the EwE rule set.",
+            UserWarning,
+            stacklevel=2,
+        )
     return scenario
 
 
