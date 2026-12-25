@@ -974,8 +974,9 @@ def rsim_run_spatial(
 ) -> RsimOutput:
     """Run spatial Ecosim simulation.
 
-    Wrapper for Ecosim that extends to spatial grids. If ecospace is None,
-    falls back to standard non-spatial Ecosim.
+    Wrapper for Ecosim that extends to spatial grids. The grid is the
+    ``ecospace`` argument, else the scenario's own ``ecospace``; a scenario
+    with neither is run as standard non-spatial Ecosim.
 
     Parameters
     ----------
@@ -990,8 +991,9 @@ def rsim_run_spatial(
         years are run), else ``ValueError``. Example: range(1, 101) for 100
         years of a scenario starting in year 1
     ecospace : EcospaceParams, optional
-        Spatial parameters
-        If None, runs standard non-spatial Ecosim
+        Spatial parameters. Default: the scenario's own ``ecospace`` (an
+        EwE database's Ecospace scenario, or one set by hand); when that is
+        None too, standard non-spatial Ecosim is run
     environmental_drivers : EnvironmentalDrivers, optional
         Time-varying environmental layers. Not evaluated in the run; the
         habitat capacity (``ecospace.habitat_capacity``) applies with or
@@ -1064,7 +1066,7 @@ def rsim_run_spatial(
 
     Examples
     --------
-    >>> # Non-spatial (standard Ecosim)
+    >>> # Non-spatial (standard Ecosim): a scenario that carries no grid
     >>> result = rsim_run_spatial(scenario)
 
     >>> # Spatial ECOSPACE
@@ -1076,6 +1078,8 @@ def rsim_run_spatial(
     >>> total_biomass = result.out_Biomass  # [n_months, n_groups] (summed over patches)
     """
     context = mp_context_for(mp_context)  # refuses an unknown method
+    if ecospace is None:
+        ecospace = getattr(scenario, "ecospace", None)
     # biomass forcing of stanza groups cannot hold: dropped, with a warning
     # (as rsim_run)
     from pypath.core.ecosim import (
