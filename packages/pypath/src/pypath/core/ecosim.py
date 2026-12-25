@@ -2131,6 +2131,30 @@ def _crash_floor(base: np.ndarray) -> np.ndarray:
     return np.where(base > 10.0 * EPSILON, np.maximum(floor, held_at), 0.0)
 
 
+def _first_crash(
+    out_biomass: np.ndarray, floor: np.ndarray, n_living: int, start_year: int
+) -> Tuple[int, set]:
+    """``crash_year`` and ``crashed_groups`` from a run's monthly biomass.
+
+    ``out_biomass`` has a row for the start and one for each month's end,
+    ``floor`` is ``_crash_floor``'s. For a run that keeps no count of its
+    own while it steps (a run on a grid): the month loops of ``rsim_run``
+    apply the same rule month by month. A biomass that is not a number
+    counts as fallen: the month loops hold such a value at the engine's
+    floor, where a group that has a floor is found below it.
+    """
+    living = slice(1, n_living + 1)
+    biomass = np.asarray(out_biomass, dtype=float)[1:, living]
+    limit = np.asarray(floor, dtype=float)[living]
+    low = (biomass < limit) | (~np.isfinite(biomass) & (limit > 0))
+    months = np.nonzero(low.any(axis=1))[0]
+    if months.size == 0:
+        return -1, set()
+    first = int(months[0])
+    groups = {int(g) + 1 for g in np.nonzero(low[first])[0]}
+    return start_year + first // 12, groups
+
+
 @dataclass
 class RunSetup:
     """The per-run inputs that ``rsim_run``'s paths share (``_run_setup``).

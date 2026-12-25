@@ -1064,8 +1064,8 @@ def rsim_run_spatial(
         - out_Catch, annual_Catch and out_Gear_Catch: not computed on a grid
           (zeros; open in docs/parity/deviations.md, row B5)
         - annual_Qlink and annual_QB: not computed on a grid (zeros)
-        - crash_year and crashed_groups: not checked on a grid (-1 and an
-          empty set)
+        - crash_year and crashed_groups: ``rsim_run``'s rule, applied to
+          the biomass summed over patches
         - Other outputs as per standard Ecosim
 
     Examples
@@ -1993,13 +1993,19 @@ def _run_spatial(
             raise RunCancelled(f"run cancelled after month {month_idx} of {n_months}")
 
     # Create output. Catch is not computed on a grid (deviation B5).
-    from pypath.core.ecosim import RsimOutput, RsimState
+    from pypath.core.ecosim import RsimOutput, RsimState, _crash_floor, _first_crash
 
     annual_biomass = np.zeros((n_years, n_groups + 1))
     for yr in range(n_years):
         annual_biomass[yr] = np.mean(
             out_Biomass[yr * 12 + 1 : (yr + 1) * 12 + 1], axis=0
         )
+    crash_year, crashed_groups = _first_crash(
+        out_Biomass,
+        _crash_floor(np.asarray(params.B_BaseRef, dtype=float)),
+        params.NUM_LIVING,
+        scenario.start_year,
+    )
 
     # Create end state
     end_state = RsimState(
@@ -2021,8 +2027,8 @@ def _run_spatial(
         annual_Qlink=np.zeros((n_years, n_pred_prey)),
         stanza_biomass=stanza_biomass,
         end_state=end_state,
-        crash_year=-1,
-        crashed_groups=set(),
+        crash_year=crash_year,
+        crashed_groups=crashed_groups,
         pred=np.array([]),
         prey=np.array([]),
         Gear_Catch_sp=np.array([]),
