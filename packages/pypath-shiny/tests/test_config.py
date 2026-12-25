@@ -68,6 +68,13 @@ class TestThresholdsConfig:
     def test_crash_below_recovery(self):
         assert THRESHOLDS.crash_threshold < THRESHOLDS.recovery_threshold
 
+    def test_the_crash_threshold_is_the_runs_rule(self):
+        """The Ecosim help quotes this number as the fraction of a group's
+        base biomass below which the run reports a crash."""
+        from pypath.core.ecosim import CRASH_FRACTION
+
+        assert THRESHOLDS.crash_threshold == CRASH_FRACTION
+
     def test_diet_proportion_range_ordered(self):
         assert (
             THRESHOLDS.min_diet_proportion_range_min
