@@ -57,7 +57,7 @@ _SAFE_SQL_IDENT = re.compile(r"^[a-zA-Z0-9_ ]+$")
 
 # File extensions of EwE / MS Access databases (defined once in core.constants)
 from pypath.core.constants import EWE_DB_SUFFIXES, EWE_MISSING  # noqa: E402
-from pypath.io import ewe_sqlite  # noqa: E402
+from pypath.io import _csv_bundle_reader, ewe_sqlite  # noqa: E402
 
 # Shared month abbreviation → number map (English + common non-English).
 _MONTH_NAME_MAP = {
@@ -393,6 +393,13 @@ def list_ewemdb_tables(filepath: str) -> List[str]:
         except ewe_sqlite.EweSqliteError as e:
             raise EwEDatabaseError(str(e)) from e
 
+    # A model exported as a bundle of CSV tables (.ewecsv.zip)
+    if _csv_bundle_reader.is_csv_bundle(filepath):
+        try:
+            return _csv_bundle_reader.list_bundle_tables(filepath)
+        except _csv_bundle_reader.CsvBundleError as e:
+            raise EwEDatabaseError(str(e)) from e
+
     # Try mdb-tools first (cross-platform)
     if HAS_MDB_TOOLS:
         return _list_mdb_tables(filepath)
@@ -456,6 +463,16 @@ def read_ewemdb_table(
         try:
             df = ewe_sqlite.read_sqlite_table(filepath, table)
         except ewe_sqlite.EweSqliteError as e:
+            raise EwEDatabaseError(str(e)) from e
+        if columns:
+            df = df[[c for c in columns if c in df.columns]]
+        return df
+
+    # A model exported as a bundle of CSV tables (.ewecsv.zip)
+    if _csv_bundle_reader.is_csv_bundle(filepath):
+        try:
+            df = _csv_bundle_reader.read_bundle_table(filepath, table)
+        except _csv_bundle_reader.CsvBundleError as e:
             raise EwEDatabaseError(str(e)) from e
         if columns:
             df = df[[c for c in columns if c in df.columns]]
@@ -888,7 +905,11 @@ def read_ewemdb(
 
     # Check file extension
     suffix = Path(filepath).suffix.lower()
-    if suffix not in EWE_DB_SUFFIXES and not ewe_sqlite.is_sqlite_file(filepath):
+    if (
+        suffix not in EWE_DB_SUFFIXES
+        and not ewe_sqlite.is_sqlite_file(filepath)
+        and not _csv_bundle_reader.is_csv_bundle(filepath)
+    ):
         warnings.warn(f"Unexpected file extension: {suffix}")
 
     # Read main tables
