@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TYPE_CHECKING, Dict, List, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
 import pandas as pd
 
@@ -293,32 +293,55 @@ class NutrientUptake:
                 f"got {self.half_saturation_p}"
             )
 
-    def calculate_uptake(self, nutrient_level: float, rate: float) -> float:
+    def calculate_uptake(
+        self,
+        nutrient_level: float,
+        rate: Optional[float] = None,
+        *,
+        nutrient: str,
+    ) -> float:
         """Calculate uptake using Monod (Michaelis-Menten) kinetics.
 
         Parameters
         ----------
         nutrient_level : float
             Ambient nutrient concentration (mg/L)
-        rate : float
-            Maximum uptake rate (Vmax)
+        rate : float, optional
+            Maximum uptake rate (Vmax). The group's own rate for the
+            nutrient when not given.
+        nutrient : {"N", "P"}
+            The nutrient taken up: it selects the half-saturation constant
+            (and the default ``rate``). It must be named, because the two
+            nutrients have their own constants.
 
         Returns
         -------
         float
-            Uptake rate under Monod kinetics (mg/L/day or similar)
+            Uptake rate under Monod kinetics, in the units of ``rate``
 
         Notes
         -----
         Uses the Monod equation: v = (Vmax * [S]) / (Km + [S])
-        where Km is the appropriate half-saturation constant.
+        where Km is the nutrient's half-saturation constant: at [S] = Km
+        the uptake is half of Vmax.
         """
+        key = str(nutrient).upper()
+        if key == "N":
+            half_saturation, own_rate = self.half_saturation_n, self.n_uptake_rate
+        elif key == "P":
+            half_saturation, own_rate = self.half_saturation_p, self.p_uptake_rate
+        else:
+            raise ValueError(f"nutrient must be 'N' or 'P', got {nutrient!r}")
+        if rate is None:
+            rate = own_rate
         if nutrient_level < 0:
             raise ValueError(f"nutrient_level must be >= 0, got {nutrient_level}")
         if rate < 0:
             raise ValueError(f"rate must be >= 0, got {rate}")
+        if nutrient_level == 0:
+            return 0.0
 
-        return (rate * nutrient_level) / (rate + nutrient_level)
+        return (rate * nutrient_level) / (half_saturation + nutrient_level)
 
     def to_dict(self) -> Dict[str, float]:
         """Convert to dictionary representation.
