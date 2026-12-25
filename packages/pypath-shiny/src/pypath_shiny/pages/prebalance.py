@@ -24,6 +24,7 @@ from pypath_shiny.pages.utils import (  # noqa: E402
 )
 from pypath_shiny.services.cell_tables import with_cell_tips  # noqa: E402
 from pypath_shiny.services.gt_formatters import format_diagnostics_table  # noqa: E402
+from pypath_shiny.services.io_tasks import blocking_task, task_outcome  # noqa: E402
 from pypath_shiny.services.notifications import (  # noqa: E402
     notify_error,
     notify_info,
@@ -186,6 +187,36 @@ def run_verify_rpath(
         return {"returncode": -2, "output": "", "error": "timeout"}
     except Exception as e:
         return {"returncode": -3, "output": "", "error": str(e)}
+
+
+def rpath_diagnostics_report(diag_dir: str | Path | None) -> dict:
+    """What the Rpath diagnostics button shows: the reference data's note and
+    the verification script's output.
+
+    It waits for a child process (the script, up to 30 s), so the page makes
+    it on a worker thread. Returns ``returncode``, ``note`` and ``output``;
+    a folder that is not there and an app with no source checkout around it
+    are reported in ``output``, not raised.
+    """
+    if diag_dir is None:
+        return {
+            "returncode": -1,
+            "note": None,
+            "output": (
+                "Rpath reference diagnostics ship only with a source checkout: "
+                "there is nothing to verify here."
+            ),
+        }
+    result = run_verify_rpath(diag_dir)
+    output = result.get("output") or (
+        "The verification script gave no output "
+        f"({result.get('error', 'no error reported')})."
+    )
+    return {
+        "returncode": result["returncode"],
+        "note": load_rpath_diagnostics(diag_dir).get("note"),
+        "output": output,
+    }
 
 
 def _notify_legacy(message: str, type: str = "default", duration: int | None = None):
@@ -426,11 +457,13 @@ def prebalance_server(
 
     # Store diagnostic report
     diagnostic_report = reactive.Value(None)
-    # Fallback container for modal content when session.show_modal() is not available
+    # The Rpath diagnostics report as last shown, also drawn inline
     rpath_modal_content = reactive.Value(None)
 
-    # Verification is triggered on demand via btn_rpath_diag_info / btn_run_diagnostics.
-    # No subprocess at init time.
+    # The report waits for a child process (the verification script), so it
+    # is made on a worker thread (services.io_tasks) and shown when ready:
+    # the other sessions are served meanwhile. Nothing runs at init time.
+    rpath_report_task = blocking_task(rpath_diagnostics_report)
 
     @reactive.effect
     @reactive.event(input.btn_run_diagnostics)
@@ -636,11 +669,10 @@ def prebalance_server(
 
     @render.ui
     def rpath_modal_inline():
-        """Inline fallback for modal content when `session.show_modal` is not present.
+        """The report the dialog showed last, inline.
 
-        This provides a stable, testable location containing the verification
-        output so headless smoke tests can find the content even in older
-        Shiny runtimes that lack the `show_modal` helper.
+        A stable place for the same content: a browser test reads it here
+        after the dialog has been closed.
         """
         body = rpath_modal_content()
         if body is None:
@@ -649,35 +681,36 @@ def prebalance_server(
 
     @reactive.effect
     @reactive.event(input.btn_rpath_diag_info)
-    def _show_rpath_modal():
-        """Show a modal dialog containing `meta.note` and the output of the verifier.
+    def _start_rpath_report():
+        """Have the report made; the page stays live while the script runs."""
+        if rpath_report_task.status() == "running":
+            return
+        rpath_report_task.invoke(_DIAG_DIR)
 
-        If `session.show_modal` is not available (older Shiny runtime), fall back
-        to setting `rpath_modal_content` which is rendered inline via a UI output
-        (`rpath_modal_inline`). This avoids unhandled exceptions on the server
-        and keeps the diagnostic content discoverable by tests and Playwright.
-        """
-        try:
-            result = run_verify_rpath(_DIAG_DIR)
-            note = load_rpath_diagnostics(_DIAG_DIR).get("note")
-            title = "Rpath Diagnostics"
-            body = ui.tags.div(
-                ui.h5("Meta note:"),
-                ui.tags.pre(str(note) if note is not None else "(none)"),
-                ui.hr(),
-                ui.h5("Verification output:"),
-                ui.tags.pre(result.get("output", "")),
-            )
+    @reactive.effect
+    def _show_rpath_report():
+        """Show the report a worker thread made, in a dialog and inline."""
+        outcome = task_outcome(rpath_report_task)
+        if outcome is None:
+            return
+        with reactive.isolate():
+            kind, value = outcome
+            if kind == "error":
+                logger.error("Rpath diagnostics report failed", exc_info=value)
+                title = "Rpath Diagnostics - Error"
+                body = ui.tags.div(ui.tags.p(str(value)))
+            else:
+                note = value["note"]
+                title = "Rpath Diagnostics"
+                body = ui.tags.div(
+                    ui.h5("Meta note:"),
+                    ui.tags.pre(str(note) if note is not None else "(none)"),
+                    ui.hr(),
+                    ui.h5("Verification output:"),
+                    ui.tags.pre(value["output"]),
+                )
             ui.modal_show(ui.modal(body, title=title, size="l", easy_close=True))
-            # Also expose inline so tests and Playwright can read the content
             rpath_modal_content.set(body)
-        except Exception as e:
-            logger.exception("Rpath diagnostics modal failed")
-            err_body = ui.tags.div(ui.tags.p(str(e)))
-            ui.modal_show(
-                ui.modal(err_body, title="Rpath Diagnostics - Error", easy_close=True)
-            )
-            rpath_modal_content.set(err_body)
 
     @render.ui
     def report_warnings():
