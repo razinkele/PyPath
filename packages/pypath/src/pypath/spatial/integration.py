@@ -950,6 +950,43 @@ def _warn_explicit_rates(moving, rk4_steps, names) -> None:
     )
 
 
+def _notes_on_a_grid(scenario) -> list:
+    """Notes on what a run on a grid does differently from ``rsim_run`` with
+    the same scenario; each is given as a warning too.
+
+    ``rsim_run`` steps an IBM group once a month
+    (``pypath.ibm.integration.step_ibm_groups_month``). A run on a grid
+    still steps it inside the derivative: at every evaluation, in every
+    patch. And with IBM groups the patches do not hold densities, so a
+    forced biomass is not held there.
+    """
+    ibm_groups = getattr(scenario.params, "ibm_groups", None)
+    if not ibm_groups:
+        return []
+    names = list(getattr(scenario.params, "spname", []))
+
+    def _named(rows):
+        return [str(names[g]).strip() if g < len(names) else str(g) for g in rows]
+
+    notes = [
+        f"The IBM groups {_named(sorted(ibm_groups))} are stepped at every "
+        "evaluation of the derivative, in every patch, where rsim_run steps "
+        "them once a month: on a grid their biomass is not rsim_run's, on a "
+        "single patch either"
+    ]
+    forced = np.asarray(scenario.forcing.ForcedBio, dtype=float)
+    held = [g for g in range(1, forced.shape[1]) if np.any(forced[:, g] > 0)]
+    if held:
+        notes.append(
+            f"Biomass forcing of {_named(held)} is not held in a run on a grid "
+            "with IBM groups: the forced value enters the derivative only, "
+            "and the output is not the forced series"
+        )
+    for note in notes:
+        warnings.warn(note, UserWarning, stacklevel=3)
+    return notes
+
+
 def _with_notes(output, notes):
     """The output with the run's notes in front of its own."""
     output.notes = list(notes) + list(getattr(output, "notes", None) or [])
@@ -1114,6 +1151,7 @@ def rsim_run_spatial(
     if ecospace is None:
         resolve_n_jobs(n_jobs, 1)  # checked, though nothing runs in workers
         return _with_notes(_run_spatial(**run), run_notes)
+    run_notes = run_notes + _notes_on_a_grid(scenario)
     n_workers = _n_patch_workers(scenario, ecospace, n_jobs)
     if n_workers == 1:
         return _with_notes(_run_spatial(**run), run_notes)
