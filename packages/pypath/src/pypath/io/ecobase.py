@@ -811,8 +811,9 @@ def ecobase_to_rpath(
     include_fleets : bool
         Whether to include fishing fleets
     use_input_values : bool
-        If True, prefer input values (before balancing) over output values.
-        EcoBase stores both input (original) and output (balanced) parameters.
+        Not read: the conversion is the same whatever it is. A group's
+        biomass, P/B, Q/B and EE are taken as EcoBase gives them, one value
+        each; the ``*_input`` fields of its data are not used.
 
     Returns
     -------
