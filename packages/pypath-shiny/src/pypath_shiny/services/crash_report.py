@@ -1,11 +1,11 @@
 """One verdict on a run's crash, for the toast and for the status card.
 
 The core flags a crash in the first month a living group's biomass is below
-1e-4, and names the groups that were below it then. Whether such a group
-"recovered" is decided here, once: it ended the run above a share of its own
-baseline biomass. An absolute level calls a naturally small group lost when
-it is back where it started, and a large one recovered at a fraction of a
-percent of its start.
+its crash level, and names the groups that were below theirs then. Whether
+such a group "recovered" is decided here, once: it ended the run above a
+share of its own baseline biomass. An absolute level calls a naturally small
+group lost when it is back where it started, and a large one recovered at a
+fraction of a percent of its start.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ def ended_recovered(end_biomass: float, baseline: float | None = None) -> bool:
     """True when a group ended above the recovery share of its baseline.
 
     A group without a usable baseline (none, zero, not a number) is judged
-    by the level that flags a crash.
+    by an absolute level, ``THRESHOLDS.crash_threshold`` read as t/km2.
     """
     if baseline is not None and math.isfinite(baseline) and baseline > 0:
         return end_biomass > THRESHOLDS.recovery_threshold * baseline
