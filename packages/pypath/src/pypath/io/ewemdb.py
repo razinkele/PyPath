@@ -7361,47 +7361,91 @@ def read_value_chain(db_path: str) -> ValueChainData | None:
     return ValueChainData(**fields)
 
 
+def _sample_columns(
+    table: pd.DataFrame,
+    name: str,
+    keys: Sequence[str],
+    column: str,
+    sample_ids: Sequence[int],
+) -> Dict[Any, np.ndarray]:
+    """One column of a sample table, as an array over the samples for each
+    key (a group, a diet link, a catch).
+
+    A sample without a row for a key has EwE's -9999 there, "not given": EwE
+    writes a diet link's row only where the diet is above 0, and where a
+    sample gives nothing the model keeps its own value.
+    """
+    missing = [c for c in ("SampleID", *keys, column) if c not in table.columns]
+    if missing:
+        raise EwEDatabaseError(f"{name} has no {missing[0]} column")
+    rows = table[["SampleID", *keys, column]].apply(pd.to_numeric, errors="coerce")
+    rows = rows.dropna(subset=["SampleID", *keys])
+    rows = rows[rows["SampleID"].isin(sample_ids)]
+    # as EwE reads them: a later row of the same sample and key replaces
+    rows = rows.drop_duplicates(subset=["SampleID", *keys], keep="last")
+    if len(rows) == 0:
+        return {}
+    wide = rows.pivot(index="SampleID", columns=list(keys), values=column)
+    wide = wide.reindex(sample_ids).fillna(float(EWE_MISSING))
+    return {key: wide[key].to_numpy(dtype=float) for key in wide.columns}
+
+
 def read_ewe_samples(
     filepath: Union[str, Path],
     sample_id: Optional[int] = None,
-) -> Union[SampleContainer, Dict[int, SampleContainer]]:
-    """Read Monte Carlo sample sets from an EwE database.
+) -> SampleContainer:
+    """Read the samples EwE's Ecosampler recorded in a database.
 
-    Reads EcopathSample tables and assembles them into SampleContainer
-    objects with EcopathGroupSample, EcopathDietCompSample, and
-    EcopathGroupCatchSample dataclasses.
+    A sample of EwE is one whole set of Ecopath inputs that balanced: a row
+    of ``EcopathSample``, and under its SampleID a row for each group
+    (``EcopathGroupSample``), each diet link (``EcopathDietCompSample``) and
+    each catch (``EcopathGroupCatchSample``). The samples come back as one
+    container with a replicate for each, ready for ``run_ensemble_rpath``.
 
     Parameters
     ----------
     filepath : str or Path
         Path to the EwE database file (.eweaccdb or .ewemdb).
     sample_id : int, optional
-        Specific sample set ID to read. If None, reads all sample sets.
+        The SampleID of one sample to read. By default every sample is.
 
     Returns
     -------
-    SampleContainer or Dict[int, SampleContainer]
-        If sample_id is specified, returns a single SampleContainer.
-        If sample_id is None, returns a dict mapping SampleID → SampleContainer.
+    SampleContainer
+        A replicate for each sample, in the order of their SampleID, which
+        ``sample_ids`` lists. With ``sample_id``, that sample alone, as one
+        replicate.
+
+        - A group has its biomass, P/B, Q/B and EE, and its biomass
+          accumulation rate (``ba_rate_samples``) where the table has one.
+        - A catch has the landings (``catch_samples``) and the discards
+          (``discard_samples``).
+        - A value is as EwE recorded it. -9999 marks what the sample does
+          not give: a parameter that is not an input of the model, or a
+          diet link the sample has no row for. ``run_ensemble_rpath`` then
+          keeps the model's own.
+        - Rows of a sample that ``EcopathSample`` does not list, and of a
+          group or fleet the model does not have, are left out, as EwE
+          leaves them.
 
     Raises
     ------
     EwEDatabaseError
-        If database cannot be accessed or sample tables are missing.
+        If the database cannot be read, has no samples, or a sample table
+        lacks a column.
     ValueError
-        If sample_id does not exist or data is malformed.
+        If ``sample_id`` is not a sample of the database.
+
+    Notes
+    -----
+    Before, every sample came as a container of its own, in a dictionary by
+    SampleID. ``read_ewe_samples(path, sample_id=k)`` still gives one.
 
     Examples
     --------
-    >>> # Read all sample sets from a model
-    >>> samples_dict = read_ewe_samples("model.eweaccdb")
-    >>> for sid, container in samples_dict.items():
-    ...     print(f"Sample {sid}: {len(container.group_samples)} groups")
-
-    >>> # Read a specific sample set
-    >>> sample_id = 1
-    >>> container = read_ewe_samples("model.eweaccdb", sample_id=sample_id)
-    >>> print(container.n_replicates)
+    >>> samples = read_ewe_samples("model.eweaccdb")
+    >>> print(samples.n_replicates, samples.sample_ids[:3])
+    >>> result = run_ensemble_rpath(params, samples)
     """
     from pypath.core.sampling import (
         EcopathDietCompSample,
@@ -7413,168 +7457,126 @@ def read_ewe_samples(
     db_path = str(Path(filepath).resolve())
     tables = list_ewemdb_tables(db_path)
 
-    # Check for sample tables
-    sample_tables = [t for t in tables if "Sample" in t]
-    if not sample_tables:
+    if not any("Sample" in t for t in tables):
         raise EwEDatabaseError(f"No sample tables found in {db_path}")
-
-    # Read EcopathSample (container metadata)
     if "EcopathSample" not in tables:
         raise EwEDatabaseError("EcopathSample table not found")
-
     sample_meta_df = read_ewemdb_table(db_path, "EcopathSample")
     if sample_meta_df is None or len(sample_meta_df) == 0:
         raise EwEDatabaseError("EcopathSample table is empty")
-
-    # Filter by sample_id if specified
+    if "SampleID" not in sample_meta_df.columns:
+        raise EwEDatabaseError("EcopathSample has no SampleID column")
+    listed = pd.to_numeric(sample_meta_df["SampleID"], errors="coerce").dropna()
+    sample_ids = sorted({int(i) for i in listed})
     if sample_id is not None:
-        if sample_id not in sample_meta_df["SampleID"].values:
+        if int(sample_id) not in sample_ids:
             raise ValueError(f"Sample ID {sample_id} not found in database")
-        sample_ids = [sample_id]
-    else:
-        sample_ids = sorted(sample_meta_df["SampleID"].unique().tolist())
+        sample_ids = [int(sample_id)]
 
-    result_containers = {}
+    def names(table: str, id_column: str, name_column: str) -> Dict[int, str]:
+        if table not in tables:
+            return {}
+        frame = read_ewemdb_table(db_path, table)
+        return {
+            int(row[id_column]): str(row[name_column]) for _, row in frame.iterrows()
+        }
 
-    # Read group name mapping
-    group_df = (
-        read_ewemdb_table(db_path, "EcopathGroup") if "EcopathGroup" in tables else None
+    group_names = names("EcopathGroup", "GroupID", "GroupName")
+    fleet_names = names("EcopathFleet", "FleetID", "FleetName")
+    left_out: List[str] = []
+
+    def named(key, lookups) -> Optional[tuple]:
+        """The names of a key's ids, or None (and a note) for an unknown id."""
+        ids = key if isinstance(key, tuple) else (key,)
+        found = tuple(lookup.get(int(i)) for i, lookup in zip(ids, lookups))
+        if None in found:
+            left_out.append("/".join(str(int(i)) for i in ids))
+            return None
+        return found
+
+    container = SampleContainer(
+        n_replicates=len(sample_ids), sample_ids=list(sample_ids)
     )
-    group_names = {}
-    if group_df is not None:
-        for _, row in group_df.iterrows():
-            group_names[int(row["GroupID"])] = str(row["GroupName"])
 
-    # Read fleet name mapping
-    fleet_df = (
-        read_ewemdb_table(db_path, "EcopathFleet") if "EcopathFleet" in tables else None
-    )
-    fleet_names = {}
-    if fleet_df is not None:
-        for _, row in fleet_df.iterrows():
-            fleet_names[int(row["FleetID"])] = str(row["FleetName"])
-
-    for sid in sample_ids:
-        logger.debug(f"Reading sample {sid}...")
-
-        # Get n_replicates from first group sample row count
-        n_replicates = 0
-        if "EcopathGroupSample" in tables:
-            group_sample_df = read_ewemdb_table(db_path, "EcopathGroupSample")
-            group_sample_df = group_sample_df[group_sample_df["SampleID"] == sid]
-            if len(group_sample_df) > 0:
-                # Get first group's replicate count
-                first_group = group_sample_df["GroupID"].iloc[0]
-                n_replicates = len(
-                    group_sample_df[group_sample_df["GroupID"] == first_group]
-                )
-
-        if n_replicates == 0:
-            logger.warning(f"No replicates found for sample {sid}, skipping")
-            continue
-
-        # Create container
-        container = SampleContainer(n_replicates=n_replicates)
-
-        # Read EcopathGroupSample
-        if "EcopathGroupSample" in tables:
-            try:
-                group_sample_df = read_ewemdb_table(db_path, "EcopathGroupSample")
-                group_sample_df = group_sample_df[group_sample_df["SampleID"] == sid]
-
-                # Group by GroupID and create EcopathGroupSample objects
-                for group_id, group_data in group_sample_df.groupby("GroupID"):
-                    group_id = int(group_id)
-                    group_name = group_names.get(group_id, f"Group_{group_id}")
-
-                    # Extract replicates as numpy arrays
-                    biomass = group_data["Biomass"].values.astype(float)
-                    pb = group_data["ProdBiom"].values.astype(float)
-                    qb = group_data["ConsBiom"].values.astype(float)
-                    ee = group_data["EcoEfficiency"].values.astype(float)
-
-                    sample_obj = EcopathGroupSample(
-                        group_name=group_name,
-                        biomass_samples=biomass,
-                        pb_samples=pb,
-                        qb_samples=qb,
-                        ee_samples=ee,
-                    )
-                    container.add_group_sample(sample_obj)
-
-            except Exception as e:
-                logger.warning(
-                    f"Failed to read EcopathGroupSample for sample {sid}: {e}"
-                )
-
-        # Read EcopathDietCompSample
-        if "EcopathDietCompSample" in tables:
-            try:
-                diet_sample_df = read_ewemdb_table(db_path, "EcopathDietCompSample")
-                diet_sample_df = diet_sample_df[diet_sample_df["SampleID"] == sid]
-
-                # Group by (PredID, PreyID) and create objects
-                for (pred_id, prey_id), diet_data in diet_sample_df.groupby(
-                    ["PredID", "PreyID"]
-                ):
-                    pred_id = int(pred_id)
-                    prey_id = int(prey_id)
-                    pred_name = group_names.get(pred_id, f"Group_{pred_id}")
-                    prey_name = group_names.get(prey_id, f"Group_{prey_id}")
-
-                    diet_fractions = diet_data["Diet"].values.astype(float)
-
-                    sample_obj = EcopathDietCompSample(
-                        predator_name=pred_name,
-                        prey_name=prey_name,
-                        diet_fraction_samples=diet_fractions,
-                    )
-                    container.add_diet_sample(sample_obj)
-
-            except Exception as e:
-                logger.warning(
-                    f"Failed to read EcopathDietCompSample for sample {sid}: {e}"
-                )
-
-        # Read EcopathGroupCatchSample
-        if "EcopathGroupCatchSample" in tables:
-            try:
-                catch_sample_df = read_ewemdb_table(db_path, "EcopathGroupCatchSample")
-                catch_sample_df = catch_sample_df[catch_sample_df["SampleID"] == sid]
-
-                # Group by (GroupID, FleetID) and create objects
-                for (group_id, fleet_id), catch_data in catch_sample_df.groupby(
-                    ["GroupID", "FleetID"]
-                ):
-                    group_id = int(group_id)
-                    fleet_id = int(fleet_id)
-                    group_name = group_names.get(group_id, f"Group_{group_id}")
-                    fleet_name = fleet_names.get(fleet_id, f"Fleet_{fleet_id}")
-
-                    catch_rates = catch_data["Landing"].values.astype(float)
-
-                    sample_obj = EcopathGroupCatchSample(
-                        group_name=group_name,
-                        fleet_name=fleet_name,
-                        catch_samples=catch_rates,
-                    )
-                    container.add_catch_sample(sample_obj)
-
-            except Exception as e:
-                logger.warning(
-                    f"Failed to read EcopathGroupCatchSample for sample {sid}: {e}"
-                )
-
-        result_containers[sid] = container
-
-        logger.info(
-            f"Loaded sample {sid}: {len(container.group_samples)} groups, "
-            f"{len(container.diet_samples)} diet links, "
-            f"{len(container.catch_samples)} catch records"
+    if "EcopathGroupSample" in tables:
+        name = "EcopathGroupSample"
+        table = read_ewemdb_table(db_path, name)
+        columns = {
+            column: _sample_columns(table, name, ["GroupID"], column, sample_ids)
+            for column in ("Biomass", "ProdBiom", "ConsBiom", "EcoEfficiency")
+        }
+        rates = (
+            _sample_columns(table, name, ["GroupID"], "BiomAccRate", sample_ids)
+            if "BiomAccRate" in table.columns
+            else {}
         )
+        for group_id in columns["Biomass"]:
+            found = named(group_id, (group_names,))
+            if found is None:
+                continue
+            container.add_group_sample(
+                EcopathGroupSample(
+                    group_name=found[0],
+                    biomass_samples=columns["Biomass"][group_id],
+                    pb_samples=columns["ProdBiom"][group_id],
+                    qb_samples=columns["ConsBiom"][group_id],
+                    ee_samples=columns["EcoEfficiency"][group_id],
+                    ba_rate_samples=rates.get(group_id),
+                )
+            )
 
-    # Return single container or dict
-    if sample_id is not None:
-        return result_containers[sample_id]
-    else:
-        return result_containers
+    if "EcopathDietCompSample" in tables:
+        name = "EcopathDietCompSample"
+        table = read_ewemdb_table(db_path, name)
+        diets = _sample_columns(table, name, ["PredID", "PreyID"], "Diet", sample_ids)
+        for link, fractions in diets.items():
+            found = named(link, (group_names, group_names))
+            if found is None:
+                continue
+            container.add_diet_sample(
+                EcopathDietCompSample(
+                    predator_name=found[0],
+                    prey_name=found[1],
+                    diet_fraction_samples=fractions,
+                )
+            )
+
+    if "EcopathGroupCatchSample" in tables:
+        name = "EcopathGroupCatchSample"
+        table = read_ewemdb_table(db_path, name)
+        keys = ["GroupID", "FleetID"]
+        landings = _sample_columns(table, name, keys, "Landing", sample_ids)
+        discards = (
+            _sample_columns(table, name, keys, "Discards", sample_ids)
+            if "Discards" in table.columns
+            else {}
+        )
+        for catch, landed in landings.items():
+            found = named(catch, (group_names, fleet_names))
+            if found is None:
+                continue
+            container.add_catch_sample(
+                EcopathGroupCatchSample(
+                    group_name=found[0],
+                    fleet_name=found[1],
+                    catch_samples=landed,
+                    discard_samples=discards.get(catch),
+                )
+            )
+
+    if left_out:
+        logger.warning(
+            "The samples of %s name %d groups, links or catches the model does "
+            "not have (ids %s); left out, as EwE leaves them",
+            db_path,
+            len(left_out),
+            ", ".join(left_out[:5]) + (", ..." if len(left_out) > 5 else ""),
+        )
+    logger.info(
+        "Loaded %d samples: %d groups, %d diet links, %d catches",
+        container.n_replicates,
+        len(container.group_samples),
+        len(container.diet_samples),
+        len(container.catch_samples),
+    )
+    return container

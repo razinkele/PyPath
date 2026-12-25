@@ -25,6 +25,7 @@ from pypath.io.ewe_writer import export_model_to_ewe
 from pypath.io.ewemdb import (
     EwEDatabaseError,
     read_ecotracer,
+    read_ewe_samples,
     read_fleet_dynamics,
     read_mediation,
     read_mpa_config,
@@ -551,3 +552,140 @@ def test_protected_areas_are_read_back_as_they_were_exported(tmp_path):
     back = read_mpa_config(str(path), n_patches=8, fleet_ids=[1, 2])
 
     assert back.zones == config.zones
+
+
+# --- Ecosampler ---------------------------------------------------------------
+
+# EwE records a sample as one whole set of inputs: a row of EcopathSample,
+# and under its SampleID a row for each group, diet link and catch. Here
+# three samples, listed out of order; -9999 marks what is not an input.
+SAMPLES = {
+    "SampleID": [4, 2, 7],
+    "Hash": ["a8"] * 3,
+    "Source": ["DESKTOP"] * 3,
+    "Generated": [44685.5] * 3,
+    "Rating": [0, 0, 0],
+    "SS": [80.7, 91.1, 75.7],
+}
+GROUP_SAMPLES = pd.DataFrame(
+    [
+        # SampleID, GroupID, B, P/B, Q/B, EE, BiomAcc, ImpVar, BiomAccRate
+        (4, 20, 2.4, 14.0, 44.0, -9999.0, 0.0, 0.0, 0.04),
+        (4, 10, 9.4, 140.0, -9999.0, -9999.0, 0.0, 0.0, 0.0),
+        (4, 30, 54.0, -9999.0, -9999.0, -9999.0, 0.0, -9999.0, 0.0),
+        (2, 20, 2.2, 12.0, 42.0, -9999.0, 0.0, 0.0, 0.02),
+        (2, 10, 9.2, 120.0, -9999.0, -9999.0, 0.0, 0.0, 0.0),
+        (2, 30, 52.0, -9999.0, -9999.0, -9999.0, 0.0, -9999.0, 0.0),
+        (7, 20, 2.7, 17.0, 47.0, -9999.0, 0.0, 0.0, 0.07),
+        (7, 10, 9.7, 170.0, -9999.0, -9999.0, 0.0, 0.0, 0.0),
+        (7, 30, 57.0, -9999.0, -9999.0, -9999.0, 0.0, -9999.0, 0.0),
+        # of a sample that is not listed, and of a group the model lacks
+        (99, 20, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0),
+        (2, 55, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0),
+    ],
+    columns=[
+        "SampleID",
+        "GroupID",
+        "Biomass",
+        "ProdBiom",
+        "ConsBiom",
+        "EcoEfficiency",
+        "BiomAcc",
+        "ImpVar",
+        "BiomAccRate",
+    ],
+)
+# Zooplankton (20) eats Algae (10) and Detritus (30). EwE writes a link's
+# row only where the diet is above 0: sample 4 has none for the Detritus
+DIET_SAMPLES = {
+    "SampleID": [4, 2, 2, 7, 7],
+    "PredID": [20, 20, 20, 20, 20],
+    "PreyID": [10, 10, 30, 10, 30],
+    "Diet": [1.0, 0.8, 0.2, 0.7, 0.3],
+}
+CATCH_SAMPLES = {
+    "SampleID": [7, 7, 4, 4, 2, 2],
+    "GroupID": [20, 20, 20, 20, 20, 20],
+    "FleetID": [5, 3, 5, 3, 5, 3],
+    "Landing": [1.7, 0.57, 1.4, 0.54, 1.2, 0.52],
+    "Discards": [0.47, 0.0, 0.44, 0.0, 0.42, 0.0],
+}
+
+
+def _samples_database(tmp_path, **more):
+    tables = {
+        "EcopathFleet": FLEETS,
+        "EcopathSample": SAMPLES,
+        "EcopathGroupSample": GROUP_SAMPLES,
+        "EcopathDietCompSample": DIET_SAMPLES,
+        "EcopathGroupCatchSample": CATCH_SAMPLES,
+        **more,
+    }
+    return _database(tmp_path, **tables)
+
+
+def test_the_samples_of_a_database_come_as_one_container(tmp_path):
+    """Each sample came as a container of its own, of one replicate: a
+    hundred containers for a hundred samples, where an ensemble takes one
+    container of a hundred replicates."""
+    samples = read_ewe_samples(_samples_database(tmp_path))
+
+    assert samples.n_replicates == 3
+    assert samples.sample_ids == [2, 4, 7]  # a replicate for each, in this order
+    assert set(samples.group_samples) == {"Zooplankton", "Algae", "Detritus"}
+    zooplankton = samples.group_samples["Zooplankton"]
+    assert list(zooplankton.biomass_samples) == [2.2, 2.4, 2.7]
+    assert list(zooplankton.pb_samples) == [12.0, 14.0, 17.0]
+    assert list(zooplankton.qb_samples) == [42.0, 44.0, 47.0]
+    assert list(zooplankton.ee_samples) == [-9999.0] * 3  # not an input
+    assert list(samples.group_samples["Algae"].biomass_samples) == [9.2, 9.4, 9.7]
+    trawl = samples.catch_samples[("Zooplankton", "Trawl")]
+    assert list(trawl.catch_samples) == [1.2, 1.4, 1.7]
+
+
+def test_a_diet_link_a_sample_lacks_is_not_given_in_it(tmp_path):
+    samples = read_ewe_samples(_samples_database(tmp_path))
+
+    algae = samples.diet_samples[("Zooplankton", "Algae")]
+    detritus = samples.diet_samples[("Zooplankton", "Detritus")]
+    assert list(algae.diet_fraction_samples) == [0.8, 1.0, 0.7]
+    # -9999: the ensemble leaves the model's own link, as EwE does
+    assert list(detritus.diet_fraction_samples) == [0.2, -9999.0, 0.3]
+
+
+def test_a_sample_keeps_its_discards_and_accumulation_rate(tmp_path):
+    """Both are part of the set EwE recorded, and both were dropped."""
+    samples = read_ewe_samples(_samples_database(tmp_path))
+
+    trawl = samples.catch_samples[("Zooplankton", "Trawl")]
+    gillnet = samples.catch_samples[("Zooplankton", "Gillnet")]
+    assert list(trawl.discard_samples) == [0.42, 0.44, 0.47]
+    assert list(gillnet.discard_samples) == [0.0, 0.0, 0.0]
+    zooplankton = samples.group_samples["Zooplankton"]
+    assert list(zooplankton.ba_rate_samples) == [0.02, 0.04, 0.07]
+
+
+def test_one_sample_can_be_asked_for(tmp_path):
+    sample = read_ewe_samples(_samples_database(tmp_path), sample_id=4)
+
+    assert sample.n_replicates == 1
+    assert sample.sample_ids == [4]
+    assert list(sample.group_samples["Zooplankton"].biomass_samples) == [2.4]
+    assert ("Zooplankton", "Detritus") not in sample.diet_samples
+    with pytest.raises(ValueError, match="99"):
+        read_ewe_samples(_samples_database(tmp_path), sample_id=99)
+
+
+def test_a_sample_table_that_cannot_be_read_is_not_an_empty_one(tmp_path):
+    """A table that failed was a warning in the log, and the samples came
+    back without their diets."""
+    broken = {"SampleID": [2, 4, 7], "PredID": [20, 20, 20], "PreyID": [10, 10, 10]}
+    path = _samples_database(tmp_path, EcopathDietCompSample=broken)
+
+    with pytest.raises(EwEDatabaseError, match="EcopathDietCompSample"):
+        read_ewe_samples(path)
+
+
+def test_a_database_without_samples_says_so(tmp_path):
+    with pytest.raises(EwEDatabaseError, match="[Ss]ample"):
+        read_ewe_samples(_database(tmp_path))
