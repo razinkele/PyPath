@@ -19,10 +19,12 @@ The paths in a namelist are relative to EwE-F's run directory
 name next to the namelist. ``-999`` is EwE-F's missing-value marker.
 
 Where the two programs differ, the importer says so in a warning rather than
-guessing: EwE-F settings PyPath does not apply (handling time, predator effect
-on feeding time, density-dependent catchability, nutrient limitation, fishing
-forcing of type 4 or 5) and diet links without a vulnerability (EwE-F skips
-them in Ecosim; PyPath, like EwE 6, keeps them at the default vulnerability).
+guessing: EwE-F settings PyPath does not apply (an initial feeding time other
+than 1, the predator effect on feeding time, density-dependent catchability,
+a ``relax`` other than 0.5, more than one step per month, fishing forcing of
+type 4 or 5) and diet links without a vulnerability (PyPath, like EwE 6,
+keeps them at the default vulnerability). Handling time (QBmax/QBo), nutrient
+limitation and rate forcing are applied.
 """
 
 from __future__ import annotations

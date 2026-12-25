@@ -6,9 +6,10 @@ when working with existing EwE models.
 
 ## Prerequisites
 
-Loading EwE databases requires a Microsoft Access ODBC driver:
+Loading an EwE database needs a way to read Microsoft Access files:
 
-- **Windows**: Usually pre-installed (Microsoft Access Database Engine)
+- **Windows**: the Access ODBC driver (it comes with Microsoft Access or the
+  Access Database Engine) and the `pyodbc` package (`pip install "pypath-ewe[ewedb]"`)
 - **Linux/macOS**: Install `mdbtools` (`conda install -c conda-forge mdbtools`, `apt install mdbtools` or `brew install mdbtools`)
 
 A model converted to SQLite needs neither (see [EwE databases in SQLite](#ewe-databases-in-sqlite)).
@@ -18,14 +19,14 @@ A model converted to SQLite needs neither (see [EwE databases in SQLite](#ewe-da
 The fastest way to get a running Ecosim simulation from an EwE database:
 
 ```python
-from pypath.io.ewemdb import ecosim_scenario_from_ewemdb
 from pypath import rsim_run
+from pypath.io.ewemdb import ecosim_scenario_from_ewemdb
 
-# Load scenario 16 (calibrated) with all EwE settings
+# Load scenario 16 (calibrated) with its Ecosim settings
 scenario = ecosim_scenario_from_ewemdb("LT2022_model.eweaccdb", scenario=16)
-output = rsim_run(scenario, method="AB")
+output = rsim_run(scenario)
 
-# Annual biomass: shape (n_years+1, n_groups+1)
+# Annual biomass: a row for each year, a column for each group after "Outside"
 print(output.annual_Biomass.shape)
 ```
 
@@ -36,9 +37,15 @@ print(output.annual_Biomass.shape)
 - Ecosim scenario settings (time span, integration step)
 - Vulnerability matrix overrides per predator-prey link
 - Foraging time adjustments per group
-- Forced biomass time series
-- Fishing effort time series
+- The fleets' effort shapes
 - Environmental forcing functions
+
+The series of a time-series dataset that drive a run in EwE (forced
+biomass, effort, fishing mortality) are applied when you name the dataset,
+`timeseries_dataset=ID` (an ID of the `EcosimTimeSeriesDataset` table). The
+scenario tables do not say which dataset was loaded in EwE.
+
+`rsim_run` integrates with RK4 by default, as EwE 6 does.
 
 ## Step-by-Step: Ecopath Only
 
@@ -116,105 +123,108 @@ print(scenarios_df[["ScenarioID", "ScenarioName"]])
 
 # Run scenario 1 (baseline, uncalibrated)
 scen1 = ecosim_scenario_from_ewemdb("model.eweaccdb", scenario=1)
-out1 = rsim_run(scen1, method="AB")
+out1 = rsim_run(scen1)
 
 # Run scenario 16 (calibrated)
 scen16 = ecosim_scenario_from_ewemdb("model.eweaccdb", scenario=16)
-out16 = rsim_run(scen16, method="AB")
+out16 = rsim_run(scen16)
 
 # Compare results
-import numpy as np
 print(f"Scenario 1  crashed groups: {out1.crashed_groups}")
 print(f"Scenario 16 crashed groups: {out16.crashed_groups}")
 ```
 
-## Diagnosing and Fixing Unstable Scenarios
+## Diagnosing Unstable Scenarios
 
-If a scenario produces crashes or explosive biomass, use the autofix module:
+If a scenario produces crashes or explosive biomass, ask the diagnosis what
+it sees in the model and the scenario:
 
 ```python
-from pypath import read_ewemdb, rpath
-from pypath.core.autofix import diagnose_crash_causes, autofix_parameters
+from pypath import read_ewemdb, rpath, rsim_scenario
+from pypath.core.autofix import diagnose_crash_causes
 
 # Load and balance
 params = read_ewemdb("model.eweaccdb")
 model = rpath(params)
 
 # Build an Ecosim scenario
-from pypath import rsim_scenario
 scenario = rsim_scenario(model, params, years=range(1, 51))
 
 # Diagnose potential issues
 report = diagnose_crash_causes(model, scenario.params)
 for issue in report["critical"]:
-    print(f"CRITICAL: {issue['type']} — group {issue['group']}: {issue['message']}")
+    print(f"CRITICAL: {issue['type']}: {issue['message']}")
 for issue in report["warnings"]:
-    print(f"WARNING:  {issue['type']} — {issue['message']}")
-
-# Automatically fix parameters
-fixed_params, result = autofix_parameters(model, scenario.params)
-print(f"Fixes applied: {len(result.fixes_applied)}")
-for fix in result.fixes_applied:
-    print(f"  {fix}")
-
-# Use the fixed parameters
-scenario.params = fixed_params
-output = rsim_run(scenario, method="AB")
+    print(f"WARNING:  {issue['type']}: {issue['message']}")
 ```
 
-## Comparing with EwE Reference Output
+The module's repair, `autofix_parameters`, is not a step to add here: it
+changes a healthy scenario too, and a scenario it has changed no longer
+starts from the model's balance. Read
+[Autofix & Crash Diagnosis](../guides/autofix.md) before using it.
 
-To validate that PyPath reproduces EwE results, compare biomass
-trajectories against the EwE time series data stored in the database:
+## Comparing with Observed Time Series
+
+A database's time-series datasets hold the observations a scenario was
+fitted to. `read_timeseries` reads a dataset and gives each series its
+group, by position in the model:
 
 ```python
 import numpy as np
-from pypath.io.ewemdb import ecosim_scenario_from_ewemdb, read_ewemdb_table
-from pypath import rsim_run, read_ewemdb, rpath
 
-# Run simulation
-scenario = ecosim_scenario_from_ewemdb("model.eweaccdb", scenario=16)
-output = rsim_run(scenario, method="AB")
+from pypath import rsim_run
+from pypath.io.ewemdb import ecosim_scenario_from_ewemdb, read_timeseries
 
-# Load observed time series from the database
-model = rpath(read_ewemdb("model.eweaccdb"))
-ts = read_ewemdb_table("model.eweaccdb", "EcosimTimeSeries")
+# Run the scenario under the drivers of time-series dataset 35
+scenario = ecosim_scenario_from_ewemdb(
+    "model.eweaccdb", scenario=16, timeseries_dataset=35
+)
+output = rsim_run(scenario)
+names = scenario.params.spname
 
-# Calculate sum of squares for relative biomass series
-# (DatType=0 means relative biomass)
-biomass_ts = ts[ts["DatType"] == 0]
-total_ss = 0.0
-for _, row in biomass_ts.iterrows():
-    group_idx = row["GroupID"]  # map to model group index
-    observed = np.array([float(x) for x in str(row["TimeValues"]).split()])
-    simulated = output.annual_Biomass[:, group_idx + 1] / model.Biomass[group_idx]
-    n = min(len(observed), len(simulated))
-    total_ss += np.sum((simulated[:n] - observed[:n]) ** 2)
-
-print(f"Total SS: {total_ss:.1f}")
+# The dataset's observed biomass series, one value for each year
+for series in read_timeseries("model.eweaccdb", dataset=35).observed_biomass:
+    if series.group_idx is None:
+        continue
+    group = series.group_idx + 1  # the group's number in Ecosim
+    simulated = output.annual_Biomass[:, group]
+    n = min(len(series.values), len(simulated))
+    observed = series.values[:n]
+    seen = np.isfinite(observed) & (observed > 0)  # a 0 marks a year without data
+    if seen.sum() >= 3:
+        r = np.corrcoef(observed[seen], simulated[:n][seen])[0, 1]
+        print(f"{names[group]:25s} {seen.sum():3d} years  r = {r:5.2f}")
 ```
+
+In the tables themselves a series is tied to its group through
+`EcosimTimeSeriesGroup`, by the group's ID, which is not its position in the
+model (see [Common EwE Database Tables](#common-ewe-database-tables)).
 
 ## Exporting Models Back to EwE Format
 
-PyPath can write models back to native EwE 6.6+ format. The exported
-databases use the correct EwE 6.6+ schema and load directly in the EwE
-desktop application.
+`write_ewemdb` writes a model's tables in the layout of an EwE 6.6+
+database.
 
 ### Round-Trip: Read, Modify, Write
 
 ```python
-from pypath.io.ewemdb import read_ewemdb
 from pypath.io.ewe_writer import write_ewemdb
+from pypath.io.ewemdb import read_ewemdb
 
 # Load existing model
 params = read_ewemdb("original_model.eweaccdb")
 
 # Modify parameters
-params.model.loc[0, "Biomass"] = 12.5  # Adjust phytoplankton biomass
+params.model.loc[0, "Biomass"] = 12.5  # Adjust the first group's biomass
 
 # Write back to EwE format
 write_ewemdb(params, "modified_model.eweaccdb")
 ```
+
+With an Access ODBC driver (Windows) this writes an Access database, for the
+EwE 6.6+ desktop application to open. Without one it writes the CSV bundle
+described next, under the name you gave, and that is not a database: on
+Linux and macOS, ask for the bundle and name it as one.
 
 ### Export to CSV Bundle (Cross-Platform)
 
@@ -225,18 +235,17 @@ bundle format:
 write_ewemdb(params, "my_model.ewecsv.zip", backend="csv")
 ```
 
-The CSV bundle is a ZIP file containing one CSV per EwE table, which can
-be imported by EwE or read back by PyPath.
+The CSV bundle is a ZIP file containing one CSV per EwE table.
 
 ### Export with Ecosim Scenarios
 
 ```python
-from pypath import rsim_scenario, rpath
+from pypath import rpath, rsim_scenario
 
 model = rpath(params)
 scenario = rsim_scenario(model, params, years=range(1, 51))
 
-write_ewemdb(params, "with_ecosim.eweaccdb", scenarios=[scenario])
+write_ewemdb(params, "with_ecosim.ewecsv.zip", scenarios=[scenario], backend="csv")
 ```
 
 ## EwE databases in SQLite
@@ -323,25 +332,23 @@ model = rpath(params)
 scenario = ecosim_scenario_from_ewef(
     "ecopath-f/testcases/Black_Sea", "ecosim-f/testcases/Black_Sea", years=range(1, 11)
 )
-output = rsim_run(scenario, method="AB")
+output = rsim_run(scenario)
 ```
 
 For the Black Sea test case (`tests/data/ewef/Black_Sea`) PyPath reproduces
-EwE-F's Ecopath biomass and EE for all 20 living groups to within 1e-5. Two
-differences are known:
+EwE-F's Ecopath biomass and EE to within 1e-5, for its 20 living groups and
+its two detritus pools. One difference is known:
 
-- **Detritus EE**: PyPath routes detritus between pools as Rpath does, counting
-  a pool's own fate share; EwE 6 and EwE-F skip it and pass surpluses in group
-  order. Models with detritus self-fate or chained detritus flows differ.
 - **Multi-stanza Q/B**: PyPath ends the plus group where 99.999 % of the
   cumulative biomass is reached (Rpath); EwE-F uses its own maximum age. The
   juvenile anchovy Q/B differs by 3e-5.
 
-Settings PyPath does not apply are reported in a warning: handling time
-(QBmax/QBo), predator effect on feeding time, density-dependent catchability,
-nutrient limitation and fishing forcing of type 4 or 5. Diet links without a
-vulnerability, which EwE-F's Ecosim skips, keep the default vulnerability, as
-in EwE 6.
+Settings PyPath does not apply are reported in a warning: an initial feeding
+time other than 1, the predator effect on feeding time, density-dependent
+catchability, a `relax` other than 0.5, more than one step per month and
+fishing forcing of type 4 or 5. Handling time (QBmax/QBo), nutrient
+limitation and rate forcing are applied. Diet links without a vulnerability
+keep the default vulnerability, as in EwE 6.
 
 `Data/BlackSea_EwEF_testcase.eweaccdb` is the same model as an EwE 6
 database; read through `read_ewemdb` it gives the same Ecopath balance and the
