@@ -11,6 +11,7 @@ Steps:
 """
 
 import logging
+import math
 
 import numpy as np
 from shiny import Inputs, Outputs, Session, reactive, render, ui
@@ -289,6 +290,23 @@ def ecospace_wizard_ui():
     )
 
 
+def regular_grid_shape(bounds, cell_size_km: float) -> tuple[int, int]:
+    """Columns and rows of a regular grid of ``cell_size_km`` cells over a box
+    of longitude and latitude ``(west, south, east, north)``; at least two
+    each way.
+
+    A degree of latitude is 111 km, a degree of longitude 111 km x the
+    cosine of the box's middle latitude (64 km at 55 N): the scale of
+    pypath's regular grid, so the cells are as wide on the map as in the
+    run.
+    """
+    west, south, east, north = bounds
+    km_east_west = 111.0 * math.cos(math.radians(0.5 * (south + north)))
+    nx = max(2, int((east - west) * km_east_west / cell_size_km))
+    ny = max(2, int((north - south) * 111.0 / cell_size_km))
+    return nx, ny
+
+
 def shared_group_names(shared_data, default_n=5):
     """Group names from ``shared_data.params`` (a reactive.Value) with a fallback.
 
@@ -525,10 +543,7 @@ def ecospace_wizard_server(
         polygon = shape(poly)
         bounds = polygon.bounds  # (minx, miny, maxx, maxy)
 
-        # Convert cell size from km to approximate degrees (1 deg lat ~ 111 km)
-        cell_deg = cell_size_km / 111.0
-        nx = max(2, int((bounds[2] - bounds[0]) / cell_deg))
-        ny = max(2, int((bounds[3] - bounds[1]) / cell_deg))
+        nx, ny = regular_grid_shape(bounds, cell_size_km)
 
         grid = None
         if grid_type == "hexagonal":
