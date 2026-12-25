@@ -80,4 +80,20 @@ def test_the_editor_shows_the_note_for_the_auto_preset_only():
         and "auto_preference_note(prefs, habitat_types)" in ast.unparse(n)
     ]
     assert guarded, "the note is not in the editor"
-    assert all("input.wizard_preset() == 'auto'" in g for g in guarded)
+    # the outermost condition around the note is the preset (inside it, the
+    # note gives way to a line on the lookups while they run)
+    outermost = max(guarded, key=len)
+    assert "input.wizard_preset() == 'auto'" in outermost
+    assert outermost.rstrip().endswith("if input.wizard_preset() == 'auto' else None")
+
+
+def test_while_the_lookups_run_the_editor_says_so_instead():
+    tree = ast.parse(WIZARD_PAGE.read_text(encoding="utf-8"))
+    (editor,) = [
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, ast.FunctionDef) and n.name == "wizard_preference_editor"
+    ]
+    source = ast.unparse(editor)
+    assert "if _suggestion_pending() else auto_preference_note(" in source
+    assert "the values above are the defaults until" in source.replace("' '", "")

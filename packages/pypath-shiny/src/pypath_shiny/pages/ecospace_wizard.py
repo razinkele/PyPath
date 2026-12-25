@@ -12,7 +12,9 @@ Steps:
 
 import logging
 
+import numpy as np
 from shiny import Inputs, Outputs, Session, reactive, render, ui
+from shiny.types import SilentException
 from shiny_deckgl import CARTO_DARK, MapWidget
 
 from pypath_shiny.services.cell_tables import as_cell_table
@@ -23,6 +25,7 @@ from pypath_shiny.services.deckgl_maps import (
     study_area_layers,
 )
 from pypath_shiny.services.habitat_suggestions import auto_preference_note
+from pypath_shiny.services.io_tasks import blocking_task, task_outcome
 from pypath_shiny.services.notifications import (
     notify_error,
     notify_info,
@@ -32,7 +35,6 @@ from pypath_shiny.services.notifications import (
 from pypath_shiny.services.tasks import (
     TaskState,
     TaskStatus,
-    apply_if_latest,
     finish_task,
     new_running_task,
     update_task_progress,
@@ -46,6 +48,14 @@ from pypath_shiny.services.validation import (
     ValidationSeverity,
     sort_issues,
     summarize_issues,
+)
+from pypath_shiny.services.wizard_jobs import (
+    StageBoard,
+    area_data_is_current,
+    download_area_data,
+    suggest_group_preferences,
+    suggestion_for,
+    suggestion_key,
 )
 
 logger = logging.getLogger(__name__)
@@ -548,6 +558,12 @@ def ecospace_wizard_server(
         except Exception as e:
             logger.error("Grid creation failed: %s", e)
 
+    # The two EMODnet downloads of step 3 wait for another server. They run
+    # on a worker thread (services.io_tasks), so the other sessions are
+    # served meanwhile; ``_land_download`` puts the result on the page.
+    download_task = blocking_task(download_area_data)
+    download_board = {"board": None}
+
     @reactive.effect
     @reactive.event(input.wizard_download)
     def _download_data():
@@ -566,88 +582,79 @@ def ecospace_wizard_server(
                 )
             )
             return
+        if download_task.status() == "running":
+            notify_warning("The data are already being downloaded.")
+            return
 
         run_id = f"wizard-download-{input.wizard_download()}"
         download_task_state.set(new_running_task(run_id, "Preparing EMODnet requests"))
+        download_status.set("")
+        board = StageBoard()
+        download_board["board"] = board
+        download_task.invoke(poly, grid, board)
 
-        def _update_latest(updater):
-            download_task_state.set(
-                apply_if_latest(
-                    download_task_state.get(), run_id=run_id, updater=updater
+    @reactive.effect
+    def _show_download_stage():
+        """While a download runs, show which of its two parts it is at."""
+        if download_task.status() != "running":
+            return
+        reactive.invalidate_later(0.5)
+        with reactive.isolate():
+            state = download_task_state.get()
+            board = download_board["board"]
+            if state.status is not TaskStatus.RUNNING or board is None:
+                return
+            message, progress = board.read()
+            if message and (message, progress) != (state.message, state.progress):
+                download_task_state.set(
+                    update_task_progress(state, message=message, progress=progress)
                 )
-            )
 
-        try:
-            from pypath.io.marine_data import (
-                EMODnetBathymetryClient,
-                EMODnetHabitatsClient,
-                MarineDataCache,
-            )
-            from shapely.geometry import shape
-
-            polygon = shape(poly)
-            bbox = polygon.bounds  # (minx, miny, maxx, maxy)
-
-            download_status.set("Downloading habitats...")
-            _update_latest(
-                lambda s: update_task_progress(
-                    s,
-                    message="Downloading habitats",
-                    progress=20.0,
+    @reactive.effect
+    def _land_download():
+        """Put a finished download on the page."""
+        outcome = task_outcome(download_task)
+        if outcome is None:
+            return
+        with reactive.isolate():
+            state = download_task_state.get()
+            if state.status is not TaskStatus.RUNNING:
+                return  # cancelled meanwhile
+            kind, value = outcome
+            if kind == "success" and not area_data_is_current(
+                value, drawn_polygon.get(), ecospace_grid.get()
+            ):
+                kind = "error"
+                value = (
+                    "the study area or the grid changed while the data were "
+                    "downloading; download them again"
                 )
-            )
-            cache = MarineDataCache()
-
-            # Fetch habitats
-            hab_client = EMODnetHabitatsClient(cache=cache)
-            gdf = hab_client.fetch_euseamap(bbox=bbox)
-            habitat_gdf.set(gdf)
-
-            # Rasterize habitats onto grid
-            hab_map = hab_client.rasterize_habitats(gdf, grid)
-            habitat_types_arr.set(hab_map)
-
-            download_status.set("Downloading bathymetry...")
-            _update_latest(
-                lambda s: update_task_progress(
-                    s,
-                    message="Downloading bathymetry",
-                    progress=65.0,
+            if kind == "error":
+                err = f"Download failed: {value}"
+                download_status.set(err)
+                download_task_state.set(
+                    finish_task(
+                        state, success=False, message="Download failed", error=err
+                    )
                 )
-            )
+                logger.error("Download failed: %s", value)
+                return
 
-            # Fetch depth
-            bathy_client = EMODnetBathymetryClient(cache=cache)
-            raster, transform = bathy_client.fetch_depth(bbox=bbox)
-            depth = bathy_client.sample_to_grid(raster, transform, grid)
-            depth_per_patch.set(depth)
-
+            habitat_gdf.set(value.habitats)
+            habitat_types_arr.set(value.habitat_types)
+            depth_per_patch.set(value.depth)
             done = (
-                f"Done! {len(gdf)} habitat features, "
-                f"depth range: {depth.min():.0f}m to {depth.max():.0f}m"
+                f"Done! {len(value.habitats)} habitat features, "
+                f"depth range: {value.depth.min():.0f}m to {value.depth.max():.0f}m"
             )
             download_status.set(done)
-            _update_latest(
-                lambda s, msg=done: finish_task(s, success=True, message=msg)
-            )
+            download_task_state.set(finish_task(state, success=True, message=done))
             logger.info(
                 "Download complete: %d habitats, depth range %.0f-%.0f",
-                len(gdf),
-                depth.min(),
-                depth.max(),
+                len(value.habitats),
+                value.depth.min(),
+                value.depth.max(),
             )
-        except Exception as e:
-            err = f"Download failed: {e}"
-            download_status.set(err)
-            _update_latest(
-                lambda s, msg=err: finish_task(
-                    s,
-                    success=False,
-                    message="Download failed",
-                    error=msg,
-                )
-            )
-            logger.error("Download failed: %s", e)
 
     @reactive.effect
     @reactive.event(input.wizard_salinity_file)
@@ -708,6 +715,9 @@ def ecospace_wizard_server(
         """Cancel the download operation."""
         task_state = download_task_state.get()
         if task_state.status == TaskStatus.RUNNING:
+            # A download under way cannot be interrupted: the page stops
+            # waiting for it, and what it brings is dropped.
+            download_task.cancel()
             download_task_state.set(
                 finish_task(
                     task_state,
@@ -727,8 +737,6 @@ def ecospace_wizard_server(
                 "No habitat data yet. Complete Step 3 first.",
                 class_="text-muted",
             )
-
-        import numpy as np
 
         unique_types = sorted(set(hab))
         items = []
@@ -757,7 +765,6 @@ def ecospace_wizard_server(
 
             return None
 
-        import numpy as np
         import pandas as pd
 
         unique_types = sorted(set(hab))
@@ -778,6 +785,67 @@ def ecospace_wizard_server(
             rows.append(row)
         return pd.DataFrame(rows)
 
+    # "Auto-suggest" looks every group up online, a few seconds each. The
+    # lookups run on a worker thread; until they end the table holds the
+    # defaults, and the model is not created from those.
+    suggest_task = blocking_task(suggest_group_preferences)
+    suggested = reactive.value(None)  # (key, matrix) of the last finished lookups
+    suggest_launch = {"key": None}
+
+    def _preset() -> str:
+        """The chosen preset; "none" while step 5 has never been shown."""
+        try:
+            return input.wizard_preset()
+        except SilentException:  # the select is not on the page yet
+            return "none"
+
+    @reactive.calc
+    def _suggestion_wanted():
+        """What automatic preferences the page wants now: their key, or None."""
+        hab = habitat_types_arr.get()
+        if hab is None or _preset() != "auto":
+            return None
+        return suggestion_key(shared_group_names(shared_data), sorted(set(hab)))
+
+    @reactive.calc
+    def _suggestion_pending() -> bool:
+        """Whether automatic preferences are wanted and have not come yet."""
+        key = _suggestion_wanted()
+        return key is not None and suggestion_for(suggested.get(), key) is None
+
+    @reactive.effect
+    def _start_suggestion():
+        """Look the groups up when "Auto-suggest" is chosen for them."""
+        key = _suggestion_wanted()
+        if key is None:
+            return
+        with reactive.isolate():
+            if suggestion_for(suggested.get(), key) is not None:
+                return
+            if suggest_task.status() == "running":
+                if suggest_launch["key"] == key:
+                    return
+                # for other groups or habitats: not waited for any longer
+                suggest_task.cancel()
+            suggest_launch["key"] = key
+            suggest_task.invoke(*key)
+
+    @reactive.effect
+    def _land_suggestion():
+        """Take the preferences the lookups gave."""
+        outcome = task_outcome(suggest_task)
+        if outcome is None:
+            return
+        with reactive.isolate():
+            kind, value = outcome
+            key = suggest_launch["key"]
+            if kind == "error":
+                logger.error("Automatic preferences failed: %s", value)
+                notify_error(f"The automatic preferences failed: {value}")
+                groups, habitats = key
+                value = np.full((len(groups), len(habitats)), 0.5)
+            suggested.set((key, value))
+
     @reactive.calc
     def _preference_prefs():
         """Preference matrix for the current habitat types and preset.
@@ -789,7 +857,6 @@ def ecospace_wizard_server(
         if hab is None:
             return None, None, None
 
-        import numpy as np
         from pypath.io.marine_data import HabitatPreferenceBuilder
 
         habitat_types = sorted(set(hab))
@@ -797,14 +864,18 @@ def ecospace_wizard_server(
 
         builder = HabitatPreferenceBuilder()
         preset = input.wizard_preset()
+        # Default moderate preferences
+        prefs = np.ones((len(group_names), len(habitat_types))) * 0.5
 
         if preset == "auto":
-            prefs = builder.suggest_preferences(group_names, habitat_types)
+            # the looked-up preferences once they are here (_start_suggestion)
+            found = suggestion_for(
+                suggested.get(), suggestion_key(group_names, habitat_types)
+            )
+            if found is not None:
+                prefs = found
         elif preset != "none":
             prefs = builder.apply_preset(len(group_names), habitat_types, preset)
-        else:
-            # Default moderate preferences
-            prefs = np.ones((len(group_names), len(habitat_types))) * 0.5
         return prefs, group_names, habitat_types
 
     @reactive.effect
@@ -839,7 +910,13 @@ def ecospace_wizard_server(
             ),
             (
                 ui.p(
-                    auto_preference_note(prefs, habitat_types),
+                    (
+                        f"Looking {len(group_names)} groups up online, a few "
+                        "seconds each: the values above are the defaults until "
+                        "that is done."
+                        if _suggestion_pending()
+                        else auto_preference_note(prefs, habitat_types)
+                    ),
                     class_="text-muted small",
                 )
                 if input.wizard_preset() == "auto"
@@ -987,9 +1064,16 @@ def ecospace_wizard_server(
         if grid is None or hab is None:
             logger.warning("Cannot create model: missing grid or habitat data")
             return
+        if _suggestion_pending():
+            _notify_legacy(
+                "The automatic habitat preferences are still being looked up. "
+                "Wait for them on step 5, or choose another preset there.",
+                type="warning",
+                duration=8,
+            )
+            return
 
         try:
-            import numpy as np
             from pypath.io.marine_data import HabitatPreferenceBuilder
             from pypath.spatial.ecospace_params import EcospaceParams
 
