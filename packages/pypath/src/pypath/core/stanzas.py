@@ -29,6 +29,14 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 
+# The share of a stanza's base biomass below which the month's rates are not
+# about the stanza, and :func:`split_update` takes its base month instead. It
+# is the floor of the prey index in the functional response
+# (``ecosim_deriv``): below it the predation on a group no longer shrinks with
+# the group.
+RATE_FLOOR = 1e-10
+
+
 @dataclass
 class StanzaGroup:
     """Parameters for a single multi-stanza species group.
@@ -157,6 +165,15 @@ class RsimStanzas:
     base_spawn_bio: np.ndarray = field(default_factory=lambda: np.array([0.0, 0.0]))
     r_scale_split: np.ndarray = field(default_factory=lambda: np.array([0.0, 0.0]))
     base_stanza_pred: np.ndarray = field(default_factory=lambda: np.array([0.0, 0.0]))
+    # A stanza's base month, by group like base_stanza_pred: the survival
+    # exp(-Z / 12) of a month at its own Z (the age table has BaB on top of
+    # it, a run's month does not), the growth factor Q / StanzaPred that
+    # keeps its fish on the table's weights, and the biomass (RATE_FLOOR of
+    # its base) below which split_update takes them instead of the month's
+    # rates. None = no floor.
+    base_survival: Optional[np.ndarray] = None
+    base_growth: Optional[np.ndarray] = None
+    rate_floor: Optional[np.ndarray] = None
     # Plus group: "rpath" merges the two oldest months by numbers; "ewe"
     # re-closes it each month on the Ford-Walford line (ahat, rhat) and keeps
     # the consumption weights of the setup (EwE6 SplitUpdate, SplitSetPred).
@@ -594,6 +611,9 @@ def rsim_stanzas(
         rstan.base_spawn_bio = np.array([0.0, 0.0])
         rstan.r_scale_split = np.array([0.0, 0.0])
         rstan.base_stanza_pred = np.zeros(params.NUM_GROUPS + 1)
+        rstan.base_survival = np.zeros(params.NUM_GROUPS + 1)
+        rstan.base_growth = np.zeros(params.NUM_GROUPS + 1)
+        rstan.rate_floor = np.zeros(params.NUM_GROUPS + 1)
         return rstan
 
     n_split = stanza_params.n_stanza_groups
@@ -617,6 +637,10 @@ def rsim_stanzas(
     # Stanza pred accumulator, indexed like the Rsim arrays (0 = Outside);
     # group_num is the 1-based model row, so it indexes directly.
     s_pred = np.zeros(params.NUM_GROUPS + 1)
+    # ... and each stanza's base month (see RsimStanzas.base_survival)
+    s_survival = np.zeros(params.NUM_GROUPS + 1)
+    s_growth = np.zeros(params.NUM_GROUPS + 1)
+    s_floor = np.zeros(params.NUM_GROUPS + 1)
 
     # Process each stanza group
     for isp in range(n_split):
@@ -739,6 +763,10 @@ def rsim_stanzas(
                 ]
 
             s_pred[ieco] = pred
+            s_survival[ieco] = np.exp(-st.z / 12.0)
+            if start_eaten_by > 0 and pred > 0:
+                s_growth[ieco] = start_eaten_by / pred
+            s_floor[ieco] = RATE_FLOOR * st.biomass
 
         # Carry over final split alpha to plus group
         last_stanza = group_stanzas[-1]
@@ -756,6 +784,9 @@ def rsim_stanzas(
     rstan.base_spawn_bio = eggs.copy()
     rstan.r_scale_split = np.concatenate([[0.0], np.ones(n_split)])
     rstan.base_stanza_pred = s_pred
+    rstan.base_survival = s_survival
+    rstan.base_growth = s_growth
+    rstan.rate_floor = s_floor
 
     return rstan
 
@@ -820,6 +851,18 @@ def check_stanza_arrays(stanzas: RsimStanzas, n_groups: int) -> List[str]:
         return ["no stanza groups"]
     if len(np.asarray(stanzas.base_stanza_pred)) < n_groups + 1:
         problems.append("base_stanza_pred is shorter than the number of groups")
+    # the floor and the two rates split_update switches to: all, or none
+    base_month = [
+        getattr(stanzas, name, None)
+        for name in ("base_survival", "base_growth", "rate_floor")
+    ]
+    if any(a is not None for a in base_month) and not all(
+        a is not None and len(np.asarray(a)) >= n_groups + 1 for a in base_month
+    ):
+        problems.append(
+            "the base month (base_survival, base_growth, rate_floor) is set "
+            "in part, or is shorter than the number of groups"
+        )
     vectors = (
         "vbm",
         "vbgf_d",
@@ -885,6 +928,18 @@ def split_update(
     enter at the first month as
     ``RscaleSplit * RzeroS * (eggs / baseEggs) ** RecPower``.
 
+    A stanza whose biomass is below ``stanzas.rate_floor``
+    (:data:`RATE_FLOOR` of its base) takes its base month instead of the
+    month's rates: ``base_survival``, a month at its own Z, and
+    ``base_growth``, the growth factor that keeps its fish on the weights of
+    its age table. That is a stanza without fish, or with recruits that
+    weigh nothing yet. Rpath and EwE divide by placeholders there as well
+    (the 1e-30 SplitSetPred leaves, Rpath's state floor) and can: each of
+    their rates shrinks with what it is divided by. PyPath's do not (the
+    prey index of the functional response has a floor, an imported diet goes
+    by the state's biomass), so the quotients were a survival of zero and
+    growth factors of 1e13 and beyond, either sign.
+
     With ``stanzas.plus_group_rule == "ewe"`` (EwE6 SplitUpdate) the plus
     group's weight is ``(Su * Ahat + (1 - Su) * W[n-1]) / (1 - Rhat * Su)``
     instead of the numbers-weighted mean, and the consumption weights
@@ -906,6 +961,7 @@ def split_update(
         at the group of the last stanza.
     """
     ewe_plus = getattr(stanzas, "plus_group_rule", "rpath") == "ewe"
+    floor = getattr(stanzas, "rate_floor", None)
     for isp in range(1, int(stanzas.n_split) + 1):
         nst = int(stanzas.n_stanzas[isp])
         if nst < 1:
@@ -919,9 +975,17 @@ def split_update(
             ieco = int(stanzas.ecopath_code[isp, ist])
             ages = slice(int(stanzas.age1[isp, ist]), int(stanzas.age2[isp, ist]) + 1)
             b = biomass[ieco]
-            su = np.exp(-loss_prop_to_b[ieco] / 12.0 / b) if b > 0 else 0.0
-            pred = sstate.stanza_pred[ieco]
-            gf = food_gain[ieco] / pred if pred > 0 else 0.0
+            if (
+                floor is not None
+                and float(np.sum(nage[ages, isp] * wage[ages, isp])) < floor[ieco]
+            ):
+                # no biomass the month's rates could be about: the base month
+                su = float(stanzas.base_survival[ieco])
+                gf = float(stanzas.base_growth[ieco])
+            else:
+                su = np.exp(-loss_prop_to_b[ieco] / 12.0 / b) if b > 0 else 0.0
+                pred = sstate.stanza_pred[ieco]
+                gf = food_gain[ieco] / pred if pred > 0 else 0.0
             nage[ages, isp] *= su
             wage[ages, isp] = (
                 stanzas.vbm[isp] * wage[ages, isp] + gf * stanzas.split_alpha[ages, isp]

@@ -1805,8 +1805,11 @@ CRASH_THRESHOLD = 1e-4
     S_RECPOW,
     S_VBGFD,
     S_BPRED,
+    S_BSURV,
+    S_BGROW,
+    S_FLOOR,
     S_F1N,
-) = range(14)
+) = range(17)
 # stanza floats 2-D (SF2)
 (S_ALPHA, S_SPROP, S_EGGS, S_HATCH, S_F2N) = range(5)
 # stanza flags (SG)
@@ -1866,9 +1869,18 @@ def _stanza_update(
             a1 = age1[isp, ist]
             a2 = age2[isp, ist]
             b = biomass[ieco]
-            su = np.exp(-loss[ieco] / 12.0 / b) if b > 0 else 0.0
-            pred = stanza_pred[ieco]
-            gf = food_gain[ieco] / pred if pred > 0 else 0.0
+            k = 0
+            for a in range(a1, a2 + 1):
+                tmp[k] = nage[a, isp] * wage[a, isp]
+                k += 1
+            if _pw_sum(tmp, 0, k) < SF1[S_FLOOR][ieco]:
+                # below the floor: the stanza's base month (split_update)
+                su = SF1[S_BSURV][ieco]
+                gf = SF1[S_BGROW][ieco]
+            else:
+                su = np.exp(-loss[ieco] / 12.0 / b) if b > 0 else 0.0
+                pred = stanza_pred[ieco]
+                gf = food_gain[ieco] / pred if pred > 0 else 0.0
             vbm = SF1[S_VBM][isp]
             alpha = SF2[S_ALPHA]
             for a in range(a1, a2 + 1):
@@ -3116,10 +3128,18 @@ class CompiledRun:
                 np.ascontiguousarray(np.asarray(setup.stanza_idx, dtype=np.int64)),
             )
             self.si2 = (_i(st.ecopath_code), _i(st.age1), _i(st.age2))
-            bpred = np.zeros(n)
-            bp = np.asarray(st.base_stanza_pred, dtype=float)
-            k = min(len(bp), n)
-            bpred[:k] = bp[:k]
+
+            def _by_group(values):
+                """A per-group stanza array at the run's length; zeros for
+                one the stanzas do not carry."""
+                out = np.zeros(n)
+                if values is not None:
+                    v = np.asarray(values, dtype=float)
+                    k = min(len(v), n)
+                    out[:k] = v[:k]
+                return out
+
+            bpred = _by_group(st.base_stanza_pred)
             sf1 = [
                 st.wmat,
                 st.vbm,
@@ -3134,6 +3154,10 @@ class CompiledRun:
                 st.rec_power,
                 st.vbgf_d,
                 bpred,
+                # the base month and its floor; a floor of 0 is never met
+                _by_group(getattr(st, "base_survival", None)),
+                _by_group(getattr(st, "base_growth", None)),
+                _by_group(getattr(st, "rate_floor", None)),
             ]
             self.sf1 = tuple(
                 np.ascontiguousarray(np.asarray(a, dtype=np.float64)) for a in sf1
