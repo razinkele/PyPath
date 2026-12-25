@@ -196,39 +196,31 @@ def optimization_demo_ui():
 
                         ### Parameters You Can Optimize
 
-                        This page shows the method on a synthetic problem, so the four
-                        choices below are examples of what a calibration can address.
-                        PyPath's own optimiser, `EcosimOptimizer`, tunes the vulnerability
-                        (one value for every predator-prey link) and single entries of the
-                        Ecosim parameters: see the Code Example tab.
+                        **On this page** the run is an illustration: it fits one number
+                        between 1 and 3 to a synthetic biomass curve, whatever is chosen
+                        under "Parameter to Optimize". The choice names the example.
 
-                        #### 1. Vulnerabilities
+                        **With the library**, `EcosimOptimizer` tunes what `param_bounds`
+                        names:
+
+                        - `vulnerability`: one vulnerability for every predator-prey link
+                        - `VV_<n>`: the vulnerability of link *n*
+                        - `QQ_<n>`: the base consumption of link *n*
+                        - `DD_<n>`: the handling-time parameter of link *n*
+                        - `PB_<n>`: the P/B of group *n*
+
+                        A link's number is its place in `scenario.params.PreyFrom` and
+                        `PreyTo`, counted from 1; a group's is its Ecosim number, the first
+                        group being 1. Search rates, feeding time and mortality rates are
+                        not among them, and neither is a group's Q/B. The Code Example tab
+                        has a script that runs.
+
+                        #### Vulnerabilities
                         **What they control**: Predation efficiency
                         - Low (1.0): Hard to catch (prey refuge)
                         - High (3.0+): Easy to catch (no refuge)
 
                         **Use when**: Matching predator-prey dynamics
-
-                        #### 2. Search Rates
-                        **What they control**: Predator search efficiency
-                        - Controls encounter rates
-                        - Affects foraging arena dynamics
-
-                        **Use when**: Calibrating consumption rates
-
-                        #### 3. Feeding Time (Q0)
-                        **What they control**: Time spent feeding vs other activities
-                        - Range: 0.1 - 0.9
-                        - Higher = more feeding time
-
-                        **Use when**: Matching Q/B ratios
-
-                        #### 4. Mortality Rates
-                        **What they control**: Natural mortality (M)
-                        - Background death rate
-                        - Not from predation or fishing
-
-                        **Use when**: Matching abundance trends
 
                         ### Objective Functions
 
