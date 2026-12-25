@@ -266,11 +266,16 @@ def write_ewemdb(
     ecospace : EcospaceParams or EcospaceReadResult, optional
         Ecospace spatial parameters.
     mpa_config : MPAConfig, optional
-        MPA zone configuration to include.
+        Protected-area zones to include. Written to a CSV bundle only, in
+        columns of PyPath's own (a zone is patches of PyPath's grid), for
+        ``read_mpa_config`` to read back; left out of an Access database
+        with a warning.
     timeseries : EweTimeSeriesCollection, optional
         Time series data to include.
     mediation : MediationCollection, optional
-        Mediation shapes and link assignments to include.
+        Mediation shapes and link assignments to include. Written to a CSV
+        bundle only, in columns of PyPath's own, for ``read_mediation`` to
+        read back; left out of an Access database with a warning.
     taxonomy : TaxonomyData, optional
         Taxonomy species records and group assignments to include.
     value_chain : ValueChainData, optional
