@@ -334,8 +334,8 @@ def write_ewemdb(
         if conn is not None:
             try:
                 conn.close()
-            except Exception:
-                pass
+            except Exception as error:
+                logger.debug("The connection did not close: %s", error)
             setattr(writer, "_conn", None)
         tmp = getattr(writer, "_tmp_path", None)
         if tmp and os.path.exists(tmp):
@@ -682,5 +682,5 @@ def write_ewe_samples(
         if conn is not None:
             try:
                 conn.close()
-            except Exception:
-                pass
+            except Exception as error:
+                logger.debug("The connection did not close: %s", error)

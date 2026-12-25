@@ -603,8 +603,9 @@ class AccessWriter:
                                 "Could not add column %s.%s: %s", table_name, col, e
                             )
             return
-        except Exception:
-            pass  # Table doesn't exist, create it
+        except Exception as error:
+            # The table is not there yet: it is created below.
+            logger.debug("No table %s to add columns to: %s", table_name, error)
 
         # Build column list from schema + any extra DataFrame columns
         all_columns: dict[str, str] = {}
