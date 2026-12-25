@@ -539,12 +539,34 @@ def create_hexagonal_grid_in_boundary(
     # indices match the finalized geometry list
     adjacency, metadata = build_adjacency_from_gdf(hex_gdf_wgs84, method="rook")
 
-    # Metadata contains 'border_lengths' (keys are (i,j) tuples where i<j)
-    raw_border_lengths = (
-        metadata.get("border_lengths", {}) if isinstance(metadata, dict) else {}
-    )
-    # Normalize keys to (min, max) and ensure float values
-    edge_lengths = {(min(k), max(k)): float(v) for k, v in raw_border_lengths.items()}
+    # Metadata's 'border_lengths' names the neighbour pairs. Their lengths are
+    # measured here in metres: the adjacency builder measures the
+    # longitude-latitude copy in degrees x 111, which stretches every border
+    # that does not run north-south (1.58 times for a hexagon's slanting sides
+    # at 55 N). The border measured is the one that made the pair neighbours,
+    # put on the metric plane: the metric hexagons' own edges differ from
+    # their neighbours' by rounding and do not always intersect in a line.
+    neighbour_pairs = [
+        (min(i, j), max(i, j))
+        for (i, j) in (
+            metadata.get("border_lengths", {}) if isinstance(metadata, dict) else {}
+        )
+    ]
+    lonlat = list(hex_gdf_wgs84.geometry)
+    borders = gpd.GeoSeries(
+        [lonlat[i].intersection(lonlat[j]) for (i, j) in neighbour_pairs],
+        crs="EPSG:4326",
+    ).to_crs(utm_crs)
+    edge_lengths = {
+        pair: float(metres) / 1000.0
+        for pair, metres in zip(neighbour_pairs, borders.length)
+    }
+
+    # The same plane for every distance a run measures (dispersal, effort by
+    # distance from port, connectivity): the centroids in km. Without it they
+    # are taken from the longitude-latitude centroids x 111, which puts an
+    # east-west neighbour 1.73 times too far at 55 N.
+    centroid_km = (centroids_utm_coords - centroids_utm_coords.min(axis=0)) / 1000.0
 
     # Ensure hexagons list matches final GeoDataFrame (ids sequential)
     hexagons = [{"id": i, "geometry": geom} for i, geom in enumerate(hex_gdf.geometry)]
@@ -559,6 +581,7 @@ def create_hexagonal_grid_in_boundary(
         edge_lengths=edge_lengths,
         crs="EPSG:4326",
         geometry=hex_gdf_wgs84,
+        centroid_km=centroid_km,
     )
 
     return grid
