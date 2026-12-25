@@ -12,6 +12,7 @@ import logging
 from typing import Sequence
 
 import numpy as np
+from shiny import ui
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +40,11 @@ def _version_supported(version: str) -> bool:
 try:
     import pyvis
     from pyvis.network import Network
-    from pyvis.shiny import output_pyvis_network, render_pyvis_network
+    from pyvis.shiny import (
+        network_select_nodes,
+        output_pyvis_network,
+        render_pyvis_network,
+    )
 
     HAS_PYVIS_SHINY = _version_supported(getattr(pyvis, "__version__", ""))
     if not HAS_PYVIS_SHINY:
@@ -50,6 +55,7 @@ try:
 except ImportError:  # plain pyvis (no Shiny binding) or no pyvis at all
     logger.debug("pyvis.shiny is not available; the network view is off")
     Network = None
+    network_select_nodes = None
     output_pyvis_network = None
     render_pyvis_network = None
     HAS_PYVIS_SHINY = False
@@ -57,9 +63,16 @@ except ImportError:  # plain pyvis (no Shiny binding) or no pyvis at all
 __all__ = [
     "HAS_PYVIS_SHINY",
     "build_foodweb_network",
+    "clicked_group",
+    "group_links",
+    "links_card",
+    "network_select_nodes",
     "output_pyvis_network",
     "render_pyvis_network",
 ]
+
+#: The diet matrix's last row: what a group eats from outside the model.
+IMPORT_NAME = "Import"
 
 #: Node colours by kind of group.
 PRODUCER_COLOR = "#2a9d8f"
@@ -193,3 +206,101 @@ def build_foodweb_network(
                 title=f"{names[prey]} is {share:.0%} of the diet of {names[int(pred)]}",
             )
     return net
+
+
+def clicked_group(event) -> str | None:
+    """The group that a ``selectNode`` event of the network names, if any.
+
+    The network's node ids are the group names.
+    """
+    node = event.get("nodeId") if isinstance(event, dict) else None
+    return None if node is None else str(node)
+
+
+def group_links(groups: Sequence[str], types, diet_matrix, name: str) -> dict | None:
+    """What the group *name* eats and what eats it, largest share first.
+
+    The same reading of ``types`` and ``diet_matrix`` as
+    :func:`build_foodweb_network`, so the group order does not matter. Nothing
+    is left out for being small, and the import row and cannibalism count,
+    which the network does not draw.
+
+    Returns
+    -------
+    dict or None
+        ``{"group": name, "prey": [(prey, share)], "predators": [(predator,
+        share)]}``. A prey's share is its part of the diet of *name*; a
+        predator's share is the part of *that predator's* diet that is
+        *name*. None when *name* is not a living or detritus group here.
+    """
+    names = [str(g) for g in groups]
+    kinds = np.asarray(types, dtype=float)[: len(names)]
+    dc = np.asarray(diet_matrix, dtype=float)
+    if name not in names or dc.ndim != 2:
+        return None
+    index = names.index(name)
+    if not kinds[index] < 3:
+        return None
+    living = [int(i) for i in np.flatnonzero(kinds < 2)][: dc.shape[1]]
+    rows = [*names, IMPORT_NAME][: dc.shape[0]]
+
+    def eaten(share) -> bool:
+        return bool(np.isfinite(share) and share > 0)
+
+    prey: list[tuple[str, float]] = []
+    if index in living:
+        column = dc[:, living.index(index)]
+        prey = [
+            (rows[i], float(column[i])) for i in range(len(rows)) if eaten(column[i])
+        ]
+    predators: list[tuple[str, float]] = []
+    if index < dc.shape[0]:
+        predators = [
+            (names[pred], float(dc[index, col]))
+            for col, pred in enumerate(living)
+            if eaten(dc[index, col])
+        ]
+    by_share = {"key": lambda pair: pair[1], "reverse": True}
+    return {
+        "group": name,
+        "prey": sorted(prey, **by_share),
+        "predators": sorted(predators, **by_share),
+    }
+
+
+def _share_list(pairs: list[tuple[str, float]], empty: str):
+    if not pairs:
+        return ui.p(empty, class_="text-muted mb-0")
+    return ui.tags.ul(
+        *[ui.tags.li(f"{other}: {share:.1%}") for other, share in pairs],
+        class_="mb-0",
+    )
+
+
+def links_card(links: dict | None):
+    """The card under the network: the clicked group's diet and predators.
+
+    Names go in as text, so a group called ``<b>Cod</b>`` is shown as that.
+    """
+    if links is None:
+        return ui.p(
+            "Click a group to see what it eats and what eats it.",
+            class_="text-muted mb-0",
+        )
+    group = links["group"]
+    return ui.div(
+        ui.h6(group),
+        ui.layout_columns(
+            ui.div(
+                ui.tags.strong("Eats"),
+                ui.span(" (share of its diet)", class_="text-muted"),
+                _share_list(links["prey"], f"{group} eats nothing in this model."),
+            ),
+            ui.div(
+                ui.tags.strong("Eaten by"),
+                ui.span(" (share of that group's diet)", class_="text-muted"),
+                _share_list(links["predators"], f"Nothing in this model eats {group}."),
+            ),
+            col_widths=[6, 6],
+        ),
+    )
