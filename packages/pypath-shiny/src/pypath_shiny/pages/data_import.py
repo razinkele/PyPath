@@ -6,24 +6,15 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 from pypath.io.biodata import (  # noqa: E402
-    APIConnectionError,
-    SpeciesNotFoundError,
     batch_get_species_info,
     biodata_to_rpath,
 )
 
 # pypath imports (path setup handled by app/__init__.py)
-from pypath.io.ecobase import (  # noqa: E402
-    ecobase_to_rpath,
-    get_ecobase_model,
-    list_ecobase_models,
-    search_ecobase_models,
-)
 from pypath.io.ewemdb import (  # noqa: E402
     EwEDatabaseError,
     check_ewemdb_support,
     get_ewemdb_metadata,
-    read_ewemdb,
 )
 from shiny import Inputs, Outputs, Session, reactive, render, ui  # noqa: E402
 
@@ -41,6 +32,15 @@ from pypath_shiny.services.cell_tables import (  # noqa: E402
     with_cell_tips,
 )
 from pypath_shiny.services.gt_formatters import format_dataframe  # noqa: E402
+from pypath_shiny.services.import_jobs import (  # noqa: E402
+    count_diet_entries,
+    download_ecobase_model,
+    ewe_import_note,
+    fetch_ecobase_models,
+    import_ewe_database,
+    land_species_fetch,
+)
+from pypath_shiny.services.io_tasks import blocking_task, task_outcome  # noqa: E402
 from pypath_shiny.services.notifications import (  # noqa: E402
     notify_error,
     notify_info,
@@ -50,10 +50,8 @@ from pypath_shiny.services.notifications import (  # noqa: E402
 from pypath_shiny.services.tasks import (  # noqa: E402
     TaskState,
     TaskStatus,
-    apply_if_latest,
     finish_task,
     new_running_task,
-    update_task_progress,
 )
 
 # Import shared utilities
@@ -80,10 +78,12 @@ def _biodata_task_alert(
 ) -> tuple[str, str, str]:
     """Map biodata task state to alert style, icon and message."""
     if task_state.status is TaskStatus.RUNNING:
+        # A lookup is one call that reports no progress: no figure then.
+        done = f" ({task_state.progress:.0f}%)" if task_state.progress > 0 else "..."
         return (
             "alert alert-info small",
             "bi bi-arrow-repeat me-2",
-            f"{task_state.message} ({task_state.progress:.0f}%)",
+            f"{task_state.message}{done}",
         )
     if task_state.status is TaskStatus.ERROR:
         msg = task_state.error or task_state.message or "Biodata operation failed."
@@ -375,59 +375,66 @@ def import_server(
 
     # === EcoBase Functions ===
 
+    # The downloads and reads below wait for a server or a disk. Each runs on
+    # a worker thread (services.io_tasks), so the other sessions are served
+    # meanwhile; its ``_land_...`` effect puts the result on the page.
+    ecobase_list_task = blocking_task(fetch_ecobase_models)
+    ecobase_list_found = {"what": "public"}
+
+    def _start_ecobase_list(found: str, note: str, **filters) -> None:
+        """Fetch the model list on a worker thread, filtered or not."""
+        if ecobase_list_task.status() == "running":
+            _notify_legacy(
+                "EcoBase is still answering the last request.", type="warning"
+            )
+            return
+        ecobase_list_found["what"] = found
+        _notify_legacy(note, duration=3)
+        ecobase_list_task.invoke(**filters)
+
     @reactive.effect
     @reactive.event(input.btn_list_all)
     def _list_all_models():
         """List all models from EcoBase."""
-        try:
-            _notify_legacy("Fetching models from EcoBase...", duration=3)
-            models_df = list_ecobase_models()
-            ecobase_models.set(models_df)
-            selected_model_id.set(None)
-            _notify_legacy(f"Found {len(models_df)} public models", type="message")
-        except Exception as e:
-            _notify_legacy(f"Error: {str(e)}", type="error")
+        _start_ecobase_list("public", "Fetching models from EcoBase...")
 
     @reactive.effect
     @reactive.event(input.btn_search_ecobase)
     def _search_models():
         """Search EcoBase models."""
-        try:
-            search_term = input.ecobase_search()
-            ecosystem = input.ecobase_ecosystem()
+        search_term = input.ecobase_search()
+        ecosystem = input.ecobase_ecosystem()
 
-            if not search_term and not ecosystem:
-                _notify_legacy(
-                    "Enter a search term or select ecosystem type", type="warning"
-                )
+        if not search_term and not ecosystem:
+            _notify_legacy(
+                "Enter a search term or select ecosystem type", type="warning"
+            )
+            return
+
+        _start_ecobase_list(
+            "matching",
+            "Searching EcoBase...",
+            search_term=search_term or "",
+            ecosystem=ecosystem or "",
+        )
+
+    @reactive.effect
+    def _land_ecobase_list():
+        """Show the list a worker thread fetched."""
+        outcome = task_outcome(ecobase_list_task)
+        if outcome is None:
+            return
+        with reactive.isolate():
+            kind, value = outcome
+            if kind == "error":
+                _notify_legacy(f"Error: {value}", type="error")
                 return
-
-            _notify_legacy("Searching EcoBase...", duration=3)
-
-            # Get all models first, then filter
-            all_models = list_ecobase_models()
-
-            if search_term:
-                results = search_ecobase_models(search_term, models_df=all_models)
-            else:
-                results = all_models.copy()
-
-            # Reset index before filtering to avoid alignment issues
-            results = results.reset_index(drop=True)
-
-            if ecosystem:
-                mask = (
-                    results["ecosystem_type"]
-                    .str.lower()
-                    .str.contains(ecosystem.lower(), na=False)
-                )
-                results = results[mask].reset_index(drop=True)
-
-            ecobase_models.set(results)
+            ecobase_models.set(value)
             selected_model_id.set(None)
-            _notify_legacy(f"Found {len(results)} matching models", type="message")
-        except Exception as e:
-            _notify_legacy(f"Error: {str(e)}", type="error")
+            _notify_legacy(
+                f"Found {len(value)} {ecobase_list_found['what']} models",
+                type="message",
+            )
 
     @render.data_frame
     def ecobase_models_table():
@@ -510,41 +517,40 @@ def import_server(
             class_="p-2 bg-light rounded",
         )
 
+    ecobase_download_task = blocking_task(download_ecobase_model)
+
     @reactive.effect
     @reactive.event(input.btn_download_ecobase)
     def _download_ecobase():
         """Download and import model from EcoBase."""
-        try:
-            model_id = selected_model_id.get()
-            if not model_id:
-                _notify_legacy("Select a model first", type="warning")
+        model_id = selected_model_id.get()
+        if not model_id:
+            _notify_legacy("Select a model first", type="warning")
+            return
+        if ecobase_download_task.status() == "running":
+            _notify_legacy("A model is already being downloaded.", type="warning")
+            return
+
+        _notify_legacy(f"Downloading model {model_id}...", duration=5)
+        ecobase_download_task.invoke(model_id)
+
+    @reactive.effect
+    def _land_ecobase_download():
+        """Take the model a worker thread downloaded."""
+        outcome = task_outcome(ecobase_download_task)
+        if outcome is None:
+            return
+        with reactive.isolate():
+            kind, value = outcome
+            if kind == "error":
+                _notify_legacy(f"Download error: {value}", type="error")
                 return
-
-            _notify_legacy(f"Downloading model {model_id}...", duration=5)
-
-            # Download model data
-            model_data_dict = get_ecobase_model(int(model_id))
-
-            # Convert to RpathParams
-            params = ecobase_to_rpath(model_data_dict)
-
-            # Debug: count diet values
-            diet_count = 0
-            for col in params.diet.columns:
-                if col != "Group":
-                    for idx in params.diet.index:
-                        val = params.diet.at[idx, col]
-                        if pd.notna(val) and val > 0:
-                            diet_count += 1
-
-            imported_params.set(params)
-
+            imported_params.set(value)
             _notify_legacy(
-                f"Downloaded model: {len(params.model)} groups, {diet_count} diet entries",
+                f"Downloaded model: {len(value.model)} groups, "
+                f"{count_diet_entries(value)} diet entries",
                 type="message",
             )
-        except Exception as e:
-            _notify_legacy(f"Download error: {str(e)}", type="error")
 
     # === EwE Database Functions ===
 
@@ -575,6 +581,8 @@ def import_server(
                 class_="alert alert-warning",
             )
 
+    ewe_import_task = blocking_task(import_ewe_database)
+
     @reactive.effect
     @reactive.event(input.btn_import_ewemdb)
     def _import_ewemdb():
@@ -583,66 +591,39 @@ def import_server(
         if not file_info:
             _notify_legacy("Select a file first", type="warning")
             return
+        if ewe_import_task.status() == "running":
+            _notify_legacy("A database is already being imported.", type="warning")
+            return
 
-        try:
-            filepath = file_info[0]["datapath"]
-            scenario = input.ewemdb_scenario() or 1
+        _notify_legacy("Importing EwE database...", duration=5)
+        ewe_import_task.invoke(
+            file_info[0]["datapath"],
+            file_info[0]["name"],
+            input.ewemdb_scenario() or 1,
+            ewe_source is not None,
+        )
 
-            _notify_legacy("Importing EwE database...", duration=5)
-
-            params = read_ewemdb(filepath, scenario=scenario)
+    @reactive.effect
+    def _land_ewe_import():
+        """Take the model, and the database's record, a worker thread read."""
+        outcome = task_outcome(ewe_import_task)
+        if outcome is None:
+            return
+        with reactive.isolate():
+            kind, value = outcome
+            if kind == "error":
+                what = (
+                    "Database error"
+                    if isinstance(value, EwEDatabaseError)
+                    else "Import error"
+                )
+                _notify_legacy(f"{what}: {value}", type="error")
+                return
+            params, record = value
             imported_params.set(params)
             if ewe_source is not None:
-                from pypath_shiny.pages.ewe_scenario import ewe_source_record
-
-                try:
-                    ewe_source.set(
-                        ewe_source_record(
-                            filepath, file_info[0]["name"], scenario, params
-                        )
-                    )
-                except Exception as e:  # the Ecopath import still stands
-                    logger.debug("EwE Ecosim scenarios not listed: %s", e)
-                    ewe_source.set(None)
-
-            # Debug: Check for remarks
-            has_remarks = hasattr(params, "remarks") and params.remarks is not None
-            remarks_info = ""
-            if has_remarks:
-                # Count non-empty remarks
-                non_empty_count = 0
-                for col in params.remarks.columns:
-                    if col != "Group":
-                        non_empty_count += sum(
-                            1 for v in params.remarks[col] if str(v).strip()
-                        )
-                remarks_info = f", {non_empty_count} remarks"
-
-            # Check for stanza data
-            stanza_info = ""
-            if (
-                hasattr(params, "stanzas")
-                and params.stanzas is not None
-                and params.stanzas.n_stanza_groups > 0
-            ):
-                n_stanza = params.stanzas.n_stanza_groups
-                n_stages = (
-                    len(params.stanzas.stindiv)
-                    if params.stanzas.stindiv is not None
-                    else 0
-                )
-                stanza_info = (
-                    f", {n_stanza} stanza group(s) with {n_stages} life stages"
-                )
-
-            _notify_legacy(
-                f"Imported model with {len(params.model)} groups{remarks_info}{stanza_info}",
-                type="message",
-            )
-        except EwEDatabaseError as e:
-            _notify_legacy(f"Database error: {str(e)}", type="error")
-        except Exception as e:
-            _notify_legacy(f"Import error: {str(e)}", type="error")
+                ewe_source.set(record)
+            _notify_legacy(ewe_import_note(params), type="message")
 
     @render.ui
     def ewemdb_metadata_ui():
@@ -1043,6 +1024,9 @@ Phytoplankton"""
         ui.update_text_area("biodata_species_list", value=example_species)
         _notify_legacy("Example species loaded", type="message", duration=2)
 
+    biodata_task = blocking_task(batch_get_species_info)
+    biodata_launch = {"n_requested": 0}
+
     @reactive.effect
     @reactive.event(input.btn_fetch_biodata)
     def _fetch_biodata():
@@ -1058,119 +1042,48 @@ Phytoplankton"""
         if len(species_list) == 0:
             _notify_legacy("No valid species names found", type="warning")
             return
-
-        run_id = f"biodata-fetch-{input.btn_fetch_biodata()}"
-        biodata_task_state.set(
-            new_running_task(
-                run_id,
-                f"Fetching data for {len(species_list)} species from WoRMS, OBIS, FishBase and SeaLifeBase",
+        if biodata_task.status() == "running":
+            _notify_legacy(
+                "A fetch is already running. Cancel it, or wait for it.",
+                type="warning",
             )
+            return
+
+        note = (
+            f"Fetching data for {len(species_list)} species from WoRMS, OBIS, "
+            "FishBase and SeaLifeBase"
+        )
+        biodata_task_state.set(
+            new_running_task(f"biodata-fetch-{input.btn_fetch_biodata()}", note)
+        )
+        biodata_launch["n_requested"] = len(species_list)
+        _notify_legacy(f"{note}...", duration=5)
+        biodata_task.invoke(
+            species_list,
+            include_occurrences=input.biodata_include_occurrences(),
+            include_traits=input.biodata_include_traits(),
+            strict=False,  # Allow partial data
+            max_workers=5,
+            timeout=45,
         )
 
-        def _update_latest(updater):
-            biodata_task_state.set(
-                apply_if_latest(
-                    biodata_task_state.get(), run_id=run_id, updater=updater
-                )
+    @reactive.effect
+    def _land_biodata():
+        """Show what a worker thread's lookup found."""
+        outcome = task_outcome(biodata_task)
+        if outcome is None:
+            return
+        with reactive.isolate():
+            landing = land_species_fetch(
+                biodata_task_state.get(), outcome, biodata_launch["n_requested"]
             )
-
-        try:
-            _notify_legacy(
-                f"Fetching data for {len(species_list)} species from WoRMS, OBIS, FishBase and SeaLifeBase...",
-                duration=5,
-            )
-
-            _update_latest(
-                lambda s: update_task_progress(
-                    s,
-                    message="Querying biodiversity APIs",
-                    progress=25.0,
-                )
-            )
-
-            # Fetch data using batch function
-            df = batch_get_species_info(
-                species_list,
-                include_occurrences=input.biodata_include_occurrences(),
-                include_traits=input.biodata_include_traits(),
-                strict=False,  # Allow partial data
-                max_workers=5,
-                timeout=45,
-            )
-
-            if df is None or len(df) == 0:
-                warning = (
-                    "No species data retrieved. Check species names and try again."
-                )
-                _notify_legacy(
-                    warning,
-                    type="warning",
-                    duration=5,
-                )
-                _update_latest(
-                    lambda s, msg=warning: finish_task(
-                        s,
-                        success=False,
-                        message="Fetch returned no data",
-                        error=msg,
-                    )
-                )
+            if landing is None:  # cancelled meanwhile
                 return
-
-            _update_latest(
-                lambda s: update_task_progress(
-                    s,
-                    message="Formatting species data",
-                    progress=85.0,
-                )
-            )
-
-            biodata_df.set(df)
-            success_msg = (
-                f"Successfully fetched data for {len(df)}/{len(species_list)} species!"
-            )
-            _notify_legacy(
-                success_msg,
-                type="message",
-                duration=3,
-            )
-            _update_latest(
-                lambda s, msg=success_msg: finish_task(s, success=True, message=msg)
-            )
-
-        except SpeciesNotFoundError as e:
-            err = f"Species not found: {str(e)}"
-            _notify_legacy(err, type="warning", duration=5)
-            _update_latest(
-                lambda s, msg=err: finish_task(
-                    s,
-                    success=False,
-                    message="Species lookup failed",
-                    error=msg,
-                )
-            )
-        except APIConnectionError as e:
-            err = f"API connection error: {str(e)}"
-            _notify_legacy(err, type="error", duration=5)
-            _update_latest(
-                lambda s, msg=err: finish_task(
-                    s,
-                    success=False,
-                    message="API connection failed",
-                    error=msg,
-                )
-            )
-        except Exception as e:
-            err = f"Error fetching data: {str(e)}"
-            _notify_legacy(err, type="error", duration=5)
-            _update_latest(
-                lambda s, msg=err: finish_task(
-                    s,
-                    success=False,
-                    message="Unexpected fetch error",
-                    error=msg,
-                )
-            )
+            if landing.table is not None:
+                biodata_df.set(landing.table)
+            biodata_task_state.set(landing.state)
+            kind, text = landing.notice
+            _notify_legacy(text, type=kind, duration=3 if kind == "message" else 5)
 
     @render.ui
     def biodata_fetch_status():
@@ -1228,6 +1141,9 @@ Phytoplankton"""
         task_state = biodata_task_state.get()
 
         if task_state.status is TaskStatus.RUNNING:
+            # A lookup under way cannot be interrupted: the page stops
+            # waiting for it, and what it finds is dropped.
+            biodata_task.cancel()
             biodata_task_state.set(
                 finish_task(
                     task_state,
