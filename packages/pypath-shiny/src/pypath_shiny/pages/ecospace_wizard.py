@@ -474,7 +474,9 @@ def ecospace_wizard_server(
     def _reset_draft():
         wizard_step.set(1)
         drawn_polygon.set(None)
-        from_draft.set({})
+        # The steps are drawn with what was last chosen, so a reset leaves
+        # what they show the first time waiting for each of them.
+        from_draft.set(dict(DRAFT_INPUT_DEFAULTS))
         area_from_draft.set(area_from_draft.get() + 1)
         ui.update_text_area("wizard_draft_json", value="")
         _notify_legacy("Wizard draft reset.", type="message")

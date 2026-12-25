@@ -127,3 +127,20 @@ def test_a_loaded_draft_sets_the_grid_type_as_the_radio_buttons_it_is():
         and n.args[0].value == "wizard_grid_type"
     }
     assert calls == {"update_radio_buttons"}
+
+
+def test_a_reset_leaves_the_defaults_waiting_for_every_step():
+    """The steps are drawn with what was last chosen; after a reset that is
+    what they show the first time."""
+    sets = [
+        n
+        for n in ast.walk(_function("_reset_draft"))
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and n.func.attr == "set"
+        and isinstance(n.func.value, ast.Name)
+        and n.func.value.id == "from_draft"
+    ]
+    assert [ast.unparse(call.args[0]) for call in sets] == [
+        "dict(DRAFT_INPUT_DEFAULTS)"
+    ]

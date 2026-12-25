@@ -183,3 +183,30 @@ def test_a_draft_loaded_while_its_step_is_on_the_page_changes_what_is_shown(
     assert (draft["grid_type"], draft["cell_size_km"]) == ("hexagonal", 15)
     assert (draft["dispersal_default"], draft["gravity_strength"]) == (3.5, 0.7)
     assert errors == []
+
+
+def test_reset_draft_puts_the_choices_back_to_what_the_steps_show_first(
+    server,  # noqa: F811
+    browser,  # noqa: F811
+):
+    """The steps keep what was chosen when one comes back to them, so a
+    reset has to say that nothing is chosen any more."""
+    page, errors = _open_wizard(browser, server.url)
+    _load(page, **{**LATE, "step": 2})
+    assert _until(lambda: _value(page, "wizard_cell_size"), "12") == "12"
+    page.fill("#wizard_cell_size", "20")
+    page.keyboard.press("Tab")
+    time.sleep(1)
+
+    assert _click_for_note(page, "#wizard_reset_draft", "Wizard draft reset.")
+    # step 1's card (the map) lies outside the redrawn content
+    assert _until(lambda: "Step 2" not in _text(page, CONTENT), True)
+
+    draft = _saved(page)
+    assert (draft["grid_type"], draft["cell_size_km"]) == ("regular", 5)
+    assert (draft["dispersal_default"], draft["gravity_strength"]) == (10, 0.3)
+    _to_step(page, "Step 2", "#wizard_next", 1)
+    assert _until(lambda: _value(page, "wizard_cell_size"), "5") == "5"
+    assert _grid_type(page) == "regular"
+    assert _saved(page)["cell_size_km"] == 5
+    assert errors == []
