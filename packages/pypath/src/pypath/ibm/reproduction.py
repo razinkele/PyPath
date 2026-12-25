@@ -29,7 +29,9 @@ import logging
 import math
 import random
 from dataclasses import dataclass
-from typing import List
+from typing import List, Optional
+
+import numpy as np
 
 from pypath.ibm.base import SuperIndividual
 
@@ -176,6 +178,7 @@ def create_recruits(
     next_id: int,
     params: ReproductionParams,
     n_super_individuals: int = 1,
+    rng: Optional[np.random.Generator] = None,
 ) -> List[SuperIndividual]:
     """Create new super-individual recruits from surviving larvae.
 
@@ -200,6 +203,10 @@ def create_recruits(
         Reproduction parameters.
     n_super_individuals : int, optional
         Number of super-individuals to create (default 1).
+    rng : numpy.random.Generator, optional
+        The generator each recruit's sex is drawn from. An IBM passes its
+        own, so that a seeded run gives the same recruits every time.
+        Without one the sex comes from Python's global ``random``.
 
     Returns
     -------
@@ -213,6 +220,10 @@ def create_recruits(
         return []
 
     n_per_si = n_survivors / n_super_individuals
+    if rng is not None:
+        sexes = rng.integers(0, 2, size=n_super_individuals).tolist()
+    else:
+        sexes = [random.choice([0, 1]) for _ in range(n_super_individuals)]
 
     recruits: List[SuperIndividual] = []
     for i in range(n_super_individuals):
@@ -225,7 +236,7 @@ def create_recruits(
             energy_reserve=params.recruit_weight * 0.1,
             patch_idx=patch_idx,
             is_mature=False,
-            sex=random.choice([0, 1]),
+            sex=sexes[i],
         )
         recruits.append(recruit)
 
