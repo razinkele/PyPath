@@ -32,6 +32,7 @@ import re
 import shutil
 import subprocess
 import warnings
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple, Union
@@ -5601,126 +5602,197 @@ def read_ecotracer(
     return params
 
 
+def _fishing_link_array(fishing_links: Any, name: str) -> Optional[np.ndarray]:
+    """A scenario's link array by name, from a mapping or from its params."""
+    if isinstance(fishing_links, Mapping):
+        values = fishing_links.get(name)
+    else:
+        values = getattr(fishing_links, name, None)
+    return None if values is None else np.asarray(values)
+
+
 def read_fleet_dynamics(
     db_path: str,
     n_fleets: int,
     n_links: int,
     n_groups: int,
     fleet_ids: list[int],
-    fishing_links: dict,
+    fishing_links: Any,
+    scenario: Optional[int] = None,
 ) -> "FleetEconParams":
-    """Read fleet dynamics parameters from an EwE database.
+    """Read the fleets' prices, costs and capacity rates from an EwE database.
+
+    The result is the parameters of PyPath's own fleet dynamics
+    (:mod:`pypath.core.fleet_dynamics`), which is not EwE's effort model.
+    What an EwE database holds is turned into them as follows.
+
+    - ``price``: a link that lands its catch gets the price of its group in
+      its fleet (``EcopathCatch.Price``). A discard has no price.
+    - ``fixed_cost``, ``variable_cost``, ``sailing_cost``: ``EcopathFleet``
+      holds a fleet's fixed, effort-related and sailing costs as
+      percentages of the value of its landings, and EwE makes each a cost
+      as ``value * percentage / 100``, with the value summed over the living
+      groups (cEcoPathModel.vb). ``fixed_cost`` is that cost for a year.
+      ``variable_cost`` and ``sailing_cost`` are a twelfth of theirs: the
+      cost of a month at the base effort, because ``fleet_dynamics_step``
+      charges them every month, by the fleet's capacity.
+    - ``cap_depreciate``, ``cap_base_growth``: the scenario's
+      ``CapDepreciate`` and ``CapBaseGrowth`` as they stand.
+
+    Not read, because PyPath has nothing they would mean: ``Epower`` and
+    ``PCapBase`` of ``EcosimScenarioFleet`` shape EwE's response of effort
+    to income (``eff_power``, the power of capacity, stays 1), and
+    ``EcosimScenarioQuota`` holds each fleet's share of a quota and its F
+    weight, not a catch (``tac`` stays None).
 
     Parameters
     ----------
     db_path : str
-        Path to the .eweaccdb database file.
+        Path to the database file.
     n_fleets : int
         Number of fleets.
     n_links : int
-        Number of fishing links (length of FishFrom array).
+        Length of the scenario's FishFrom array (its index 0 is not a link).
     n_groups : int
-        Number of biological groups (NUM_LIVING + NUM_DEAD).
+        Number of groups that are not fleets (NUM_LIVING + NUM_DEAD).
     fleet_ids : list[int]
-        1-based EcopathFleetID values, in fleet array order.
-    fishing_links : dict
-        Must contain 'FishFrom' and 'FishThrough' arrays (1-based).
+        The fleets' EcopathFleet.FleetID values, in the model's fleet order.
+    fishing_links : mapping or RsimParams
+        The scenario's fishing links: ``FishFrom`` (a link's group, by its
+        place in the model, from 1), ``FishThrough`` (its gear: the fleet's
+        place after the groups) and ``FishDiscard`` (True for a discard).
+        Without ``FishDiscard``, ``FishTo`` is used: a link to Outside (0)
+        counts as a landing, which also prices the discards no detritus
+        fate routes.
+    scenario : int, optional
+        ScenarioID of the Ecosim scenario whose capacity rates are read.
+        Default: the first.
 
     Returns
     -------
     FleetEconParams
-        Fleet dynamics parameters. Returns defaults if tables missing.
+        The defaults (no price, no cost, no change of capacity) where the
+        database has no value.
+
+    Raises
+    ------
+    EwEDatabaseError
+        If the database cannot be read, or has no such scenario.
+    ValueError
+        If the links do not say which of them are discards, or name a group
+        or a gear that the database or the fleets do not have.
     """
     from pypath.core.fleet_dynamics import create_fleet_econ_params
 
-    try:
-        tables = list_ewemdb_tables(db_path)
-    except Exception:
-        return create_fleet_econ_params(n_fleets, n_links)
-
+    tables = list_ewemdb_tables(db_path)
     params = create_fleet_econ_params(n_fleets, n_links)
+    fleet_ids = [int(fid) for fid in fleet_ids]
+    place_of_fleet = {fid: place for place, fid in enumerate(fleet_ids)}
 
-    # Build fleet_id -> 0-based index mapping
-    fid_to_idx = {fid: i for i, fid in enumerate(fleet_ids)}
+    def number(row: pd.Series, column: str) -> Optional[float]:
+        value = pd.to_numeric(row.get(column), errors="coerce")
+        return None if pd.isna(value) else float(value)
 
-    # Read costs from EcopathFleet
-    if "EcopathFleet" in tables:
-        try:
-            fl_df = read_ewemdb_table(db_path, "EcopathFleet")
-            for _, row in fl_df.iterrows():
-                fid = int(row.get("FleetID", 0))
-                idx = fid_to_idx.get(fid)
-                if idx is not None and idx < n_fleets:
-                    if pd.notna(row.get("FixedCost")):
-                        params.fixed_cost[idx] = float(row["FixedCost"])
-                    if pd.notna(row.get("VariableCost")):
-                        params.variable_cost[idx] = float(row["VariableCost"])
-                    if pd.notna(row.get("SailingCost")):
-                        params.sailing_cost[idx] = float(row["SailingCost"])
-        except Exception:
-            pass
-
-    # Read prices from EcopathCatch — map (GroupID, FleetID) to fishing links
+    # (group id, fleet id) -> what the fleet lands of the group, and its price
+    landing: Dict[Tuple[int, int], float] = {}
+    price: Dict[Tuple[int, int], float] = {}
     if "EcopathCatch" in tables:
-        try:
-            catch_df = read_ewemdb_table(db_path, "EcopathCatch")
-            price_map = {}
-            for _, row in catch_df.iterrows():
-                gid = int(row.get("GroupID", 0))
-                fid = int(row.get("FleetID", 0))
-                if pd.notna(row.get("Price")):
-                    price_map[(gid, fid)] = float(row["Price"])
+        for _, row in read_ewemdb_table(db_path, "EcopathCatch").iterrows():
+            group_id = number(row, "GroupID")
+            fleet_id = number(row, "FleetID")
+            if group_id is None or fleet_id is None:
+                continue
+            key = (int(group_id), int(fleet_id))
+            landing[key] = number(row, "Landing") or 0.0
+            value = number(row, "Price")
+            if value is not None:
+                price[key] = value
 
-            fish_from = fishing_links.get("FishFrom", [])
-            fish_through = fishing_links.get("FishThrough", [])
-            for i in range(1, min(len(fish_from), len(fish_through), n_links)):
-                grp_1based = int(fish_from[i])
-                # Match gear to fleet: try each fleet_id to find price
-                for fid in fleet_ids:
-                    key = (grp_1based, fid)
-                    if key in price_map:
-                        params.price[i] = price_map[key]
-                        break
-        except Exception:
-            pass
+    if price:
+        fish_from = _fishing_link_array(fishing_links, "FishFrom")
+        fish_through = _fishing_link_array(fishing_links, "FishThrough")
+        if fish_from is None or fish_through is None:
+            raise ValueError("fishing_links needs FishFrom and FishThrough")
+        discard = _fishing_link_array(fishing_links, "FishDiscard")
+        fish_to = _fishing_link_array(fishing_links, "FishTo")
+        if discard is not None:
+            landed = ~discard.astype(bool)
+        elif fish_to is not None:
+            landed = fish_to == 0
+        else:
+            raise ValueError(
+                "fishing_links needs FishDiscard (or FishTo) to tell the links "
+                "that land their catch from the discards, which have no price"
+            )
+        id_at_place = {
+            place: gid for gid, place in _group_position_by_id(db_path).items()
+        }
+        for i in range(1, min(len(fish_from), len(fish_through), len(landed), n_links)):
+            if not landed[i]:
+                continue
+            group_id = id_at_place.get(int(fish_from[i]) - 1)
+            fleet = int(fish_through[i]) - n_groups - 1
+            if group_id is None or not 0 <= fleet < len(fleet_ids):
+                raise ValueError(
+                    f"fishing link {i} takes group {int(fish_from[i])} through "
+                    f"gear {int(fish_through[i])}: not a group of the database "
+                    f"and one of the {len(fleet_ids)} fleets after {n_groups} "
+                    "groups"
+                )
+            value = price.get((group_id, fleet_ids[fleet]))
+            if value is not None:
+                params.price[i] = value
 
-    # Read effort dynamics from EcosimScenarioFleet
+    if "EcopathFleet" in tables:
+        living: set = set()
+        if landing:
+            groups_df = read_ewemdb_table(db_path, "EcopathGroup")
+            if "Type" in groups_df.columns:
+                types = pd.to_numeric(groups_df["Type"], errors="coerce")
+                ids = pd.to_numeric(groups_df["GroupID"], errors="coerce")
+                living = {
+                    int(gid) for gid, t in zip(ids, types) if pd.notna(gid) and t != 2
+                }
+        for _, row in read_ewemdb_table(db_path, "EcopathFleet").iterrows():
+            fleet_id = number(row, "FleetID")
+            idx = place_of_fleet.get(int(fleet_id)) if fleet_id is not None else None
+            if idx is None or idx >= n_fleets:
+                continue
+            value = sum(
+                amount * price.get(key, 0.0)
+                for key, amount in landing.items()
+                if key[1] == fleet_ids[idx] and key[0] in living and amount > 0
+            )
+            params.fixed_cost[idx] = value * (number(row, "FixedCost") or 0.0) / 100
+            params.variable_cost[idx] = (
+                value * (number(row, "VariableCost") or 0.0) / 100 / 12
+            )
+            params.sailing_cost[idx] = (
+                value * (number(row, "SailingCost") or 0.0) / 100 / 12
+            )
+
     if "EcosimScenarioFleet" in tables:
-        try:
-            sf_df = read_ewemdb_table(db_path, "EcosimScenarioFleet")
+        sf_df = read_ewemdb_table(db_path, "EcosimScenarioFleet")
+        if len(sf_df) > 0:
+            chosen = _one_scenario(sf_df, scenario, "Ecosim")
+            if chosen is not None:
+                sf_df = sf_df[
+                    pd.to_numeric(sf_df["ScenarioID"], errors="coerce") == chosen
+                ]
             for _, row in sf_df.iterrows():
-                fid = int(row.get("EcopathFleetID", 0))
-                idx = fid_to_idx.get(fid)
-                if idx is not None and idx < n_fleets:
-                    if pd.notna(row.get("CapDepreciate")):
-                        params.cap_depreciate[idx] = float(row["CapDepreciate"])
-                    if pd.notna(row.get("CapBaseGrowth")):
-                        params.cap_base_growth[idx] = float(row["CapBaseGrowth"])
-                    if pd.notna(row.get("EffPower")):
-                        params.eff_power[idx] = float(row["EffPower"])
-        except Exception:
-            pass
-
-    # Read quotas from EcosimScenarioQuota
-    if "EcosimScenarioQuota" in tables:
-        try:
-            q_df = read_ewemdb_table(db_path, "EcosimScenarioQuota")
-            if len(q_df) > 0:
-                tac = np.zeros((n_fleets, n_groups))
-                has_quota = False
-                for _, row in q_df.iterrows():
-                    fid = int(row.get("FleetID", 0))
-                    gid = int(row.get("GroupID", 0))
-                    fidx = fid_to_idx.get(fid)
-                    gidx = gid - 1  # 1-based to 0-based
-                    if fidx is not None and 0 <= gidx < n_groups:
-                        if pd.notna(row.get("TAC")) and float(row["TAC"]) > 0:
-                            tac[fidx, gidx] = float(row["TAC"])
-                            has_quota = True
-                if has_quota:
-                    params.tac = tac
-        except Exception:
-            pass
+                fleet_id = number(row, "EcopathFleetID")
+                idx = (
+                    place_of_fleet.get(int(fleet_id)) if fleet_id is not None else None
+                )
+                if idx is None or idx >= n_fleets:
+                    continue
+                for column, target in (
+                    ("CapDepreciate", params.cap_depreciate),
+                    ("CapBaseGrowth", params.cap_base_growth),
+                ):
+                    value = number(row, column)
+                    if value is not None:
+                        target[idx] = value
 
     return params
 

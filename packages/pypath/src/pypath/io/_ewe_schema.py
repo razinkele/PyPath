@@ -692,27 +692,41 @@ EWE_TABLES = {
         ]
     ),
     # -------------------------------------------------------------------
-    # Fleet dynamics tables
+    # Fleet dynamics tables, as EwE 6.7 has them. A fleet's effort shape is
+    # FishRateShapeID; Epower and PCapBase shape EwE's response of effort
+    # to income. EcosimScenarioQuota holds a fleet's share of a group's
+    # quota and its F weight: EwE neither reads nor writes Quota.
     # -------------------------------------------------------------------
     "EcosimScenarioFleet": OrderedDict(
         [
             ("ScenarioID", "INTEGER"),
             ("EcopathFleetID", "INTEGER"),
+            ("FishRateShapeID", "INTEGER"),
+            ("MaxEffort", "DOUBLE"),
+            ("QuotaType", "INTEGER"),
+            ("Epower", "DOUBLE"),
+            ("PCapBase", "DOUBLE"),
             ("CapDepreciate", "DOUBLE"),
             ("CapBaseGrowth", "DOUBLE"),
-            ("EffPower", "DOUBLE"),
-            ("QmaxQbase", "DOUBLE"),
-            ("QchangeRate", "DOUBLE"),
-            ("CostOfEffort", "DOUBLE"),
+            ("CV", "DOUBLE"),
+            ("QIncrease", "DOUBLE"),
+            ("CatchRefLower", "DOUBLE"),
+            ("CatchRefUpper", "DOUBLE"),
+            ("EffortRefLower", "DOUBLE"),
+            ("EffortRefUpper", "DOUBLE"),
+            ("MSYEvaluateFleet", "YESNO"),
+            ("FleetID", "INTEGER"),
+            ("EffortConversionFactor", "DOUBLE"),
         ]
     ),
     "EcosimScenarioQuota": OrderedDict(
         [
             ("ScenarioID", "INTEGER"),
-            ("GroupID", "INTEGER"),
+            ("EcosimGroupID", "INTEGER"),
             ("FleetID", "INTEGER"),
+            ("Quota", "DOUBLE"),
+            ("Fweight", "DOUBLE"),
             ("QuotaShare", "DOUBLE"),
-            ("TAC", "DOUBLE"),
         ]
     ),
     # -------------------------------------------------------------------

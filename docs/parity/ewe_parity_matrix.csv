@@ -47,7 +47,7 @@ EcosimScenarioGroupYear,ecosim,true,false,false,false,partial,
 EcosimScenarioLandingsShape,ecosim,true,false,false,false,partial,
 EcosimScenarioMSE,ecosim,true,false,false,false,partial,
 EcosimScenarioPredPreyShape,ecosim,true,true,false,false,partial,read: shape-to-link assignments with EwE application types (production rate; consumer search rate; vulnerability; other mortality)
-EcosimScenarioQuota,ecosim,true,true,false,false,partial,
+EcosimScenarioQuota,ecosim,true,false,false,false,partial,"Not read: EwE stores each fleet's share of a quota and its F weight (the Quota column is unused), which PyPath's fleet dynamics has no place for"
 EcosimScenarioShapeMedWeightsFleet,ecosim,true,true,false,true,partial,"read: the fleet mediators and weights of each pred/prey mediation shape; FleetID is the Ecopath fleet, mapped to its gear by name (EweMediation, EwE rule)"
 EcosimScenarioshapeMedWeightsGroup,ecosim,true,true,false,true,partial,"read: the scenario's mediators and weights of each pred/prey mediation shape (EweMediation, EwE rule)"
 EcosimScenarioshapeMedWeightsLandings,ecosim,true,true,false,true,partial,
