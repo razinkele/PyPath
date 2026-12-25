@@ -54,6 +54,7 @@ from pypath_shiny.services.wizard_jobs import (
     area_data_is_current,
     download_area_data,
     grid_request,
+    lookup_can_be_retried,
     made_for_area,
     suggest_group_preferences,
     suggestion_for,
@@ -852,7 +853,8 @@ def ecospace_wizard_server(
     # defaults, and the model is not created from those.
     suggest_task = blocking_task(suggest_group_preferences)
     suggested = reactive.value(None)  # (key, matrix) of the last finished lookups
-    suggest_failed = reactive.value(None)  # (key, reason) of lookups that broke
+    # (key, reason, whether another try may help) of lookups that broke
+    suggest_failed = reactive.value(None)
     suggest_launch = {"key": None}
 
     def _preset() -> str:
@@ -913,7 +915,7 @@ def ecospace_wizard_server(
                 # not kept as an answer: the lookups can be tried again
                 logger.error("Automatic preferences failed: %s", value)
                 notify_error(f"The automatic preferences failed: {value}")
-                suggest_failed.set((key, str(value)))
+                suggest_failed.set((key, str(value), lookup_can_be_retried(value)))
                 return
             suggested.set((key, value))
 
@@ -985,7 +987,8 @@ def ecospace_wizard_server(
                         _suggestion_state(),
                         prefs,
                         habitat_types,
-                        failure=(suggest_failed.get() or (None, ""))[1],
+                        failure=(suggest_failed.get() or (None, "", True))[1],
+                        retry=(suggest_failed.get() or (None, "", True))[2],
                     ),
                     class_="text-muted small",
                 )

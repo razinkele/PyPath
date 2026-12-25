@@ -36,8 +36,7 @@ def auto_preference_note(prefs, habitat_types=None) -> str:
         return (
             f"No suggestion could be made for any of the {n_groups} groups, so "
             f"every value is the default {DEFAULT_PREFERENCE}. A suggestion needs "
-            "a group named as a species name the online lookup knows, and the "
-            "species-data libraries (pyworms, pyobis) installed."
+            "a group named as a species name the online lookup knows."
         )
     note = f"Suggested for {suggested} of {n_groups} groups from their depth records"
     rest = n_groups - suggested
@@ -47,18 +46,28 @@ def auto_preference_note(prefs, habitat_types=None) -> str:
     return note + "."
 
 
-def auto_preset_note(state: str, prefs, habitat_types=None, failure=None) -> str:
+def auto_preset_note(
+    state: str, prefs, habitat_types=None, failure=None, retry: bool = True
+) -> str:
     """The line under the preference table while "Auto-suggest" is chosen.
 
     It goes by where the online lookups stand (``state``, as
     ``wizard_jobs.suggestion_state`` gives it): still running, broken
     (``failure`` says why), or answered. Only an answer is described by
     what it found: a table of defaults means something else in each case.
+    ``retry`` says whether another try could end otherwise
+    (``wizard_jobs.lookup_can_be_retried``); one is offered only then.
     """
     if state == "pending":
         return (
             f"Looking {len(prefs)} groups up online, a few seconds each: the "
             "values above are the defaults until that is done."
+        )
+    if state == "failed" and not retry:
+        return (
+            f"Auto-suggest cannot work here ({failure}), so every value is the "
+            f"default {DEFAULT_PREFERENCE}. Choose another preset, or keep the "
+            "defaults."
         )
     if state == "failed":
         return (

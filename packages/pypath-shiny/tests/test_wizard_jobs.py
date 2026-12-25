@@ -23,10 +23,12 @@ from pypath.spatial.ecospace_params import EcospaceGrid
 import pypath_shiny.pages as pages_pkg
 from pypath_shiny.services.wizard_jobs import (
     AreaData,
+    LookupsUnavailable,
     StageBoard,
     area_data_is_current,
     download_area_data,
     grid_request,
+    lookup_can_be_retried,
     made_for_area,
     suggest_group_preferences,
     suggestion_for,
@@ -153,7 +155,14 @@ def test_the_key_is_the_groups_and_the_habitat_types():
     assert key != suggestion_key(["Herring", "Cod"], ["A5.25", "A6.1"])
 
 
-def test_a_suggestion_is_looked_up_once_per_group(monkeypatch):
+@pytest.fixture
+def libraries(monkeypatch):
+    """The libraries the lookups need count as installed; the lookup is replaced."""
+    for library in ("HAS_REQUESTS", "HAS_PYWORMS", "HAS_PYOBIS"):
+        monkeypatch.setattr(biodata, library, True)
+
+
+def test_a_suggestion_is_looked_up_once_per_group(monkeypatch, libraries):
     asked = []
 
     def lookup(name, **kwargs):
@@ -165,6 +174,56 @@ def test_a_suggestion_is_looked_up_once_per_group(monkeypatch):
     assert asked == ["Cod", "Herring"]
     assert prefs.shape == (2, 2)
     assert (prefs == 0.5).all()  # nothing found: the defaults
+
+
+@pytest.mark.parametrize("library", ["requests", "pyworms", "pyobis"])
+def test_a_missing_library_is_reported_and_nothing_is_looked_up(
+    monkeypatch, libraries, library
+):
+    """On a server without them every lookup fails the same way: say so once,
+    in the page's words, whatever the library underneath does with it."""
+    asked = []
+    monkeypatch.setattr(
+        biodata, "get_species_info", lambda name, **kwargs: asked.append(name)
+    )
+    monkeypatch.setattr(biodata, f"HAS_{library.upper()}", False)
+
+    with pytest.raises(LookupsUnavailable, match=library) as failure:
+        suggest_group_preferences(("Cod", "Herring"), ("A5.25", "A6.1"))
+
+    assert asked == []
+    assert "not installed on this server" in str(failure.value)
+
+
+def test_a_missing_library_the_lookup_itself_reports_is_the_same_failure(
+    monkeypatch, libraries
+):
+    """What pypath-ewe raises for it is not left to read as a broken lookup."""
+
+    def refuse(self, group_names, habitat_types, *args, **kwargs):
+        raise ImportError("the species lookups need pyobis, not installed here")
+
+    monkeypatch.setattr(
+        marine_data.HabitatPreferenceBuilder, "suggest_preferences", refuse
+    )
+
+    with pytest.raises(LookupsUnavailable, match="pyobis"):
+        suggest_group_preferences(("Cod",), ("A5.25",))
+
+
+def test_another_try_cannot_cure_a_missing_library():
+    assert lookup_can_be_retried(LookupsUnavailable("needs pyobis")) is False
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        biodata.APIConnectionError("no answer for 'Cod' (group 1 of 2)"),
+        RuntimeError("anything else"),
+    ],
+)
+def test_another_try_may_cure_what_else_fails(error):
+    assert lookup_can_be_retried(error) is True
 
 
 def test_a_finished_suggestion_is_used_for_its_own_groups_and_habitats():
@@ -377,6 +436,14 @@ def test_the_page_tells_failed_lookups_from_groups_nothing_was_found_for():
     assert "auto_preset_note(" in editor
     assert "_suggestion_state()" in editor
     assert "suggest_failed.get()" in editor
+
+
+def test_the_page_keeps_whether_another_try_can_help():
+    """A missing library is not answered with "try once more"."""
+    land = ast.unparse(_function("_land_suggestion"))
+    assert "lookup_can_be_retried(value)" in land
+    editor = ast.unparse(_function("wizard_preference_editor"))
+    assert "retry=" in editor
 
 
 def test_only_the_wizard_itself_makes_or_drops_its_grid():

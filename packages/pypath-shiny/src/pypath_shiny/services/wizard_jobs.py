@@ -18,10 +18,12 @@ import numpy as np
 
 __all__ = [
     "AreaData",
+    "LookupsUnavailable",
     "StageBoard",
     "area_data_is_current",
     "download_area_data",
     "grid_request",
+    "lookup_can_be_retried",
     "made_for_area",
     "suggest_group_preferences",
     "suggestion_state",
@@ -126,17 +128,61 @@ def suggestion_key(group_names, habitat_types) -> tuple[tuple, tuple]:
     )
 
 
+class LookupsUnavailable(RuntimeError):
+    """The online lookups cannot be made on this installation.
+
+    Another try ends the same way until what is missing is put right.
+    """
+
+
+def lookup_can_be_retried(error: BaseException) -> bool:
+    """Whether trying failed lookups again could end otherwise.
+
+    A service that gave no answer may give one next time; a library that is
+    not installed will still not be there.
+    """
+    return not isinstance(error, LookupsUnavailable)
+
+
 def suggest_group_preferences(group_names, habitat_types) -> np.ndarray:
     """Automatic habitat preferences: one online lookup per group.
 
     Returns the matrix ``[n_groups, n_habitat_types]``; a group that is not
     found, or has no depth records, keeps the default.
+
+    Raises
+    ------
+    LookupsUnavailable
+        If a library the lookups need is not installed. It is checked here,
+        before any lookup, so that the page says it in its own words with
+        any pypath-ewe underneath: one that raises for it, and an earlier
+        one that returned the defaults.
+    pypath.io.biodata.APIConnectionError
+        If a service gave no answer (from a pypath-ewe that reports it).
     """
+    from pypath.io import biodata
     from pypath.io.marine_data import HabitatPreferenceBuilder
 
-    return HabitatPreferenceBuilder().suggest_preferences(
-        list(group_names), list(habitat_types)
-    )
+    missing = [
+        library
+        for library, installed in (
+            ("requests", biodata.HAS_REQUESTS),
+            ("pyworms", biodata.HAS_PYWORMS),
+            ("pyobis", biodata.HAS_PYOBIS),
+        )
+        if not installed
+    ]
+    if missing:
+        raise LookupsUnavailable(
+            f"the species lookups need {' and '.join(missing)}, "
+            "not installed on this server"
+        )
+    try:
+        return HabitatPreferenceBuilder().suggest_preferences(
+            list(group_names), list(habitat_types)
+        )
+    except ImportError as error:  # a library the check above does not know of
+        raise LookupsUnavailable(str(error)) from error
 
 
 def suggestion_for(suggested: Optional[tuple], key: tuple) -> Optional[np.ndarray]:
@@ -182,8 +228,9 @@ def suggestion_state(
 
     ``"idle"``: none are wanted (another preset, or no habitats yet).
     ``"ready"``: the lookups answered (``suggested`` is ``(key, matrix)``).
-    ``"failed"``: they broke (``failed`` is ``(key, reason)``); nothing is
-    kept as their answer, so they can be tried again.
+    ``"failed"``: they broke (``failed`` is ``(key, reason, whether another
+    try may help)``; only its key is read here); nothing is kept as their
+    answer, so they can be tried again.
     ``"pending"``: not here yet.
     """
     if wanted is None:

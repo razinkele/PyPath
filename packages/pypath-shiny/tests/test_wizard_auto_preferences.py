@@ -42,8 +42,15 @@ def test_it_says_so_when_no_group_got_one():
     note = auto_preference_note(np.full((4, 3), 0.5))
     assert note.startswith("No suggestion could be made for any of the 4 groups")
     assert "every value is the default 0.5" in note
-    # why that usually is: the names, or the libraries
+    # why that is: the names
     assert "species name" in note
+
+
+def test_missing_libraries_are_not_offered_as_a_reason_for_no_suggestion():
+    """The lookups answered when this note is shown. Libraries that are not
+    installed are a failure of their own, reported as one."""
+    note = auto_preference_note(np.full((4, 3), 0.5))
+    assert "pyworms" not in note and "librar" not in note
 
 
 def test_an_area_with_no_habitat_the_rule_covers_is_named_as_the_reason():
@@ -107,6 +114,25 @@ def test_failed_lookups_are_named_as_the_reason_for_the_defaults():
     assert "WoRMS: no result within 30 s" in note
     assert "default 0.5" in note
     assert "Auto-suggest again" in note, "it does not say how to try again"
+
+
+LIBRARIES = "the species lookups need pyworms and pyobis, not installed on this server"
+
+
+def test_a_failure_another_try_cannot_cure_does_not_offer_one():
+    note = auto_preset_note(
+        "failed", DEFAULTS, HABITATS, failure=LIBRARIES, retry=False
+    )
+    assert note == (
+        f"Auto-suggest cannot work here ({LIBRARIES}), so every value is the "
+        "default 0.5. Choose another preset, or keep the defaults."
+    )
+
+
+def test_a_failure_is_taken_for_one_that_may_pass_unless_told_otherwise():
+    assert auto_preset_note(
+        "failed", DEFAULTS, HABITATS, failure="no answer"
+    ) == auto_preset_note("failed", DEFAULTS, HABITATS, failure="no answer", retry=True)
 
 
 def test_failed_lookups_are_not_blamed_on_the_group_names():
