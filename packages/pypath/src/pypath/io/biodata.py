@@ -478,6 +478,47 @@ def _fetch_worms_vernacular(
     return results
 
 
+#: An OBIS occurrence search is up to three requests (pyobis: the number of
+#: records, a page of 10,000, the rest); ``timeout`` is for one of them.
+OBIS_REQUESTS_PER_SEARCH = 3
+
+
+def _within(seconds: float, service: str, call, *args, **kwargs):
+    """``call(*args, **kwargs)``, given up when ``seconds`` have passed.
+
+    For the library calls that take no timeout of their own: pyworms waits
+    300 s for an answer and, after an error, 5 s before each of ten more
+    tries; pyobis sets no timeout on the request that opens a search. The
+    call runs in a daemon thread. When
+    the time is up the caller gets an :class:`APIConnectionError` and the
+    thread is left to end by itself; being a daemon, it cannot keep the
+    program from ending.
+
+    Raises
+    ------
+    APIConnectionError
+        ``"<service>: no result within <seconds> s"``.
+    Exception
+        Whatever the call itself raised.
+    """
+    outcome: Dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            outcome["value"] = call(*args, **kwargs)
+        except BaseException as e:  # noqa: BLE001 - handed to the caller below
+            outcome["error"] = e
+
+    thread = threading.Thread(target=run, name=f"{service} request", daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if thread.is_alive():
+        raise APIConnectionError(f"{service}: no result within {seconds:g} s")
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome["value"]
+
+
 def _fetch_worms_accepted(
     aphia_id: int, cache: bool = True, timeout: int = 30
 ) -> Dict[str, Any]:
@@ -492,7 +533,7 @@ def _fetch_worms_accepted(
     cache : bool
         Whether to use cached results
     timeout : int
-        API timeout in seconds
+        Seconds to wait for a record before giving up
 
     Returns
     -------
@@ -519,7 +560,7 @@ def _fetch_worms_accepted(
 
     # Query WoRMS
     try:
-        record = pyworms.aphiaRecordByAphiaID(aphia_id)
+        record = _within(timeout, "WoRMS", pyworms.aphiaRecordByAphiaID, aphia_id)
         if not record:
             raise APIConnectionError(f"No record found for AphiaID: {aphia_id}")
 
@@ -527,7 +568,9 @@ def _fetch_worms_accepted(
         if record.get("status") != "accepted" and record.get("valid_AphiaID"):
             valid_id = record["valid_AphiaID"]
             if valid_id != aphia_id:
-                record = pyworms.aphiaRecordByAphiaID(valid_id)
+                record = _within(
+                    timeout, "WoRMS", pyworms.aphiaRecordByAphiaID, valid_id
+                )
 
         # Cache results
         if cache:
@@ -555,7 +598,9 @@ def _fetch_obis_occurrences(
     cache : bool
         Whether to use cached results
     timeout : int
-        API timeout in seconds
+        Seconds to wait for one request. A search is up to
+        ``OBIS_REQUESTS_PER_SEARCH`` requests, so it is given up after that
+        many times ``timeout``.
     limit : int
         Maximum number of records to retrieve
 
@@ -583,8 +628,12 @@ def _fetch_obis_occurrences(
 
     # Query OBIS
     try:
-        query = occurrences.search(scientificname=scientific_name, size=limit)
-        data = query.execute()
+
+        def search():
+            query = occurrences.search(scientificname=scientific_name, size=limit)
+            return query.execute()
+
+        data = _within(timeout * OBIS_REQUESTS_PER_SEARCH, "OBIS", search)
 
         # Extract summary statistics
         summary = {
