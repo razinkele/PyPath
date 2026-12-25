@@ -1059,6 +1059,10 @@ def rsim_run_spatial(
         Simulation results
         - out_Biomass: Total biomass (summed over patches) for compatibility
         - out_Biomass_spatial: Spatial biomass [n_months, n_groups+1, n_patches] (if spatial)
+        - annual_Biomass: each year's mean of the monthly totals, as
+          ``rsim_run``'s
+        - out_Catch, annual_Catch and out_Gear_Catch: not computed on a grid
+          (zeros; open in docs/parity/deviations.md, row B5)
         - annual_Qlink and annual_QB: not computed on a grid (zeros)
         - crash_year and crashed_groups: not checked on a grid (-1 and an
           empty set)
@@ -1988,8 +1992,14 @@ def _run_spatial(
         if on_month is not None and on_month(month_idx, n_months) is True:
             raise RunCancelled(f"run cancelled after month {month_idx} of {n_months}")
 
-    # Create output (simplified for now - full output would include catch, etc.)
+    # Create output. Catch is not computed on a grid (deviation B5).
     from pypath.core.ecosim import RsimOutput, RsimState
+
+    annual_biomass = np.zeros((n_years, n_groups + 1))
+    for yr in range(n_years):
+        annual_biomass[yr] = np.mean(
+            out_Biomass[yr * 12 + 1 : (yr + 1) * 12 + 1], axis=0
+        )
 
     # Create end state
     end_state = RsimState(
@@ -2005,7 +2015,7 @@ def _run_spatial(
         out_Biomass=out_Biomass,
         out_Catch=np.zeros_like(out_Biomass),
         out_Gear_Catch=np.zeros((n_rows, n_fish_links)),
-        annual_Biomass=np.zeros((n_years, n_groups + 1)),
+        annual_Biomass=annual_biomass,
         annual_Catch=np.zeros((n_years, n_groups + 1)),
         annual_QB=np.zeros((n_years, n_groups + 1)),
         annual_Qlink=np.zeros((n_years, n_pred_prey)),
