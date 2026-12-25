@@ -50,7 +50,15 @@ pytestmark = [
 
 APP = Path(pypath_shiny.__file__).resolve().parent / "app.py"
 LIVE_PORT = 3838
-YEARS = "50"  # long enough on Central Baltic for LSODA to be cancelled mid-run
+YEARS = "50"  # what ``_setup`` asks for; the other browser tests borrow it
+# For a run a test interrupts. These tests were written with 50 years, when
+# an LSODA run of that length on Central Baltic took about a minute; by
+# December 2026 it took a few seconds and ended on its own before a test could
+# cancel or retire it. The page takes at most 500 years.
+LONG_YEARS = "500"
+# For a run a test waits out: long enough to still be integrating while the
+# test looks at the other tabs, short enough to end soon after.
+AWAITED_YEARS = "200"
 
 RUNNING = "A simulation is already running. Cancel it first."
 FINISHING = "The cancelled run is finishing its current month."
@@ -62,8 +70,8 @@ NO_RESULTS = "No simulation results available"
 ACCEPTED = "Running simulation..."
 MONTH = re.compile(r"Month (\d+) of (\d+) \((\d+)%\)")
 # A new run is accepted within this many seconds of the Cancel click: the
-# cancelled run stops at its next month boundary (a 50-year run takes about a
-# minute to end on its own).
+# cancelled run stops at its next month boundary (a 500-year run takes most of
+# a minute to end on its own).
 RESTART_LIMIT = 5.0
 PROGRESS_WAIT = 20.0  # longest wait for three advancing month readings
 
@@ -223,8 +231,8 @@ def _status(page) -> str:
     return _text(page, "#simulation_status")
 
 
-def _setup(page, url, method="lsoda") -> None:
-    """Central Baltic, balanced; Ecosim: the balanced model, 50 years."""
+def _setup(page, url, method="lsoda", years=YEARS) -> None:
+    """Central Baltic, balanced; Ecosim: the balanced model, ``years`` years."""
     page.goto(url)
     page.wait_for_function(
         "() => window.Shiny && Shiny.shinyapp && Shiny.shinyapp.isConnected()",
@@ -241,7 +249,7 @@ def _setup(page, url, method="lsoda") -> None:
     radio = page.locator("input[name='scenario_source'][value='model']")
     radio.wait_for(state="attached", timeout=20000)
     radio.check()
-    page.fill("#sim_years", YEARS)
+    page.fill("#sim_years", years)
     page.select_option("#integration_method", method)
     time.sleep(0.5)
 
@@ -338,7 +346,8 @@ def test_empty_quasi_steady_rate_warns(server, browser):
 def test_cancel_stops_at_a_month_and_a_new_run_starts_at_once(server, browser):
     errors = []
     page = _new_page(browser, errors)
-    _setup(page, server.url)
+    _setup(page, server.url, years=LONG_YEARS)
+    n_months = 12 * int(LONG_YEARS)
     _create_scenario(page)
     _progress_tab(page)
 
@@ -360,13 +369,13 @@ def test_cancel_stops_at_a_month_and_a_new_run_starts_at_once(server, browser):
         time.sleep(0.5)
     assert all(t.startswith("Elapsed:") for t in ticks), ticks
     assert len(set(ticks)) >= 3, ticks  # it ticks while the run computes
-    # The months done appear and grow, out of 50 years' 600, and each
+    # The months done appear and grow, out of the run's months, and each
     # reading's bar is as wide as its percentage.
     assert len(seen) >= 3, (seen, ticks)
-    assert all(total == 600 for (_, total, _), _ in seen), seen
+    assert all(total == n_months for (_, total, _), _ in seen), seen
     done = [m for (m, _, _), _ in seen]
     assert done == sorted(done) and done[-1] > done[0], seen
-    assert all(pct == round(100 * m / 600) for (m, _, pct), _ in seen), seen
+    assert all(pct == round(100 * m / n_months) for (m, _, pct), _ in seen), seen
     assert all(style == f"width: {pct}%" for (_, _, pct), style in seen), seen
     assert cancel.evaluate("e => e.isConnected")  # not rebuilt every second
     assert page.locator("#btn_cancel_sim").is_enabled()
@@ -403,7 +412,7 @@ def test_cancel_stops_at_a_month_and_a_new_run_starts_at_once(server, browser):
 def test_create_scenario_mid_run_retires_it(server, browser):
     errors = []
     page = _new_page(browser, errors)
-    _setup(page, server.url)
+    _setup(page, server.url, years=LONG_YEARS)
     _create_scenario(page)
     _progress_tab(page)
 
@@ -418,7 +427,7 @@ def test_create_scenario_mid_run_retires_it(server, browser):
 
     # The retired run stops at its next month boundary and frees the
     # session's slot: a new run is accepted within seconds of the retire,
-    # long before the 50-year run would have ended (then it is cancelled).
+    # long before the run would have ended on its own (then it is cancelled).
     restart, clicks = _run_accepted(page, retired_at, RESTART_LIMIT)
     print(f"new run accepted {restart:.2f} s after the retire ({clicks} click(s))")
     page.wait_for_selector("#btn_cancel_sim", state="visible", timeout=30000)
@@ -436,12 +445,12 @@ def test_create_scenario_mid_run_retires_it(server, browser):
 def test_model_load_mid_run_clears_results_and_scenario(server, browser):
     errors = []
     page = _new_page(browser, errors)
-    _setup(page, server.url, method="RK4")
+    _setup(page, server.url, method="RK4", years=LONG_YEARS)
     _create_scenario(page)
     _progress_tab(page)
     page.click("#btn_run_sim")
     assert _wait_text(page, "#simulation_status", "completed successfully", 180)
-    assert "50 years" in _results_page_text(page)
+    assert f"{LONG_YEARS} years" in _results_page_text(page)
 
     page.select_option("#integration_method", "lsoda")
     time.sleep(0.5)
@@ -475,9 +484,11 @@ def test_model_load_mid_run_clears_results_and_scenario(server, browser):
 def test_third_run_queues_and_a_closed_tab_frees_its_place(server, browser):
     errors = []
     tabs = []
-    for _ in range(3):
+    # The first two runs are waited out; the third must not start at all, and
+    # is long so that it would show if it did.
+    for years in (AWAITED_YEARS, AWAITED_YEARS, LONG_YEARS):
         page = _new_page(browser, errors)
-        _setup(page, server.url)
+        _setup(page, server.url, years=years)
         _create_scenario(page)
         _progress_tab(page)
         tabs.append(page)
@@ -487,7 +498,7 @@ def test_third_run_queues_and_a_closed_tab_frees_its_place(server, browser):
     _start_run(b)
     c.click("#btn_run_sim")
     assert _wait_text(c, "#sim_elapsed", QUEUED, 15), _text(c, "#sim_elapsed")
-    assert "Starting LSODA, 50 years" in _status(c)
+    assert f"Starting LSODA, {LONG_YEARS} years" in _status(c)
     assert "%" not in _status(c)
     assert "Integrating" in _status(a) and "Integrating" in _status(b)
 
@@ -503,7 +514,7 @@ def test_third_run_queues_and_a_closed_tab_frees_its_place(server, browser):
     for page in (a, b):
         assert _wait_text(page, "#simulation_status", "completed successfully", 300)
     idle = server.wait_idle(quiet=3)
-    # A third 50-year LSODA run would keep the server busy for far longer.
+    # A third run, of 500 years, would keep the server busy for far longer.
     assert idle is not None and idle < 10, idle
     assert errors == []
     assert server.tracebacks() == 0
