@@ -205,3 +205,132 @@ def test_gradient_legend_lists_the_range():
     assert entry["layer_id"] == "biomass"
     assert entry["label"] == "0 – 12.5"
     assert len(entry["colors"]) == 6
+
+
+# --- a run's time steps sent once, then shown one at a time ------------------
+
+
+@pytest.mark.parametrize(
+    "n_steps, n_patches, budget",
+    [(121, 1576, 200_000), (601, 1576, 200_000), (601, 267, 200_000), (25, 6, 40)],
+)
+def test_frame_blocks_tile_the_run_inside_the_budget(n_steps, n_patches, budget):
+    blocks = {
+        step: d.frame_block(step, n_steps, n_patches, budget) for step in range(n_steps)
+    }
+    for step, block in blocks.items():
+        assert step in block
+        assert len(block) * n_patches <= budget
+        # every step of a block gets that same block: no new data inside it
+        assert all(blocks[other] == block for other in block)
+    covered = sorted({s for block in blocks.values() for s in block})
+    assert covered == list(range(n_steps))
+
+
+def test_a_grid_past_the_budget_gets_one_step_at_a_time():
+    assert d.frame_block(7, 50, n_patches=500, budget=499) == range(7, 8)
+
+
+def test_a_short_run_is_one_block():
+    assert d.frame_block(3, 25, n_patches=267) == range(0, 25)
+
+
+def test_the_budget_is_the_default_unless_the_environment_names_another(monkeypatch):
+    monkeypatch.delenv(d.FRAME_BUDGET_ENV, raising=False)
+    assert d.frame_budget() == d.FRAME_BUDGET
+    monkeypatch.setenv(d.FRAME_BUDGET_ENV, "348")
+    assert d.frame_budget() == 348
+
+
+@pytest.mark.parametrize("value", ["", "many", "0", "-5", "1.5"])
+def test_an_unreadable_budget_means_the_default(monkeypatch, value):
+    monkeypatch.setenv(d.FRAME_BUDGET_ENV, value)
+    assert d.frame_budget() == d.FRAME_BUDGET
+
+
+def _frames():
+    # three time steps, two patches
+    return np.array([[0.0, 1.0], [0.5, 0.5], [1.0, 0.0]])
+
+
+def test_frame_layers_carry_every_step_of_a_cell_once():
+    g = _polygon_grid()
+    (layer,) = d.patch_frame_layers(
+        "biomass",
+        g,
+        _frames(),
+        palette=d.BIOMASS_PALETTE,
+        vmin=0.0,
+        vmax=1.0,
+        value_name="Cod biomass",
+        show=1,
+    )
+    assert layer["type"] == "GeoJsonLayer"
+    assert layer["getFillColor"] == "@@=d.properties.c[1]"
+    features = layer["data"]["features"]
+    assert [f["properties"]["patch_id"] for f in features] == [0, 1, 1]
+    for feature in features:
+        props = feature["properties"]
+        i = props["patch_id"]
+        # the colours are the ones a map of that one step would draw
+        assert props["c"] == [
+            d.values_to_colors(step, d.BIOMASS_PALETTE, 0.0, 1.0)[i]
+            for step in _frames()
+        ]
+        assert props["v"] == [f"{step[i]:.3g}" for step in _frames()]
+        assert props["name"] == "Cod biomass"
+        assert props["label"] == f"Patch {i}"
+        assert "fill" not in props and "detail" not in props
+
+
+def test_frame_layers_of_a_grid_without_outlines_are_points():
+    g = _regular_grid()
+    values = np.arange(3 * g.n_patches, dtype=float).reshape(3, g.n_patches)
+    (layer,) = d.patch_frame_layers(
+        "biomass",
+        g,
+        values,
+        palette=d.BIOMASS_PALETTE,
+        vmin=0.0,
+        vmax=float(values.max()),
+        value_name="Cod biomass",
+    )
+    assert layer["type"] == "ScatterplotLayer"
+    assert layer["getFillColor"] == "@@=d.c[0]"
+    assert len(layer["data"]) == g.n_patches
+    assert all(len(row["c"]) == 3 and len(row["v"]) == 3 for row in layer["data"])
+
+
+def test_showing_another_step_sends_no_data():
+    polygons = d.frame_patch("biomass", _polygon_grid(), 2)
+    assert polygons == {
+        "id": "biomass",
+        "getFillColor": "@@=d.properties.c[2]",
+        "updateTriggers": {"getFillColor": 2},
+    }
+    points = d.frame_patch("biomass", _regular_grid(), 2)
+    assert points["getFillColor"] == "@@=d.c[2]"
+    assert "data" not in points
+
+
+def test_the_layer_shown_first_and_a_later_patch_agree():
+    g = _polygon_grid()
+    (layer,) = d.patch_frame_layers(
+        "biomass",
+        g,
+        _frames(),
+        palette=d.BIOMASS_PALETTE,
+        vmin=0.0,
+        vmax=1.0,
+        value_name="Cod biomass",
+        show=2,
+    )
+    patch = d.frame_patch("biomass", g, 2)
+    assert layer["getFillColor"] == patch["getFillColor"]
+    assert layer["updateTriggers"] == patch["updateTriggers"]
+
+
+def test_the_tooltip_reads_the_value_of_the_step_shown():
+    tooltip = d.frame_tooltip(show=4, step=124)
+    assert tooltip["html"] == "<b>{label}</b><br/>{name} (t=124): {v.4}"
+    assert tooltip["style"] == d.MAP_TOOLTIP["style"]

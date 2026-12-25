@@ -12,6 +12,7 @@ Coordinates are used as WGS 84 longitude/latitude for every grid.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 
 import numpy as np
@@ -33,6 +34,13 @@ __all__ = [
     "EFFORT_PALETTE",
     "values_to_colors",
     "patch_value_layers",
+    "FRAME_BUDGET",
+    "FRAME_BUDGET_ENV",
+    "frame_budget",
+    "frame_block",
+    "patch_frame_layers",
+    "frame_patch",
+    "frame_tooltip",
     "effort_layers",
     "grid_overview_layers",
     "gradient_legend",
@@ -212,6 +220,138 @@ def patch_value_layers(
             _label_layer(f"{layer_id}-labels", grid, [f"{v:.2f}" for v in values])
         )
     return layers
+
+
+#: Cells times time steps that travel to the browser in one message. The
+#: shipped Curonian grid (1,576 cells) gets about ten years of months at once.
+FRAME_BUDGET = 200_000
+FRAME_BUDGET_ENV = "PYPATH_MAP_FRAME_BUDGET"
+
+
+def frame_budget() -> int:
+    """``FRAME_BUDGET``, or the whole number above 0 in the environment
+    variable ``PYPATH_MAP_FRAME_BUDGET``: a smaller one for a slow line, where
+    ten years of a large grid in one message take long to arrive. Anything
+    unreadable in the variable means the default.
+    """
+    try:
+        wanted = int(os.environ.get(FRAME_BUDGET_ENV, ""))
+    except ValueError:
+        return FRAME_BUDGET
+    return wanted if wanted > 0 else FRAME_BUDGET
+
+
+def frame_block(
+    step: int, n_steps: int, n_patches: int, budget: int = FRAME_BUDGET
+) -> range:
+    """The time steps that are sent to the browser together with *step*.
+
+    A run's steps are cut into blocks of one length, as long as the budget of
+    cells times steps allows. While the step shown stays inside a block the
+    map needs no new data, only :func:`frame_patch`. A grid with more cells
+    than the budget gets blocks of one step: a whole map for every step, as
+    before there were blocks.
+    """
+    size = max(1, int(budget) // max(int(n_patches), 1))
+    start = (int(step) // size) * size
+    return range(start, min(start + size, int(n_steps)))
+
+
+def _frame_accessor(grid, show: int) -> str:
+    row = "d.properties" if grid.geometry is not None else "d"
+    return f"@@={row}.c[{int(show)}]"
+
+
+def patch_frame_layers(
+    layer_id: str,
+    grid,
+    values,
+    *,
+    palette: list[list[int]],
+    vmin: float,
+    vmax: float,
+    value_name: str,
+    show: int = 0,
+    value_format: str = ".3g",
+    outline: list[int] | None = None,
+) -> list[dict]:
+    """Patches that carry their colour at every time step of *values*.
+
+    *values* is ``[n_steps, n_patches]``. The layer draws step *show*; to draw
+    another one send :func:`frame_patch`, which carries no data. Each patch
+    also holds its values as text (``v``), for :func:`frame_tooltip`.
+    """
+    values = np.asarray(values, dtype=float)
+    n_patches = values.shape[1]
+    # one colour per step and patch, step after step
+    colors = values_to_colors(values.ravel(), palette, vmin, vmax)
+
+    def props(i):
+        return {
+            "patch_id": i,
+            "label": f"Patch {i}",
+            "name": value_name,
+            "c": colors[i::n_patches],
+            "v": [f"{v:{value_format}}" for v in values[:, i]],
+        }
+
+    accessor = _frame_accessor(grid, show)
+    trigger = {"getFillColor": int(show)}
+    if grid.geometry is not None:
+        return [
+            geojson_layer(
+                layer_id,
+                _cell_features(grid, props),
+                getFillColor=accessor,
+                getLineColor=outline or [90, 90, 90, 200],
+                lineWidthMinPixels=1,
+                stroked=True,
+                filled=True,
+                pickable=True,
+                updateTriggers=trigger,
+            )
+        ]
+    return [
+        scatterplot_layer(
+            layer_id,
+            _centroid_points(grid, props),
+            getPosition="@@d.position",
+            getFillColor=accessor,
+            getLineColor=[0, 0, 0, 160],
+            radiusUnits="pixels",
+            getRadius=9,
+            stroked=True,
+            lineWidthMinPixels=1,
+            pickable=True,
+            updateTriggers=trigger,
+        )
+    ]
+
+
+def frame_patch(layer_id: str, grid, show: int) -> dict:
+    """The change that makes a :func:`patch_frame_layers` layer draw step *show*.
+
+    It names the accessor and the trigger deck.gl asks for when an accessor
+    changes and the data does not. shiny-deckgl 1.16.1 and 1.21.0 redraw
+    without the trigger as well.
+    """
+    return {
+        "id": layer_id,
+        "getFillColor": _frame_accessor(grid, show),
+        "updateTriggers": {"getFillColor": int(show)},
+    }
+
+
+def frame_tooltip(show: int, step: int) -> dict:
+    """The maps' tooltip while frame *show* is drawn, which is time step *step*.
+
+    The template reads the patch's value out of its list (``{v.4}``); the
+    browser escapes what it reads, so a group name needs no escaping here.
+    """
+    return {
+        **MAP_TOOLTIP,
+        "html": f"<b>{{label}}</b><br/>{{name}} (t={int(step)}): {{v.{int(show)}}}",
+    }
 
 
 def effort_layers(layer_id: str, grid, effort: Sequence[float]) -> list[dict]:

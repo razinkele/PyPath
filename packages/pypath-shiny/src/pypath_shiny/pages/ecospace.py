@@ -62,9 +62,14 @@ from pypath_shiny.services.deckgl_maps import (
     MAP_FIT_PADDING,
     MAP_TOOLTIP,
     effort_layers,
+    frame_block,
+    frame_budget,
+    frame_patch,
+    frame_tooltip,
     gradient_legend,
     grid_bounds,
     grid_overview_layers,
+    patch_frame_layers,
     patch_value_layers,
 )
 from pypath_shiny.services.ecosim_solver import RUN_EXECUTOR, RunControl, RunSlot
@@ -2968,9 +2973,20 @@ def ecospace_server(
             )
         return None
 
+    # What the browser's biomass map holds: the run, the grid, the group, its
+    # name and the block of time steps its cells carry a colour for. Nothing
+    # reactive reads it, so writing it invalidates nothing.
+    _biomass_frames: dict = {"held": None}
+
     @reactive.effect
     async def _push_biomass_map():
-        """Per-patch biomass of the selected group at the selected time step."""
+        """Per-patch biomass of the selected group at the selected time step.
+
+        The cells and their colours for a block of time steps go to the
+        browser once. Inside the block, another step sends which colour to
+        draw and the tooltip that reads its value: a few hundred bytes where
+        a whole map went before (``deckgl_maps.frame_block``).
+        """
         results = _spatial_results()
         g = grid()
         if (
@@ -2979,6 +2995,7 @@ def ecospace_server(
             or g is None
             or results.out_Biomass_spatial.shape[-1] != g.n_patches
         ):
+            _biomass_frames["held"] = None
             await BIOMASS_MAP.update(_session, [], widgets=[])
             return
 
@@ -3000,23 +3017,41 @@ def ecospace_server(
         else:
             group_name = f"Group {group_idx}"
 
-        await BIOMASS_MAP.update(
-            _session,
-            patch_value_layers(
-                "biomass",
-                g,
-                biomass_spatial[timestep, group_idx, :],
-                palette=BIOMASS_PALETTE,
-                vmin=0.0,
-                vmax=vmax,
-                value_name=f"{group_name} biomass (t={timestep})",
-            ),
-            widgets=[
-                gradient_legend(
-                    f"{group_name} biomass", BIOMASS_PALETTE, 0.0, vmax, "biomass"
-                )
-            ],
+        block = frame_block(
+            timestep, biomass_spatial.shape[0], g.n_patches, frame_budget()
         )
+        show = timestep - block.start
+        held = _biomass_frames["held"]
+        if (
+            held is not None
+            and held[0] is results
+            and held[1] is g
+            and held[2:] == (group_idx, group_name, block)
+        ):
+            await BIOMASS_MAP.partial_update(
+                _session, [frame_patch("biomass", g, show)]
+            )
+        else:
+            await BIOMASS_MAP.update(
+                _session,
+                patch_frame_layers(
+                    "biomass",
+                    g,
+                    biomass_spatial[block.start : block.stop, group_idx, :],
+                    palette=BIOMASS_PALETTE,
+                    vmin=0.0,
+                    vmax=vmax,
+                    value_name=f"{group_name} biomass",
+                    show=show,
+                ),
+                widgets=[
+                    gradient_legend(
+                        f"{group_name} biomass", BIOMASS_PALETTE, 0.0, vmax, "biomass"
+                    )
+                ],
+            )
+            _biomass_frames["held"] = (results, g, group_idx, group_name, block)
+        await BIOMASS_MAP.update_tooltip(_session, frame_tooltip(show, timestep))
 
     # Spatial metrics table
     @render.ui
