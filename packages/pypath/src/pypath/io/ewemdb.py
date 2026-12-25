@@ -5468,71 +5468,135 @@ def _apply_ewe_pedigree(
     return n_set
 
 
-def read_ecotracer(db_path: str, n_groups: int) -> "EcotracerParams":
+def _group_position_by_id(filepath: str) -> Dict[int, int]:
+    """EcopathGroup.GroupID -> the group's place in the model (0-based).
+
+    The groups come in the order of their Sequence, as ``read_ewemdb`` takes
+    them. An id is a key of the database: after groups were added, deleted
+    or reordered in EwE it says nothing about the place.
+    """
+    groups_df = read_ewemdb_table(filepath, "EcopathGroup")
+    id_col = next((c for c in ["GroupID", "ID"] if c in groups_df.columns), None)
+    if id_col is None:
+        raise EwEDatabaseError("EcopathGroup has no GroupID column")
+    seq_col = next(
+        (c for c in ["Sequence", "sequence", "GroupID"] if c in groups_df.columns),
+        None,
+    )
+    if seq_col is not None:
+        groups_df = groups_df.sort_values(seq_col, kind="stable")
+    ids = pd.to_numeric(groups_df[id_col], errors="coerce")
+    return {int(gid): place for place, gid in enumerate(ids) if pd.notna(gid)}
+
+
+def _one_scenario(
+    table: pd.DataFrame, scenario: Optional[int], what: str
+) -> Optional[int]:
+    """The ScenarioID to read from ``table``: the one asked for, else the first.
+
+    Returns None for a table without a ScenarioID column (one scenario).
+    """
+    if "ScenarioID" not in table.columns:
+        return None
+    ids = sorted(int(i) for i in pd.to_numeric(table["ScenarioID"]).dropna().unique())
+    if scenario is None:
+        return ids[0] if ids else None
+    if int(scenario) not in ids:
+        raise EwEDatabaseError(
+            f"{what} scenario {scenario} not found; the database has "
+            f"{', '.join(str(i) for i in ids) or 'none'}"
+        )
+    return int(scenario)
+
+
+def read_ecotracer(
+    db_path: str, n_groups: int, scenario: Optional[int] = None
+) -> "EcotracerParams":
     """Read Ecotracer parameters from an EwE database.
 
     Parameters
     ----------
     db_path : str
-        Path to the .eweaccdb database file.
+        Path to the database file.
     n_groups : int
         Number of groups (NUM_LIVING + NUM_DEAD).
+    scenario : int, optional
+        ScenarioID of the Ecotracer scenario to read. Default: the first.
 
     Returns
     -------
     EcotracerParams
-        Tracer parameters with per-group values.
-        Returns default params if tables are missing/empty.
+        A value per group, in the model's group order: the scenario's
+        Czero, Cinflow and Cdecay, and over them the group's own row of
+        EcotracerScenarioGroup, found by its EcopathGroupID. The defaults
+        for a database without an Ecotracer scenario.
+
+    Raises
+    ------
+    EwEDatabaseError
+        If the database cannot be read, or has no such scenario.
     """
     from pypath.core.ecotracer import create_ecotracer_params
 
-    try:
-        tables = list_ewemdb_tables(db_path)
-    except Exception:
-        return create_ecotracer_params(n_groups)
-
+    tables = list_ewemdb_tables(db_path)
     params = create_ecotracer_params(n_groups)
+    if "EcotracerScenario" not in tables:
+        return params
+    sc_df = read_ewemdb_table(db_path, "EcotracerScenario")
+    if len(sc_df) == 0:
+        return params
+    chosen = _one_scenario(sc_df, scenario, "Ecotracer")
 
-    # Read scenario-level defaults
-    default_czero = 0.0
-    default_cinflow = 0.0
-    default_cdecay = 0.0
-    if "EcotracerScenario" in tables:
-        try:
-            sc_df = read_ewemdb_table(db_path, "EcotracerScenario")
-            if len(sc_df) > 0:
-                row = sc_df.iloc[0]
-                default_czero = float(row.get("Czero", 0.0) or 0.0)
-                default_cinflow = float(row.get("Cinflow", 0.0) or 0.0)
-                default_cdecay = float(row.get("Cdecay", 0.0) or 0.0)
-                params.czero[:] = default_czero
-                params.cimmig[:] = default_cinflow
-                params.cdecay[:] = default_cdecay
-        except Exception:
-            pass
+    def of_scenario(table: pd.DataFrame) -> pd.DataFrame:
+        if chosen is None or "ScenarioID" not in table.columns:
+            return table
+        return table[pd.to_numeric(table["ScenarioID"], errors="coerce") == chosen]
 
-    # Read per-group overrides
-    if "EcotracerScenarioGroup" in tables:
-        try:
-            gp_df = read_ewemdb_table(db_path, "EcotracerScenarioGroup")
-            for _, row in gp_df.iterrows():
-                group_id = int(row.get("EcopathGroupID", 0))
-                idx = group_id - 1  # 1-based to 0-based
-                if 0 <= idx < n_groups:
-                    if pd.notna(row.get("Czero")):
-                        params.czero[idx] = float(row["Czero"])
-                    if pd.notna(row.get("Cimmig")):
-                        params.cimmig[idx] = float(row["Cimmig"])
-                    if pd.notna(row.get("Cenv")):
-                        params.cenv[idx] = float(row["Cenv"])
-                    if pd.notna(row.get("Cdecay")):
-                        params.cdecay[idx] = float(row["Cdecay"])
-                    if pd.notna(row.get("CassimProp")):
-                        params.cassim[idx] = float(row["CassimProp"])
-                    if pd.notna(row.get("CmetabolismRate")):
-                        params.cmetab[idx] = float(row["CmetabolismRate"])
-        except Exception:
-            pass
+    def number(row: pd.Series, column: str) -> Optional[float]:
+        value = pd.to_numeric(row.get(column), errors="coerce")
+        return None if pd.isna(value) else float(value)
+
+    # The scenario's values hold for every group that has no row of its own
+    row = of_scenario(sc_df).iloc[0]
+    for column, target in (
+        ("Czero", params.czero),
+        ("Cinflow", params.cimmig),
+        ("Cdecay", params.cdecay),
+    ):
+        value = number(row, column)
+        if value is not None:
+            target[:] = value
+
+    if "EcotracerScenarioGroup" not in tables:
+        return params
+    gp_df = of_scenario(read_ewemdb_table(db_path, "EcotracerScenarioGroup"))
+    if len(gp_df) == 0:
+        return params
+    place_of = _group_position_by_id(db_path)
+    unknown = []
+    for _, row in gp_df.iterrows():
+        group_id = number(row, "EcopathGroupID")
+        idx = place_of.get(int(group_id)) if group_id is not None else None
+        if idx is None or idx >= n_groups:
+            unknown.append("?" if group_id is None else str(int(group_id)))
+            continue
+        for column, target in (
+            ("Czero", params.czero),
+            ("Cimmig", params.cimmig),
+            ("Cenv", params.cenv),
+            ("Cdecay", params.cdecay),
+            ("CassimProp", params.cassim),
+            ("CmetabolismRate", params.cmetab),
+        ):
+            value = number(row, column)
+            if value is not None:
+                target[idx] = value
+    if unknown:
+        logger.warning(
+            "Ecotracer rows of groups the model does not have are not read "
+            "(EcopathGroupID %s)",
+            ", ".join(unknown),
+        )
 
     return params
 
