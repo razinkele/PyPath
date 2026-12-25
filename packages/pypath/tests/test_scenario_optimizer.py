@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import math
 
 import numpy as np
@@ -116,6 +117,65 @@ def test_the_spatial_evaluator_gives_no_catch_figure(
 
     assert math.isnan(metrics["catch_total"])
     assert np.isfinite(metrics["final_biomass"])
+
+
+class _Run:
+    """What the evaluator reads of a run."""
+
+    def __init__(self, out_biomass):
+        self.out_Biomass = np.asarray(out_biomass, dtype=float)
+
+
+def test_the_spatial_evaluator_counts_living_groups_only(
+    spatial_scenario, single_patch_ecospace, monkeypatch
+):
+    """The run's table has a column for the detritus pool and one for the
+    fleet after the living groups. Neither is biomass that can collapse: a
+    detritus pool that empties and a fleet's column of zeros made one group
+    in five of what is one living group in three."""
+    scenario, _ = spatial_scenario
+    assert (scenario.params.NUM_LIVING, scenario.params.NUM_DEAD) == (3, 1)
+    #        Outside  Phyto  Zoo  Fish   Det  Fleet
+    table = [
+        [1.0, 10.0, 5.0, 2.0, 100.0, 0.0],
+        [1.0, 10.0, 5.0, 1.0, 50.0, 0.0],
+        [1.0, 12.0, 6.0, 0.2, 0.0, 0.0],
+    ]
+    monkeypatch.setattr(
+        "pypath.spatial.integration.rsim_run_spatial", lambda *a, **k: _Run(table)
+    )
+    evaluator = make_spatial_management_evaluator(scenario, single_patch_ecospace)
+
+    metrics = evaluator(ScenarioCandidate(name="c", controls={}))
+
+    assert metrics["collapse_risk"] == pytest.approx(1 / 3)
+    assert metrics["final_biomass"] == pytest.approx(12.0 + 6.0 + 0.2)
+    assert metrics["mean_biomass"] == pytest.approx((17.0 + 16.0 + 18.2) / 3)
+
+
+def test_the_spatial_evaluator_s_biomass_is_the_living_groups_of_its_run(
+    spatial_scenario, single_patch_ecospace
+):
+    """On this model the detritus pool was 95 % of the figure."""
+    from pypath.spatial.integration import rsim_run_spatial
+
+    scenario, _ = spatial_scenario
+    living = slice(1, scenario.params.NUM_LIVING + 1)
+    run = rsim_run_spatial(
+        copy.deepcopy(scenario),
+        ecospace=copy.deepcopy(single_patch_ecospace),
+        years=range(1, 3),
+    )
+    evaluator = make_spatial_management_evaluator(
+        scenario, single_patch_ecospace, years=range(1, 3)
+    )
+
+    metrics = evaluator(ScenarioCandidate(name="c", controls={}))
+
+    assert metrics["final_biomass"] == pytest.approx(run.out_Biomass[-1, living].sum())
+    assert metrics["mean_biomass"] == pytest.approx(
+        run.out_Biomass[:, living].sum(axis=1).mean()
+    )
 
 
 def test_an_objective_that_is_not_a_number_is_refused():
