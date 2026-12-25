@@ -80,7 +80,7 @@ scenario = example_ecosim_scenario("Curonian_Lagoon", years=range(1, 11))
 result = rsim_run(scenario, method="RK4", years=range(1, 11))
 ```
 
-On its own grid, with its habitat maps (a ten-year run on the 1,576 cells takes about five minutes):
+On its own grid, with its habitat maps (a ten-year run on the 1,576 cells takes seconds with numba installed, and about half a minute without it):
 
 ```python
 from pypath.examples import example_ecospace
