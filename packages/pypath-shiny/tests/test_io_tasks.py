@@ -153,3 +153,72 @@ def test_a_blocking_task_keeps_the_error_of_its_work():
     kind, error = asyncio.run(main())
     assert kind == "error"
     assert isinstance(error, ValueError) and str(error) == "bad file"
+
+
+# --- cancelling: what the pages rely on ------------------------------------------
+#
+# These pin down the behaviour of Shiny's extended task that "Cancel" and the
+# wizard's "look these groups up instead" are built on.
+
+
+async def _settle(task, wanted, ticks=500):
+    for _ in range(ticks):
+        if task.status() in wanted:
+            return task.status()
+        await asyncio.sleep(0.01)
+    return task.status()
+
+
+def test_a_cancelled_task_lands_nothing_even_when_its_work_ends_later():
+    release = threading.Event()
+    ended = threading.Event()
+
+    def work():
+        release.wait(5)
+        ended.set()
+        return "late"
+
+    async def main():
+        task = blocking_task(work)
+        with reactive.isolate():
+            task.invoke()
+            await asyncio.sleep(0.05)
+            task.cancel()
+            status = await _settle(task, {"cancelled"})
+            outcome = task_outcome(task)
+            release.set()  # the abandoned work now ends
+            await asyncio.get_running_loop().run_in_executor(None, ended.wait, 5)
+            await asyncio.sleep(0.05)
+            return status, outcome, task.status(), task_outcome(task)
+
+    status, outcome, later_status, later_outcome = asyncio.run(main())
+    assert (status, outcome) == ("cancelled", None)
+    assert (later_status, later_outcome) == ("cancelled", None)
+
+
+def test_cancel_then_invoke_lands_the_new_work_only():
+    """The wizard cancels a lookup for other groups and starts the wanted one."""
+    release = threading.Event()
+
+    def work(label, wait):
+        if wait:
+            release.wait(5)
+        return label
+
+    async def main():
+        task = blocking_task(work)
+        with reactive.isolate():
+            task.invoke("the first groups", True)
+            await asyncio.sleep(0.05)
+            task.cancel()
+            task.invoke("the wanted groups", False)  # at once, as the page does
+            status = await _settle(task, {"success", "error"})
+            outcome = task_outcome(task)
+            release.set()
+            await asyncio.sleep(0.1)  # the first work ends now
+            return status, outcome, task_outcome(task)
+
+    status, outcome, later = asyncio.run(main())
+    assert status == "success"
+    assert outcome == ("success", "the wanted groups")
+    assert later == ("success", "the wanted groups")
