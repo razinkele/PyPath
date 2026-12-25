@@ -1057,6 +1057,7 @@ def rsim_run_spatial(
         Simulation results
         - out_Biomass: Total biomass (summed over patches) for compatibility
         - out_Biomass_spatial: Spatial biomass [n_months, n_groups+1, n_patches] (if spatial)
+        - annual_Qlink and annual_QB: not computed on a grid (zeros)
         - Other outputs as per standard Ecosim
 
     Examples

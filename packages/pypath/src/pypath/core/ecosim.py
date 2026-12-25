@@ -493,9 +493,27 @@ class RsimOutput:
     annual_Catch : np.ndarray
         Annual catch (n_years x n_groups+1)
     annual_QB : np.ndarray
-        Annual Q/B values
+        Not computed: an array of zeros in the shape of Rpath's (n_years x
+        n_groups+1). Rpath 1.1.0 fills it with each group's consumption over
+        its biomass in one month of the year (its MEASURE_MONTH).
     annual_Qlink : np.ndarray
-        Annual consumption by pred-prey pair
+        The flow on every diet link (per year), n_years x the number of
+        links (``pred`` and ``prey`` name them): the mean of the year's
+        twelve month-end values of Rpath's functional response. A diagnostic
+        table computed apart from the run's derivative. It has the
+        predator's feeding time, prey switching and Rpath's prey and search
+        forcing, and leaves out the rest of what the derivative applies: the
+        prey's feeding time, the overlap weights (``ScrambleSelf``,
+        ``HandleSelf``), ``HandleSwitch``, and under the EwE rule set its
+        handling time, its form of prey forcing, link forcing and mediation.
+        With none of those in play it equals the run's consumption on the
+        links between groups (measured on the three examples under the
+        'rpath' rule set); with a feeding-time adjustment of 0.5 a link is
+        tens of per cent off once the system moves. A link from Outside
+        holds a consumer's imported diet, and 0 for a producer, where Rpath
+        1.1.0 has its primary production. Ecotracer reads the same table.
+        Rpath reports the value of one month of the year (its
+        MEASURE_MONTH) instead of the mean.
     stanza_biomass : np.ndarray or None
         Monthly sum(N * W) of each multi-stanza group (n_months+1 x
         n_groups+1, zero for other groups); equals ``out_Biomass`` in those
@@ -4791,10 +4809,24 @@ def _ftime_update_rpath(
 def _compute_Q_matrix(
     params_dict: dict, state: np.ndarray, forcing: dict
 ) -> np.ndarray:
-    """Compute consumption matrix QQ for the current state and forcing.
+    """The consumption table of the link output, Ecotracer and the 'rpath'
+    rule's feeding-time update.
 
-    This mirrors the QQ calculation in `deriv_vector` and is used to
-    accumulate Qlink values for diagnostics.
+    Rpath's functional response on every link between groups at ``state``,
+    with the predator's feeding time, prey switching, Rpath's prey and
+    search forcing and a consumer's imported diet. It is not
+    ``deriv_vector``'s consumption: it has no prey feeding time, no overlap
+    weights (``ScrambleSelf``, ``HandleSelf``), no ``HandleSwitch``, no EwE
+    handling state, EwE prey forcing, link forcing or mediation, no floor on
+    the prey term and no link from Outside to a producer. The two agree on
+    the links between groups with none of those in play, away from the
+    biomass floor.
+
+    Taking the table from the derivative needs one more evaluation a month
+    (measured: 15-20 % of a run under the EwE rule set, which steps once a
+    month, and 2-5 % under the 'rpath' rule set, which steps four times) or
+    the integration's first stage handed through every integration path;
+    neither is done here.
     """
     NUM_GROUPS = params_dict["NUM_GROUPS"]
     NUM_LIVING = params_dict["NUM_LIVING"]
