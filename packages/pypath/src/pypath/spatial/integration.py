@@ -1059,6 +1059,11 @@ def rsim_run_spatial(
         Simulation results
         - out_Biomass: Total biomass (summed over patches) for compatibility
         - out_Biomass_spatial: Spatial biomass [n_months, n_groups+1, n_patches] (if spatial)
+        - out_Biomass of a group with a forced biomass
+          (``scenario.forcing.ForcedBio``): the forced series, as
+          ``rsim_run``'s. Each patch holds its area share of it, the one
+          density the derivative reads. Not held in a run with IBM groups
+          (the run's notes say so)
         - annual_Biomass: each year's mean of the monthly totals, as
           ``rsim_run``'s
         - out_Catch, annual_Catch and out_Gear_Catch: not computed on a grid
@@ -1634,6 +1639,16 @@ def _run_spatial(
                 else np.ones(params.NUM_GEARS + 1)
             ),
         }
+        # Forced biomass replaces the group's state before and after the
+        # step, as in rsim_run (EwE6 setForcedBiomass). The derivative reads
+        # a forced value as the group's density in every patch, so each patch
+        # holds its area share of it. With IBM groups the patches are not
+        # densities: the state is left alone, and the run's notes say so.
+        _forced_rows = (
+            np.nonzero(forcing_dict["ForcedBio"] > 0)[0] if density_form else ()
+        )
+        for _row in _forced_rows:
+            current_biomass[_row] = forcing_dict["ForcedBio"][_row] * patch_w
         _forced_recs = getattr(forcing, "ForcedRecs", None)
         if _forced_recs is not None and mi < len(_forced_recs):
             forcing_dict["ForcedRecs"] = _forced_recs[mi]
@@ -1931,6 +1946,9 @@ def _run_spatial(
             current_biomass[row] = water_transport.move(
                 current_biomass[row], row - 1, month_idx - 1, DELTA_T, ecospace
             )
+
+        for _row in _forced_rows:  # held after the step too
+            current_biomass[_row] = forcing_dict["ForcedBio"][_row] * patch_w
 
         if stanza_state is not None:
             # Rpath SplitUpdate + SplitSetPred on the map-wide age structure,
