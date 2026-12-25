@@ -166,17 +166,20 @@ class TestPortBasedAllocation:
         """Test maximum distance cutoff."""
         grid = create_1d_grid(n_patches=5, spacing=1.0)
 
-        # Max distance of 2 km
+        # Max distance of 2.5 km: the chain's patches are 0 to 4 km from the
+        # port (its spacing is in km, and the grid says so)
         effort = allocate_port_based(
             grid,
             port_patches=np.array([0]),
             total_effort=100,
             beta=1.0,
-            max_distance=250.0,  # ~2.25 degrees * 111 km/deg
+            max_distance=2.5,
         )
 
-        # Patches beyond max_distance should have zero effort
-        assert effort[4] == 0.0  # Too far
+        # Patches beyond max_distance have zero effort, the others share it
+        assert np.all(effort[:3] > 0.0)
+        assert np.all(effort[3:] == 0.0)
+        assert effort.sum() == pytest.approx(100.0)
 
     def test_port_based_2d_grid(self):
         """Test port-based on 2D grid."""

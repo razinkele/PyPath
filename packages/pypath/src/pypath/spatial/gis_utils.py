@@ -209,6 +209,11 @@ def create_regular_grid(
 def create_1d_grid(n_patches: int, spacing: float = 1.0) -> "EcospaceGrid":
     """Create 1D chain of patches for testing.
 
+    Each patch is 1 km2 and shares a 1 km border with its neighbours. The
+    centroids are in kilometres along the chain, and the grid says so
+    (``centroid_km``): a grid that does not is read as degrees, at 111 km
+    each.
+
     Parameters
     ----------
     n_patches : int
@@ -257,4 +262,5 @@ def create_1d_grid(n_patches: int, spacing: float = 1.0) -> "EcospaceGrid":
         edge_lengths=edge_lengths,
         crs="EPSG:4326",
         geometry=None,
+        centroid_km=patch_centroids.copy(),
     )
