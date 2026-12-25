@@ -19,12 +19,13 @@ from pypath.analysis import (
     make_spatial_management_evaluator,
 )
 
+# base_scenario: an Ecosim scenario built for the thirty years or more;
+# ecospace: the EcospaceParams of its grid
 evaluator = make_spatial_management_evaluator(base_scenario, ecospace, years=range(1, 31))
 optimizer = ScenarioOptimizer(
     objectives=[
-        ObjectiveSpec("catch_total", weight=0.5, goal="maximize"),
-        ObjectiveSpec("mean_biomass", weight=0.3, goal="maximize"),
-        ObjectiveSpec("collapse_risk", weight=0.2, goal="minimize", max_value=0.25),
+        ObjectiveSpec("mean_biomass", weight=0.7, goal="maximize"),
+        ObjectiveSpec("collapse_risk", weight=0.3, goal="minimize", max_value=0.25),
     ],
     evaluator=evaluator,
 )
