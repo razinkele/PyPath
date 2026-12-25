@@ -6,13 +6,28 @@ are bundles of CSV tables with EwE's own column names, and with group and
 fleet ids that are not 1, 2, 3: an id is a key, not a position.
 """
 
+import warnings
 import zipfile
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from pypath.io.ewemdb import EwEDatabaseError, read_ecotracer, read_fleet_dynamics
+from pypath.core.mediation import (
+    MediationCollection,
+    MediationLink,
+    MediationShape,
+    make_positive_shape,
+    make_ushape,
+)
+from pypath.examples import list_example_models, load_example_model
+from pypath.io.ewe_writer import export_model_to_ewe
+from pypath.io.ewemdb import (
+    EwEDatabaseError,
+    read_ecotracer,
+    read_fleet_dynamics,
+    read_mediation,
+)
 
 # Three groups: by Sequence they are Algae, Zooplankton, Detritus
 GROUPS = {
@@ -267,3 +282,129 @@ def test_the_capacity_rates_of_the_scenario_asked_for_are_read(tmp_path):
 def test_a_database_that_cannot_be_read_is_not_a_fishery_without_costs(tmp_path):
     with pytest.raises((EwEDatabaseError, FileNotFoundError)):
         _fleet_dynamics(str(tmp_path / "missing.eweaccdb"))
+
+
+# --- mediation ----------------------------------------------------------------
+
+# EwE's tables: a function's points are one string, its mediators and their
+# weights are apart from the links it is applied to, and the same table
+# holds the response functions of capacity drivers (ShapeType 99)
+EWE_SHAPES = {"ShapeID": [74, 900], "ShapeType": [99, 10], "IsSeasonal": [0, 0]}
+EWE_MEDIATION_SHAPES = {
+    "ShapeID": [74, 900],
+    "zScale": ["1 1 1", "0.5 1.0 1.5"],
+    "Title": ["Environmental response 1", "Shelter"],
+    "IMedBase": [400, 400],
+    "FunctionType": [0, 0],
+    "XAxisMin": [0, 0],
+    "XAxisMax": [1, 1],
+    "FunctionParams": ["", ""],
+}
+EWE_MEDIATORS = {
+    "ScenarioID": [16, 16],
+    "ShapeID": [900, 900],
+    "GroupID": [497, 504],
+    "MedWeights": [1.0, 0.5],
+}
+
+
+def test_ewe_mediation_functions_are_refused_not_flattened(tmp_path):
+    """A function of EwE has several weighted mediators and 1200 points; a
+    MediationCollection has one mediator a link and a few points. The reader
+    looked for columns of its own and died on a KeyError."""
+    path = _database(
+        tmp_path,
+        EcosimShape=EWE_SHAPES,
+        EcosimShapeMediation=EWE_MEDIATION_SHAPES,
+        EcosimScenarioshapeMedWeightsGroup=EWE_MEDIATORS,
+        EcosimScenarioPredPreyShape={
+            "ScenarioID": [16],
+            "PredID": [496],
+            "PreyID": [511],
+            "ShapeID": [900],
+            "FunctionType": [1],
+        },
+    )
+
+    with pytest.raises(EwEDatabaseError, match="ecosim_scenario_from_ewemdb"):
+        read_mediation(path)
+
+
+def test_an_ewe_database_that_applies_no_mediation_has_none(tmp_path):
+    """The response functions of capacity drivers came back as mediation
+    shapes, flat at 1."""
+    path = _database(
+        tmp_path,
+        EcosimShape=EWE_SHAPES,
+        EcosimShapeMediation=EWE_MEDIATION_SHAPES,
+        EcosimScenarioPredPreyShape={
+            "ScenarioID": [15],
+            "PredID": [488],
+            "PreyID": [488],
+            "ShapeID": [398],  # a forcing function, not a mediation shape
+            "FunctionType": [6],
+        },
+    )
+
+    collection = read_mediation(path)
+
+    assert collection.shapes == []
+    assert collection.links == []
+
+
+def _export_with_mediation(tmp_path, collection):
+    params = load_example_model(list_example_models()[0].name)
+    path = tmp_path / "model.ewecsv.zip"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        export_model_to_ewe(params, str(path), backend="csv", mediation=collection)
+    return str(path)
+
+
+def test_a_mediation_collection_is_read_back_as_it_was_exported(tmp_path):
+    """The group a landing link is about came back as its mediator."""
+    collection = MediationCollection(
+        shapes=[
+            make_positive_shape(shape_id=3, name="shelter", n_points=5),
+            make_ushape(shape_id=8, name="crowding"),
+        ],
+        links=[
+            MediationLink(
+                shape_id=3, mediator_idx=0, prey_idx=1, pred_idx=2, weight=0.5
+            ),
+            MediationLink(shape_id=8, mediator_idx=2, fleet_idx=1),
+            MediationLink(
+                shape_id=3,
+                mediator_idx=1,
+                landing_group_idx=2,
+                landing_fleet_idx=0,
+                weight=2.0,
+            ),
+        ],
+    )
+
+    back = read_mediation(_export_with_mediation(tmp_path, collection))
+
+    assert [(s.shape_id, s.name) for s in back.shapes] == [
+        (3, "shelter"),
+        (8, "crowding"),
+    ]
+    for ours, theirs in zip(collection.shapes, back.shapes):
+        np.testing.assert_allclose(theirs.x_points, ours.x_points)
+        np.testing.assert_allclose(theirs.y_points, ours.y_points)
+    assert back.links == collection.links
+
+
+def test_a_shape_the_tables_cannot_hold_is_not_cut_to_fit(tmp_path):
+    """A shape is written as up to nine values at even steps from 0 to 2.
+    One with twelve points lost three; one on other x values moved."""
+    x = np.linspace(0.0, 3.0, 12)
+    shape = MediationShape(shape_id=1, name="fine", x_points=x, y_points=1.0 + x)
+
+    with pytest.raises(ValueError, match="nine"):
+        _export_with_mediation(tmp_path, MediationCollection([shape], []))
+
+
+def test_a_database_that_cannot_be_read_is_not_one_without_mediation(tmp_path):
+    with pytest.raises((EwEDatabaseError, FileNotFoundError)):
+        read_mediation(str(tmp_path / "missing.eweaccdb"))

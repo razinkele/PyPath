@@ -5145,150 +5145,141 @@ def read_timeseries(
     return EweTimeSeriesCollection(series_list, interval=interval)
 
 
+def _ewe_mediation_applied(db_path: str) -> int:
+    """How many of EwE's own mediation functions the database applies: the
+    rows of EcosimScenarioPredPreyShape whose shape is a mediation shape."""
+    mediation_ids = _mediation_shape_ids(db_path)
+    if not mediation_ids:
+        return 0
+    applied = _try_read_table_variants(db_path, ["EcosimScenarioPredPreyShape"])
+    if applied is None or "ShapeID" not in applied.columns:
+        return 0
+    return int(applied["ShapeID"].apply(_int_or_none).isin(mediation_ids).sum())
+
+
 def read_mediation(db_path: str) -> "MediationCollection":
-    """Read mediation shapes and link assignments from an EwE database.
+    """Read a mediation collection that PyPath exported.
+
+    ``export_model_to_ewe(mediation=)`` writes a
+    :class:`~pypath.core.mediation.MediationCollection` to tables that have
+    the names of EwE's mediation tables and columns of PyPath's own: a shape
+    is up to nine values (``YY1`` to ``YY9``) at even steps of the
+    mediator's relative biomass from 0 to 2, and a link is one mediator with
+    the pair, fleet or landing it acts on. Groups and fleets are named by
+    their place in the model, from 1. This reads those tables back.
+
+    EwE's own mediation functions are not read here. One has several
+    weighted mediators and 1200 points, which a collection cannot hold;
+    :func:`ecosim_scenario_from_ewemdb` reads them into the scenario it
+    builds (under the EwE rule).
 
     Parameters
     ----------
     db_path : str
-        Path to the .eweaccdb database file.
+        Path to the database file or CSV bundle.
 
     Returns
     -------
     MediationCollection
-        Collection of shapes and links. Empty if mediation tables are missing.
+        Empty for a database without mediation tables, and for one of EwE's
+        that applies no mediation function.
+
+    Raises
+    ------
+    EwEDatabaseError
+        If the database cannot be read, or is one of EwE's that applies
+        mediation functions.
     """
     from pypath.core.mediation import MediationCollection, MediationLink, MediationShape
 
-    try:
-        tables = list_ewemdb_tables(db_path)
-    except Exception:
+    tables = list_ewemdb_tables(db_path)
+    if "EcosimShapeMediation" not in tables:
+        return MediationCollection(shapes=[], links=[])
+    shape_df = read_ewemdb_table(db_path, "EcosimShapeMediation")
+    if len(shape_df) == 0:
+        return MediationCollection(shapes=[], links=[])
+    if "YY1" not in shape_df.columns:
+        # EwE's table: its shapes are in zScale, and they are also the
+        # response functions of capacity drivers
+        n_applied = _ewe_mediation_applied(db_path)
+        if n_applied:
+            raise EwEDatabaseError(
+                f"{db_path} applies {n_applied} of EwE's mediation functions, "
+                "which read_mediation cannot return: such a function has "
+                "several weighted mediators and 1200 points, a "
+                "MediationCollection one mediator a link. "
+                "ecosim_scenario_from_ewemdb reads them into its scenario."
+            )
         return MediationCollection(shapes=[], links=[])
 
-    # Read shapes
+    def number(row: pd.Series, column: str, default: float) -> float:
+        value = pd.to_numeric(row.get(column), errors="coerce")
+        return default if pd.isna(value) else float(value)
+
     shapes = []
-    if "EcosimShapeMediation" in tables:
-        try:
-            shape_df = read_ewemdb_table(db_path, "EcosimShapeMediation")
-        except Exception:
-            shape_df = pd.DataFrame()
-
-        for _, row in shape_df.iterrows():
-            shape_id = row["ShapeID"]
-            title = row.get("Title", f"Shape_{shape_id}")
-            n_points = row.get("nPoints", 9)
-            # EwE 6 stores 9 Y values at evenly-spaced X from 0 to 2.0
-            y_vals = []
-            for i in range(1, 10):
-                yy = row.get(f"YY{i}", 1.0)
-                if yy is None or (isinstance(yy, float) and np.isnan(yy)):
-                    yy = 1.0
-                y_vals.append(float(yy))
-            # Use only the first n_points values
-            if n_points is not None and not (
-                isinstance(n_points, float) and np.isnan(n_points)
-            ):
-                n_pts = int(n_points)
-                if n_pts < 9:
-                    y_vals = y_vals[:n_pts]
-            x_vals = np.linspace(0.0, 2.0, len(y_vals))
-            shapes.append(
-                MediationShape(
-                    shape_id=int(shape_id),
-                    name=str(title),
-                    x_points=x_vals,
-                    y_points=np.array(y_vals),
-                )
+    for _, row in shape_df.iterrows():
+        shape_id = int(row["ShapeID"])
+        n_points = min(9, max(0, int(number(row, "nPoints", 9))))
+        y_vals = [number(row, f"YY{i}", 1.0) for i in range(1, n_points + 1)]
+        shapes.append(
+            MediationShape(
+                shape_id=shape_id,
+                name=str(row.get("Title", f"Shape_{shape_id}")),
+                x_points=np.linspace(0.0, 2.0, len(y_vals)),
+                y_points=np.array(y_vals),
             )
+        )
+    shape_ids = {shape.shape_id for shape in shapes}
 
-    # Build shape lookup
-    shape_ids = {s.shape_id for s in shapes}
+    def rows_of(*names: str):
+        """The rows of the first of the tables there is, of known shapes."""
+        name = next((n for n in names if n in tables), None)
+        if name is None:
+            return
+        for _, row in read_ewemdb_table(db_path, name).iterrows():
+            if int(row["ShapeID"]) in shape_ids:
+                yield name, row
 
-    # Read group mediation links
+    def place(table: str, row: pd.Series, column: str) -> int:
+        if column not in row.index or pd.isna(row[column]):
+            raise EwEDatabaseError(
+                f"{table} has no {column} for shape {int(row['ShapeID'])}: "
+                "PyPath did not write this table as read_mediation reads it"
+            )
+        return int(row[column]) - 1
+
     links = []
-    if "EcosimScenarioshapeMedWeightsGroup" in tables:
-        try:
-            group_df = read_ewemdb_table(db_path, "EcosimScenarioshapeMedWeightsGroup")
-        except Exception:
-            group_df = pd.DataFrame()
-
-        for _, row in group_df.iterrows():
-            sid = int(row["ShapeID"])
-            if sid not in shape_ids:
-                continue
-            weight_val = row.get("AppliedWeight", 1.0)
-            if weight_val is None or (
-                isinstance(weight_val, float) and np.isnan(weight_val)
-            ):
-                weight_val = 1.0
-            links.append(
-                MediationLink(
-                    shape_id=sid,
-                    mediator_idx=int(row["GroupID"]) - 1,  # 1-based to 0-based
-                    prey_idx=int(row["PreyID"]) - 1,
-                    pred_idx=int(row["PredID"]) - 1,
-                    weight=float(weight_val),
-                )
+    for table, row in rows_of("EcosimScenarioshapeMedWeightsGroup"):
+        links.append(
+            MediationLink(
+                shape_id=int(row["ShapeID"]),
+                mediator_idx=place(table, row, "GroupID"),
+                prey_idx=place(table, row, "PreyID"),
+                pred_idx=place(table, row, "PredID"),
+                weight=number(row, "AppliedWeight", 1.0),
             )
-
-    # Read fleet mediation links
-    fleet_table_name = None
-    if "EcosimScenarioShapeMedWeightsFleet" in tables:
-        fleet_table_name = "EcosimScenarioShapeMedWeightsFleet"
-    elif "EcosimScenarioshapeMedWeightsFleet" in tables:
-        fleet_table_name = "EcosimScenarioshapeMedWeightsFleet"
-
-    if fleet_table_name is not None:
-        try:
-            fleet_df = read_ewemdb_table(db_path, fleet_table_name)
-        except Exception:
-            fleet_df = pd.DataFrame()
-
-        for _, row in fleet_df.iterrows():
-            sid = int(row["ShapeID"])
-            if sid not in shape_ids:
-                continue
-            weight_val = row.get("AppliedWeight", 1.0)
-            if weight_val is None or (
-                isinstance(weight_val, float) and np.isnan(weight_val)
-            ):
-                weight_val = 1.0
-            links.append(
-                MediationLink(
-                    shape_id=sid,
-                    mediator_idx=int(row["GroupID"]) - 1,
-                    fleet_idx=int(row["FleetID"]) - 1,
-                    weight=float(weight_val),
-                )
+        )
+    for table, row in rows_of(
+        "EcosimScenarioShapeMedWeightsFleet", "EcosimScenarioshapeMedWeightsFleet"
+    ):
+        links.append(
+            MediationLink(
+                shape_id=int(row["ShapeID"]),
+                mediator_idx=place(table, row, "GroupID"),
+                fleet_idx=place(table, row, "FleetID"),
+                weight=number(row, "AppliedWeight", 1.0),
             )
-
-    # Read landings mediation links
-    if "EcosimScenarioshapeMedWeightsLandings" in tables:
-        try:
-            landing_df = read_ewemdb_table(
-                db_path, "EcosimScenarioshapeMedWeightsLandings"
+        )
+    for table, row in rows_of("EcosimScenarioshapeMedWeightsLandings"):
+        links.append(
+            MediationLink(
+                shape_id=int(row["ShapeID"]),
+                mediator_idx=place(table, row, "GroupID"),
+                landing_group_idx=place(table, row, "LandedGroupID"),
+                landing_fleet_idx=place(table, row, "FleetID"),
+                weight=number(row, "AppliedWeight", 1.0),
             )
-        except Exception:
-            landing_df = pd.DataFrame()
-
-        for _, row in landing_df.iterrows():
-            sid = int(row["ShapeID"])
-            if sid not in shape_ids:
-                continue
-            weight_val = row.get("AppliedWeight", 1.0)
-            if weight_val is None or (
-                isinstance(weight_val, float) and np.isnan(weight_val)
-            ):
-                weight_val = 1.0
-            links.append(
-                MediationLink(
-                    shape_id=sid,
-                    mediator_idx=int(row["GroupID"]) - 1,
-                    landing_group_idx=int(row.get("GroupID", 1)) - 1,
-                    landing_fleet_idx=int(row["FleetID"]) - 1,
-                    weight=float(weight_val),
-                )
-            )
+        )
 
     return MediationCollection(shapes=shapes, links=links)
 

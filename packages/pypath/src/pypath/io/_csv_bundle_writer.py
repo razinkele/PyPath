@@ -752,12 +752,24 @@ class CsvBundleWriter:
         )
 
     def write_mediation(self, collection) -> None:
-        """Write mediation shapes and link assignments.
+        """Write a mediation collection, for ``read_mediation`` to read back.
+
+        The tables have the names of EwE's mediation tables and columns of
+        PyPath's own; EwE does not read them. A shape is written as up to
+        nine values at even steps of the mediator's relative biomass from
+        0 to 2 (the shapes ``make_positive_shape`` and its kin make); a
+        group or a fleet is named by its place in the model, from 1.
 
         Parameters
         ----------
         collection : MediationCollection
             The mediation collection to write.
+
+        Raises
+        ------
+        ValueError
+            For a shape with more than nine points, or with points at other
+            values of the relative biomass: the tables cannot hold it.
         """
         if collection is None:
             return
@@ -765,12 +777,24 @@ class CsvBundleWriter:
         # Write shapes table
         shape_rows = []
         for shape in collection.shapes:
+            n_points = len(shape.y_points)
+            x = np.asarray(shape.x_points, dtype=float)
+            if n_points > 9 or not (
+                len(x) == n_points and np.allclose(x, np.linspace(0.0, 2.0, n_points))
+            ):
+                raise ValueError(
+                    f"Mediation shape {shape.shape_id} ({shape.name!r}) cannot "
+                    "be exported: a shape is written as up to nine values at "
+                    "even steps of the relative biomass from 0 to 2, and this "
+                    f"one has {n_points} points"
+                    + (f" from {x.min():g} to {x.max():g}" if len(x) else "")
+                )
             row = {
                 "ShapeID": shape.shape_id,
                 "Title": shape.name,
-                "nPoints": len(shape.y_points),
+                "nPoints": n_points,
             }
-            # Pad/truncate to 9 YY columns
+            # Fill the nine YY columns
             for i in range(9):
                 if i < len(shape.y_points):
                     row[f"YY{i + 1}"] = float(shape.y_points[i])
@@ -816,6 +840,7 @@ class CsvBundleWriter:
                     "ScenarioID": 1,
                     "ShapeID": link.shape_id,
                     "GroupID": link.mediator_idx + 1,
+                    "LandedGroupID": link.landing_group_idx + 1,
                     "FleetID": link.landing_fleet_idx + 1,
                     "AppliedWeight": link.weight,
                 }

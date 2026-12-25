@@ -580,7 +580,10 @@ EWE_TABLES = {
         ]
     ),
     # -----------------------------------------------------------------------
-    # Mediation tables
+    # Mediation tables. The names are EwE's; the columns are PyPath's own,
+    # for a MediationCollection (write_mediation, read_mediation). EwE's
+    # tables hold a shape's 1200 points in zScale and a mediator's weight in
+    # MedWeights; ecosim_scenario_from_ewemdb reads those.
     # -----------------------------------------------------------------------
     "EcosimShapeMediation": OrderedDict(
         [
@@ -622,6 +625,7 @@ EWE_TABLES = {
             ("ScenarioID", "INTEGER"),
             ("ShapeID", "INTEGER"),
             ("GroupID", "INTEGER"),
+            ("LandedGroupID", "INTEGER"),
             ("FleetID", "INTEGER"),
             ("AppliedWeight", "DOUBLE"),
         ]
