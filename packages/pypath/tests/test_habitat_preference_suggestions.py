@@ -64,6 +64,9 @@ def lookups(monkeypatch):
         return found
 
     monkeypatch.setattr(biodata, "get_species_info", fake)
+    # the libraries the real lookup needs count as installed
+    for library in ("HAS_REQUESTS", "HAS_PYWORMS", "HAS_PYOBIS"):
+        monkeypatch.setattr(biodata, library, True)
     fake.records = records
     fake.calls = calls
     return fake
@@ -131,12 +134,88 @@ def test_a_group_that_is_not_found_keeps_the_default_and_the_rest_go_on(lookups)
 
 
 def test_only_the_occurrence_depths_are_fetched(lookups):
-    """Depths come with the occurrences; the trait tables are not needed."""
+    """Depths come with the occurrences; the trait tables are not needed.
+
+    The lookup is strict, so occurrences that cannot be fetched are an
+    error there and not a species without depths here.
+    """
     lookups.records["Cod"] = _record((0.0, 9005.0), COD)
     _suggest(["Cod"])
     assert lookups.calls == [
-        ("Cod", {"include_occurrences": True, "include_traits": False})
+        (
+            "Cod",
+            {"include_occurrences": True, "include_traits": False, "strict": True},
+        )
     ]
+
+
+# --- lookups that cannot be made ---------------------------------------------------
+
+NO_ANSWER = "Failed to query WoRMS: it answered 503 Service Unavailable"
+
+
+def test_a_service_that_does_not_answer_ends_the_lookups(lookups):
+    """The next group would ask the same silent service, and wait as long."""
+    lookups.records["Cod"] = _record((0.0, 9005.0), COD)
+    lookups.records["Herring"] = biodata.APIConnectionError(NO_ANSWER)
+    lookups.records["Sprat"] = _record((0.0, 150.0))
+    lookups.records["Flounder"] = _record((0.0, 188.0))
+
+    with pytest.raises(biodata.APIConnectionError) as failure:
+        _suggest(["Cod", "Herring", "Sprat", "Flounder"])
+
+    assert [name for name, _ in lookups.calls] == ["Cod", "Herring"]
+    assert str(failure.value) == (
+        f"no answer for 'Herring' (group 2 of 4): {NO_ANSWER}; "
+        "the 2 groups after it were not looked up"
+    )
+
+
+@pytest.mark.parametrize(
+    "groups,unasked",
+    [
+        (["Cod"], ""),
+        (["Cod", "Sprat"], "; the group after it was not looked up"),
+    ],
+)
+def test_the_message_counts_the_groups_left_unasked(lookups, groups, unasked):
+    lookups.records["Cod"] = biodata.APIConnectionError(NO_ANSWER)
+
+    with pytest.raises(biodata.APIConnectionError) as failure:
+        _suggest(groups)
+
+    assert str(failure.value) == (
+        f"no answer for 'Cod' (group 1 of {len(groups)}): {NO_ANSWER}{unasked}"
+    )
+
+
+@pytest.mark.parametrize("library", ["requests", "pyworms", "pyobis"])
+def test_a_missing_library_is_said_before_any_lookup(lookups, monkeypatch, library):
+    monkeypatch.setattr(biodata, f"HAS_{library.upper()}", False)
+    lookups.records["Cod"] = _record((0.0, 9005.0), COD)
+
+    with pytest.raises(ImportError, match=library):
+        _suggest(["Cod", "Herring"])
+
+    assert lookups.calls == []
+
+
+def test_an_error_of_another_kind_is_not_a_group_without_a_species(lookups):
+    """Only "no such species" leaves a group at the default."""
+    lookups.records["Cod"] = KeyError("AphiaID")
+
+    with pytest.raises(KeyError, match="AphiaID"):
+        _suggest(["Cod"])
+
+
+def test_an_area_with_neither_habitat_asks_nothing(lookups):
+    """A suggestion is made for A5 and A6 only: no lookup could change a value."""
+    prefs = HabitatPreferenceBuilder().suggest_preferences(
+        ["Cod", "Herring"], ["A3.1", "A4.2"]
+    )
+
+    assert prefs.tolist() == [[0.5, 0.5], [0.5, 0.5]]
+    assert lookups.calls == []
 
 
 # --- where the percentiles come from ---------------------------------------------
