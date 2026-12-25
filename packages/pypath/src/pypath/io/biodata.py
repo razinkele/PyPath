@@ -254,7 +254,12 @@ class SpeciesInfo:
     occurrence_count : int, optional
         Number of OBIS occurrence records
     depth_range : tuple, optional
-        (min_depth, max_depth) from OBIS in meters
+        (min_depth, max_depth) from OBIS in meters: the shallowest and the
+        deepest of the occurrence records fetched, so one stray record sets
+        either end
+    depth_percentiles : dict, optional
+        Depth (m) below which 5, 25, 50, 75 and 95 % of those records lie,
+        keyed by the percentile: where the species is usually found
     geographic_extent : dict, optional
         Bounding box from OBIS
     habitat : str, optional
@@ -271,6 +276,7 @@ class SpeciesInfo:
     max_length: Optional[float] = None
     occurrence_count: Optional[int] = None
     depth_range: Optional[Tuple[float, float]] = None
+    depth_percentiles: Optional[Dict[int, float]] = None
     geographic_extent: Optional[Dict[str, Any]] = None
     habitat: Optional[str] = None
     #: Where the traits come from: "fishbase" or "sealifebase"; None without.
@@ -533,6 +539,10 @@ def _fetch_worms_accepted(
         raise APIConnectionError(f"Failed to query WoRMS for AphiaID {aphia_id}: {e}")
 
 
+#: The percentiles of a species' occurrence depths kept on its record.
+DEPTH_PERCENTILES = (5, 25, 50, 75, 95)
+
+
 def _fetch_obis_occurrences(
     scientific_name: str, cache: bool = True, timeout: int = 30, limit: int = 10000
 ) -> Dict[str, Any]:
@@ -552,8 +562,8 @@ def _fetch_obis_occurrences(
     Returns
     -------
     dict
-        Summary statistics: total_occurrences, depth_range, geographic_extent,
-        first_year, last_year
+        Summary statistics: total_occurrences, depth_range,
+        depth_percentiles, geographic_extent, first_year, last_year
 
     Raises
     ------
@@ -580,6 +590,7 @@ def _fetch_obis_occurrences(
         summary = {
             "total_occurrences": 0,
             "depth_range": None,
+            "depth_percentiles": None,
             "geographic_extent": None,
             "first_year": None,
             "last_year": None,
@@ -615,6 +626,14 @@ def _fetch_obis_occurrences(
 
             if valid_depths:
                 summary["depth_range"] = (min(valid_depths), max(valid_depths))
+                # The range is set by its two most extreme records; the
+                # percentiles say where the species is usually found.
+                summary["depth_percentiles"] = dict(
+                    zip(
+                        DEPTH_PERCENTILES,
+                        np.percentile(valid_depths, DEPTH_PERCENTILES).tolist(),
+                    )
+                )
 
             # Geographic extent
             lons = [
@@ -1178,6 +1197,7 @@ def _merge_species_data(
     if obis_data:
         info.occurrence_count = obis_data.get("total_occurrences")
         info.depth_range = obis_data.get("depth_range")
+        info.depth_percentiles = obis_data.get("depth_percentiles")
         info.geographic_extent = obis_data.get("geographic_extent")
 
     # Add FishBase data
