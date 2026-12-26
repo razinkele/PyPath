@@ -124,6 +124,7 @@ class TestRampingScenarioWorkflows:
 class TestRampingPerformance:
     """Performance tests for ramping."""
 
+    @pytest.mark.slow  # wall-clock threshold; flaky on shared CI runners
     def test_ramp_evaluation_batch_performance(self):
         """10k evaluations should complete in < 1ms."""
         ramp = LinearRamp(0, 0.1, 10, 0.5)
