@@ -69,16 +69,20 @@ jobs:
             sleep 1
           done
 
-      # The step ends as the script ends, so a failing browser test fails the
-      # job (packages/pypath-shiny/tests/test_smoke_workflow.py runs this
-      # script with a stand-in for the browser test). The exit code is also
-      # written down for the artifact.
+      # The step fails when the script fails, so a failing browser test fails
+      # the job; the script's exit code is written down for the artifact. It
+      # ends with a test and not with `exit`: the steps run in a login shell,
+      # where `exit` first runs the account's .bash_logout, and under -e a
+      # command that fails there decides the step (the distribution's file
+      # runs clear_console, which fails without a console).
+      # packages/pypath-shiny/tests/test_smoke_workflow.py runs this script
+      # the same way, with a stand-in for the browser test.
       - name: Run Shiny smoke script
         run: |
           rc=0
           python scripts/run_headless_smoke.py || rc=$?
           echo "${rc}" > smoke_exit_code.txt
-          exit "${rc}"
+          [ "${rc}" -eq 0 ]
 
       - name: Upload smoke artifacts
         if: always()

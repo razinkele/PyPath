@@ -4,11 +4,19 @@ The workflow once ran the script with ``|| true`` under ``continue-on-error``
 and wrote the exit code down after that, so the step reported success while
 the script printed ``SMOKE_FAIL`` for weeks: the page it opens had been
 renamed, and nothing said so.
+
+The first mend failed the other way. It ended the step with ``exit``, and the
+workflow runs its steps in a login shell: there ``exit`` first runs the
+account's ``.bash_logout``, and under ``-e`` a command that fails in that file
+ends the shell with its own code. The distribution's file has one
+(``clear_console``, which fails where there is no console), so the step failed
+while the script passed.
 """
 
 import ast
 import shutil
 import subprocess
+import sys
 import textwrap
 from pathlib import Path
 
@@ -51,23 +59,45 @@ def _run_script(step):
     return textwrap.dedent("\n".join(_nested(step, start))) + "\n"
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def _shell_command(script_file):
+    """The shell line the job gives its steps, with the script for ``{0}``."""
+    lines = WORKFLOW.read_text(encoding="utf-8").splitlines()
+    defaults = _nested(lines, lines.index("    defaults:"))
+    (shell,) = [line.split(":", 1)[1] for line in defaults if "shell:" in line]
+    return [str(script_file) if word == "{0}" else word for word in shell.split()]
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("bash") is None,
+    reason="needs bash as a Linux runner has it",
+)
 @pytest.mark.parametrize("script_exit", [0, 2])
-def test_the_smoke_step_ends_as_the_script_ends(tmp_path, script_exit):
-    """A failing browser test fails the step, and the artifact says how."""
+def test_the_smoke_step_fails_when_the_script_fails(tmp_path, script_exit):
+    """Run as the workflow runs it; the artifact says how the script ended."""
     python = tmp_path / "bin" / "python"
     python.parent.mkdir()
     python.write_text(f"#!/bin/sh\nexit {script_exit}\n", encoding="utf-8")
     python.chmod(0o755)
+    # Stands for the distribution's file, whose clear_console fails there.
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".bash_logout").write_text("false\n", encoding="utf-8")
     step = _step(STEP)
+    script_file = tmp_path / "step.sh"
+    script_file.write_text(_run_script(step), encoding="utf-8")
 
     assert not any("continue-on-error" in line for line in step)
     done = subprocess.run(
-        ["bash", "-e", "-c", _run_script(step)],
+        _shell_command(script_file),
         cwd=tmp_path,
-        env={"PATH": f"{python.parent}:/usr/bin:/bin"},
+        env={"PATH": f"{python.parent}:/usr/bin:/bin", "HOME": str(home)},
+        capture_output=True,
+        text=True,
     )
-    assert done.returncode == script_exit
+    assert (done.returncode == 0) == (script_exit == 0), (
+        done.returncode,
+        done.stderr,
+    )
     recorded = (tmp_path / "smoke_exit_code.txt").read_text(encoding="utf-8")
     assert recorded.strip() == str(script_exit)
 
