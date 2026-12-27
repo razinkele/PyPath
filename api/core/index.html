@@ -14071,11 +14071,7 @@ sends to itself (EwE BA after CalcBAofDetritus).</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>pypath/core/ecopath.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">937</span>
-<span class="normal">938</span>
-<span class="normal">939</span>
-<span class="normal">940</span>
-<span class="normal">941</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">941</span>
 <span class="normal">942</span>
 <span class="normal">943</span>
 <span class="normal">944</span>
@@ -14099,7 +14095,11 @@ sends to itself (EwE BA after CalcBAofDetritus).</p>
 <span class="normal">962</span>
 <span class="normal">963</span>
 <span class="normal">964</span>
-<span class="normal">965</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+<span class="normal">965</span>
+<span class="normal">966</span>
+<span class="normal">967</span>
+<span class="normal">968</span>
+<span class="normal">969</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">EweDetritusFate</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""EwE6's detritus fate on a balanced model (see :func:`ewe_detritus_fate`).</span>
 
@@ -15011,7 +15011,11 @@ diet_values, nodetrdiet, living_idx, no_b, no_ee).</p>
 <span class="normal">931</span>
 <span class="normal">932</span>
 <span class="normal">933</span>
-<span class="normal">934</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rpath</span><span class="p">(</span>
+<span class="normal">934</span>
+<span class="normal">935</span>
+<span class="normal">936</span>
+<span class="normal">937</span>
+<span class="normal">938</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rpath</span><span class="p">(</span>
     <span class="n">rpath_params</span><span class="p">:</span> <span class="n">RpathParams</span><span class="p">,</span>
     <span class="n">eco_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
     <span class="n">eco_area</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
@@ -15400,47 +15404,51 @@ diet_values, nodetrdiet, living_idx, no_b, no_ee).</p>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">flipped</span> <span class="ow">or</span> <span class="n">it</span> <span class="o">&gt;=</span> <span class="n">it_max</span><span class="p">:</span>
             <span class="k">break</span>
 
-    <span class="c1"># After iterations, compute final A/b_vec once more for diagnostics</span>
-    <span class="n">living_biomass</span> <span class="o">=</span> <span class="n">biomass</span><span class="p">[</span><span class="n">living_idx</span><span class="p">]</span>
-    <span class="n">living_qb</span> <span class="o">=</span> <span class="n">qb</span><span class="p">[</span><span class="n">living_idx</span><span class="p">]</span>
-    <span class="n">living_pb</span> <span class="o">=</span> <span class="n">pb</span><span class="p">[</span><span class="n">living_idx</span><span class="p">]</span>
-    <span class="n">living_ee</span> <span class="o">=</span> <span class="n">ee</span><span class="p">[</span><span class="n">living_idx</span><span class="p">]</span>
-    <span class="n">pred_unknown_mask</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span>
-        <span class="p">[</span>
-            <span class="n">original_no_b</span><span class="p">[</span><span class="n">pred_global</span><span class="p">]</span> <span class="ow">or</span> <span class="n">np</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">biomass</span><span class="p">[</span><span class="n">pred_global</span><span class="p">])</span>
-            <span class="k">for</span> <span class="n">pred_global</span> <span class="ow">in</span> <span class="n">living_idx</span>
-        <span class="p">],</span>
-        <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">,</span>
-    <span class="p">)</span>
-    <span class="n">A</span><span class="p">,</span> <span class="n">b_vec</span> <span class="o">=</span> <span class="n">_build_balance_system</span><span class="p">(</span>
-        <span class="n">nliving</span><span class="p">,</span>
-        <span class="n">living_idx</span><span class="p">,</span>
-        <span class="n">living_biomass</span><span class="p">,</span>
-        <span class="n">living_pb</span><span class="p">,</span>
-        <span class="n">living_ee</span><span class="p">,</span>
-        <span class="n">living_qb</span><span class="p">,</span>
-        <span class="n">living_catch</span><span class="p">,</span>
-        <span class="n">living_bioacc</span><span class="p">,</span>
-        <span class="n">nodetrdiet</span><span class="p">,</span>
-        <span class="n">original_no_pb</span><span class="p">,</span>
-        <span class="n">pred_unknown_mask</span><span class="p">,</span>
-        <span class="n">living_migration</span><span class="o">=</span><span class="n">emigration</span><span class="p">[</span><span class="n">living_idx</span><span class="p">]</span> <span class="o">-</span> <span class="n">immigration</span><span class="p">[</span><span class="n">living_idx</span><span class="p">],</span>
-        <span class="n">living_emig_rate</span><span class="o">=</span><span class="n">balance_rate</span><span class="p">[</span><span class="n">living_idx</span><span class="p">],</span>
-    <span class="p">)</span>
-
-    <span class="c1"># Save final solve results in context for debug output</span>
-    <span class="c1"># (x and b_vec/A are available from the last iteration)</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">n</span> <span class="o">&lt;=</span> <span class="mi">50</span><span class="p">:</span>
-            <span class="n">x</span> <span class="o">=</span> <span class="n">_gauss_solve</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">b_vec</span><span class="p">)</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">b_vec</span><span class="p">)</span>
-    <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">LinAlgError</span><span class="p">):</span>
-        <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"Final solver failed, falling back to least-squares"</span><span class="p">)</span>
+    <span class="c1"># The system once more, as the balance leaves it, for the debug output</span>
+    <span class="c1"># only: the result above does not come from it. Every EE is known by</span>
+    <span class="c1"># now, so it is the system for the biomasses, and a group that nothing</span>
+    <span class="c1"># eats or catches (EE 0) has an empty row in it: singular in any model</span>
+    <span class="c1"># with a top predator, and solved by least squares then.</span>
+    <span class="k">if</span> <span class="n">debug</span><span class="p">:</span>
+        <span class="n">living_biomass</span> <span class="o">=</span> <span class="n">biomass</span><span class="p">[</span><span class="n">living_idx</span><span class="p">]</span>
+        <span class="n">living_qb</span> <span class="o">=</span> <span class="n">qb</span><span class="p">[</span><span class="n">living_idx</span><span class="p">]</span>
+        <span class="n">living_pb</span> <span class="o">=</span> <span class="n">pb</span><span class="p">[</span><span class="n">living_idx</span><span class="p">]</span>
+        <span class="n">living_ee</span> <span class="o">=</span> <span class="n">ee</span><span class="p">[</span><span class="n">living_idx</span><span class="p">]</span>
+        <span class="n">pred_unknown_mask</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span>
+            <span class="p">[</span>
+                <span class="n">original_no_b</span><span class="p">[</span><span class="n">pred_global</span><span class="p">]</span> <span class="ow">or</span> <span class="n">np</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">biomass</span><span class="p">[</span><span class="n">pred_global</span><span class="p">])</span>
+                <span class="k">for</span> <span class="n">pred_global</span> <span class="ow">in</span> <span class="n">living_idx</span>
+            <span class="p">],</span>
+            <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">A</span><span class="p">,</span> <span class="n">b_vec</span> <span class="o">=</span> <span class="n">_build_balance_system</span><span class="p">(</span>
+            <span class="n">nliving</span><span class="p">,</span>
+            <span class="n">living_idx</span><span class="p">,</span>
+            <span class="n">living_biomass</span><span class="p">,</span>
+            <span class="n">living_pb</span><span class="p">,</span>
+            <span class="n">living_ee</span><span class="p">,</span>
+            <span class="n">living_qb</span><span class="p">,</span>
+            <span class="n">living_catch</span><span class="p">,</span>
+            <span class="n">living_bioacc</span><span class="p">,</span>
+            <span class="n">nodetrdiet</span><span class="p">,</span>
+            <span class="n">original_no_pb</span><span class="p">,</span>
+            <span class="n">pred_unknown_mask</span><span class="p">,</span>
+            <span class="n">living_migration</span><span class="o">=</span><span class="n">emigration</span><span class="p">[</span><span class="n">living_idx</span><span class="p">]</span> <span class="o">-</span> <span class="n">immigration</span><span class="p">[</span><span class="n">living_idx</span><span class="p">],</span>
+            <span class="n">living_emig_rate</span><span class="o">=</span><span class="n">balance_rate</span><span class="p">[</span><span class="n">living_idx</span><span class="p">],</span>
+        <span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">lstsq</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">b_vec</span><span class="p">,</span> <span class="n">rcond</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
-        <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">LinAlgError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Unable to solve linear system during balancing"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
+            <span class="k">if</span> <span class="n">n</span> <span class="o">&lt;=</span> <span class="mi">50</span><span class="p">:</span>
+                <span class="n">x</span> <span class="o">=</span> <span class="n">_gauss_solve</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">b_vec</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">b_vec</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">LinAlgError</span><span class="p">):</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">"debug output: the final system by least squares"</span><span class="p">)</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">lstsq</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">b_vec</span><span class="p">,</span> <span class="n">rcond</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+            <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">LinAlgError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="s2">"Unable to solve linear system during balancing"</span>
+                <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
 
     <span class="c1"># A rate group's biomass accumulation, BiomAccRate x the solved B</span>
     <span class="n">bioacc</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">ba_rate</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">ba_rate</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">nan_to_num</span><span class="p">(</span><span class="n">biomass</span><span class="p">),</span> <span class="n">bioacc</span><span class="p">)</span>
@@ -15720,11 +15728,7 @@ detritus another pool passed to it. Ecosim's EwE rule uses this routing.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/ecopath.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 986</span>
-<span class="normal"> 987</span>
-<span class="normal"> 988</span>
-<span class="normal"> 989</span>
-<span class="normal"> 990</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 990</span>
 <span class="normal"> 991</span>
 <span class="normal"> 992</span>
 <span class="normal"> 993</span>
@@ -15791,7 +15795,11 @@ detritus another pool passed to it. Ecosim's EwE rule uses this routing.</p>
 <span class="normal">1054</span>
 <span class="normal">1055</span>
 <span class="normal">1056</span>
-<span class="normal">1057</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">ewe_detritus_fate</span><span class="p">(</span><span class="n">model</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">EweDetritusFate</span><span class="p">:</span>
+<span class="normal">1057</span>
+<span class="normal">1058</span>
+<span class="normal">1059</span>
+<span class="normal">1060</span>
+<span class="normal">1061</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">ewe_detritus_fate</span><span class="p">(</span><span class="n">model</span><span class="p">:</span> <span class="n">Rpath</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">EweDetritusFate</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Route detritus between pools as EwE6's Ecopath does.</span>
 
 <span class="sd">    EwE (cEcoPathModel.CalcFateOfDetritus and CalcBAofDetritus, vb 619-668)</span>
