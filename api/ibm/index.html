@@ -8941,9 +8941,7 @@ temporal overlap between hatching and zooplankton peak abundance.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>pypath/ibm/reproduction.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">39</span>
-<span class="normal">40</span>
-<span class="normal">41</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">41</span>
 <span class="normal">42</span>
 <span class="normal">43</span>
 <span class="normal">44</span>
@@ -8976,7 +8974,9 @@ temporal overlap between hatching and zooplankton peak abundance.</p>
 <span class="normal">71</span>
 <span class="normal">72</span>
 <span class="normal">73</span>
-<span class="normal">74</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+<span class="normal">74</span>
+<span class="normal">75</span>
+<span class="normal">76</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">ReproductionParams</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Parameters for stochastic reproduction and larval survival.</span>
 
@@ -9131,9 +9131,7 @@ temporal overlap between hatching and zooplankton peak abundance.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/reproduction.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">77</span>
-<span class="normal">78</span>
-<span class="normal">79</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">79</span>
 <span class="normal">80</span>
 <span class="normal">81</span>
 <span class="normal">82</span>
@@ -9150,7 +9148,9 @@ temporal overlap between hatching and zooplankton peak abundance.</p>
 <span class="normal">93</span>
 <span class="normal">94</span>
 <span class="normal">95</span>
-<span class="normal">96</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">calculate_fecundity</span><span class="p">(</span><span class="n">weight</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">params</span><span class="p">:</span> <span class="n">ReproductionParams</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="normal">96</span>
+<span class="normal">97</span>
+<span class="normal">98</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">calculate_fecundity</span><span class="p">(</span><span class="n">weight</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">params</span><span class="p">:</span> <span class="n">ReproductionParams</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Calculate egg production for a single female of a given weight.</span>
 
 <span class="sd">    Uses a power-law relationship: ``eggs = coefficient * weight ^ exponent``.</span>
@@ -9289,9 +9289,7 @@ spawning and the zooplankton peak:</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/reproduction.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 99</span>
-<span class="normal">100</span>
-<span class="normal">101</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">101</span>
 <span class="normal">102</span>
 <span class="normal">103</span>
 <span class="normal">104</span>
@@ -9317,7 +9315,9 @@ spawning and the zooplankton peak:</p>
 <span class="normal">124</span>
 <span class="normal">125</span>
 <span class="normal">126</span>
-<span class="normal">127</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">larval_survival_probability</span><span class="p">(</span>
+<span class="normal">127</span>
+<span class="normal">128</span>
+<span class="normal">129</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">larval_survival_probability</span><span class="p">(</span>
     <span class="n">spawn_day</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="n">zoo_peak_day</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="n">params</span><span class="p">:</span> <span class="n">ReproductionParams</span><span class="p">,</span>
@@ -9469,9 +9469,7 @@ Returns 0.0 if spawning conditions are not met.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/reproduction.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">130</span>
-<span class="normal">131</span>
-<span class="normal">132</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">132</span>
 <span class="normal">133</span>
 <span class="normal">134</span>
 <span class="normal">135</span>
@@ -9507,7 +9505,9 @@ Returns 0.0 if spawning conditions are not met.</p>
 <span class="normal">165</span>
 <span class="normal">166</span>
 <span class="normal">167</span>
-<span class="normal">168</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">spawn</span><span class="p">(</span>
+<span class="normal">168</span>
+<span class="normal">169</span>
+<span class="normal">170</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">spawn</span><span class="p">(</span>
     <span class="n">individual</span><span class="p">:</span> <span class="n">SuperIndividual</span><span class="p">,</span>
     <span class="n">temperature</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="n">params</span><span class="p">:</span> <span class="n">ReproductionParams</span><span class="p">,</span>
@@ -9560,7 +9560,7 @@ Returns 0.0 if spawning conditions are not met.</p>
 
 
 <a href="#pypath.ibm.reproduction.create_recruits" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">create_recruits</span><span class="p">(</span><span class="n">total_eggs</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">spawn_day</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">zoo_peak_day</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">patch_idx</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">next_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">params</span><span class="p">:</span> <span class="n">ReproductionParams</span><span class="p">,</span> <span class="n">n_super_individuals</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">List</span><span class="p">[</span><span class="n">SuperIndividual</span><span class="p">]</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">create_recruits</span><span class="p">(</span><span class="n">total_eggs</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">spawn_day</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">zoo_peak_day</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">patch_idx</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">next_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">params</span><span class="p">:</span> <span class="n">ReproductionParams</span><span class="p">,</span> <span class="n">n_super_individuals</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span> <span class="n">rng</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Generator</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">List</span><span class="p">[</span><span class="n">SuperIndividual</span><span class="p">]</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -9700,6 +9700,24 @@ objects.</p>
                   <code>1</code>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>rng</code>
+            </td>
+            <td>
+                  <code>Generator</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The generator each recruit's sex is drawn from. An IBM passes its
+own, so that a seeded run gives the same recruits every time.
+Without one the sex comes from Python's global <code>random</code>.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -9734,9 +9752,7 @@ objects.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/ibm/reproduction.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">171</span>
-<span class="normal">172</span>
-<span class="normal">173</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">173</span>
 <span class="normal">174</span>
 <span class="normal">175</span>
 <span class="normal">176</span>
@@ -9795,7 +9811,18 @@ objects.</p>
 <span class="normal">229</span>
 <span class="normal">230</span>
 <span class="normal">231</span>
-<span class="normal">232</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_recruits</span><span class="p">(</span>
+<span class="normal">232</span>
+<span class="normal">233</span>
+<span class="normal">234</span>
+<span class="normal">235</span>
+<span class="normal">236</span>
+<span class="normal">237</span>
+<span class="normal">238</span>
+<span class="normal">239</span>
+<span class="normal">240</span>
+<span class="normal">241</span>
+<span class="normal">242</span>
+<span class="normal">243</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_recruits</span><span class="p">(</span>
     <span class="n">total_eggs</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="n">spawn_day</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="n">zoo_peak_day</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
@@ -9803,6 +9830,7 @@ objects.</p>
     <span class="n">next_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">params</span><span class="p">:</span> <span class="n">ReproductionParams</span><span class="p">,</span>
     <span class="n">n_super_individuals</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
+    <span class="n">rng</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">Generator</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">List</span><span class="p">[</span><span class="n">SuperIndividual</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Create new super-individual recruits from surviving larvae.</span>
 
@@ -9827,6 +9855,10 @@ objects.</p>
 <span class="sd">        Reproduction parameters.</span>
 <span class="sd">    n_super_individuals : int, optional</span>
 <span class="sd">        Number of super-individuals to create (default 1).</span>
+<span class="sd">    rng : numpy.random.Generator, optional</span>
+<span class="sd">        The generator each recruit's sex is drawn from. An IBM passes its</span>
+<span class="sd">        own, so that a seeded run gives the same recruits every time.</span>
+<span class="sd">        Without one the sex comes from Python's global ``random``.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
@@ -9840,6 +9872,10 @@ objects.</p>
         <span class="k">return</span> <span class="p">[]</span>
 
     <span class="n">n_per_si</span> <span class="o">=</span> <span class="n">n_survivors</span> <span class="o">/</span> <span class="n">n_super_individuals</span>
+    <span class="k">if</span> <span class="n">rng</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">sexes</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">integers</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">n_super_individuals</span><span class="p">)</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">sexes</span> <span class="o">=</span> <span class="p">[</span><span class="n">random</span><span class="o">.</span><span class="n">choice</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n_super_individuals</span><span class="p">)]</span>
 
     <span class="n">recruits</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">SuperIndividual</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n_super_individuals</span><span class="p">):</span>
@@ -9852,7 +9888,7 @@ objects.</p>
             <span class="n">energy_reserve</span><span class="o">=</span><span class="n">params</span><span class="o">.</span><span class="n">recruit_weight</span> <span class="o">*</span> <span class="mf">0.1</span><span class="p">,</span>
             <span class="n">patch_idx</span><span class="o">=</span><span class="n">patch_idx</span><span class="p">,</span>
             <span class="n">is_mature</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-            <span class="n">sex</span><span class="o">=</span><span class="n">random</span><span class="o">.</span><span class="n">choice</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]),</span>
+            <span class="n">sex</span><span class="o">=</span><span class="n">sexes</span><span class="p">[</span><span class="n">i</span><span class="p">],</span>
         <span class="p">)</span>
         <span class="n">recruits</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">recruit</span><span class="p">)</span>
 
@@ -14851,7 +14887,8 @@ representing Osmerus eperlanus.</p>
 <span class="normal">1177</span>
 <span class="normal">1178</span>
 <span class="normal">1179</span>
-<span class="normal">1180</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SmeltIBM</span><span class="p">(</span><span class="n">IBMGroup</span><span class="p">):</span>
+<span class="normal">1180</span>
+<span class="normal">1181</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">SmeltIBM</span><span class="p">(</span><span class="n">IBMGroup</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Concrete IBM group implementation for Baltic smelt.</span>
 
 <span class="sd">    Orchestrates bioenergetics, predation, foraging, and reproduction</span>
@@ -15615,6 +15652,7 @@ representing Osmerus eperlanus.</p>
                         <span class="n">next_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_next_id</span><span class="p">,</span>
                         <span class="n">params</span><span class="o">=</span><span class="n">sp</span><span class="o">.</span><span class="n">reproduction</span><span class="p">,</span>
                         <span class="n">n_super_individuals</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+                        <span class="n">rng</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_rng</span><span class="p">,</span>
                     <span class="p">)</span>
                     <span class="bp">self</span><span class="o">.</span><span class="n">_next_id</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">new_recruits</span><span class="p">)</span>
                     <span class="n">recruits</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">new_recruits</span><span class="p">)</span>
@@ -16986,7 +17024,8 @@ per prey group.</p>
 <span class="normal">1177</span>
 <span class="normal">1178</span>
 <span class="normal">1179</span>
-<span class="normal">1180</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_step</span><span class="p">(</span>
+<span class="normal">1180</span>
+<span class="normal">1181</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_step</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">prey_available</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
     <span class="n">predation_pressure</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
@@ -17462,6 +17501,7 @@ per prey group.</p>
                     <span class="n">next_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_next_id</span><span class="p">,</span>
                     <span class="n">params</span><span class="o">=</span><span class="n">sp</span><span class="o">.</span><span class="n">reproduction</span><span class="p">,</span>
                     <span class="n">n_super_individuals</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+                    <span class="n">rng</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_rng</span><span class="p">,</span>
                 <span class="p">)</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">_next_id</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">new_recruits</span><span class="p">)</span>
                 <span class="n">recruits</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">new_recruits</span><span class="p">)</span>

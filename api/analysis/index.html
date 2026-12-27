@@ -4578,7 +4578,13 @@ Ecosim-Ecospace management experiments.</p>
 <span class="normal">141</span>
 <span class="normal">142</span>
 <span class="normal">143</span>
-<span class="normal">144</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ScenarioOptimizer</span><span class="p">:</span>
+<span class="normal">144</span>
+<span class="normal">145</span>
+<span class="normal">146</span>
+<span class="normal">147</span>
+<span class="normal">148</span>
+<span class="normal">149</span>
+<span class="normal">150</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ScenarioOptimizer</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Multi-objective scenario optimizer with risk-aware ranking."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
@@ -4608,6 +4614,12 @@ Ecosim-Ecospace management experiments.</p>
 
         <span class="k">for</span> <span class="n">obj</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">objectives</span><span class="p">:</span>
             <span class="n">value</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">values</span><span class="p">[</span><span class="n">obj</span><span class="o">.</span><span class="n">name</span><span class="p">])</span>
+            <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">value</span><span class="p">):</span>
+                <span class="c1"># NaN can be neither ranked nor held against a bound</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"Objective '</span><span class="si">{</span><span class="n">obj</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">' is not a number for candidate "</span>
+                    <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">candidate</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">': the evaluator has no figure for it"</span>
+                <span class="p">)</span>
             <span class="k">if</span> <span class="n">obj</span><span class="o">.</span><span class="n">min_value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">value</span> <span class="o">&lt;</span> <span class="n">obj</span><span class="o">.</span><span class="n">min_value</span><span class="p">:</span>
                 <span class="n">feasible</span> <span class="o">=</span> <span class="kc">False</span>
             <span class="k">if</span> <span class="n">obj</span><span class="o">.</span><span class="n">max_value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">value</span> <span class="o">&gt;</span> <span class="n">obj</span><span class="o">.</span><span class="n">max_value</span><span class="p">:</span>
@@ -4725,7 +4737,13 @@ Ecosim-Ecospace management experiments.</p>
 <span class="normal">109</span>
 <span class="normal">110</span>
 <span class="normal">111</span>
-<span class="normal">112</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">evaluate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">candidate</span><span class="p">:</span> <span class="n">ScenarioCandidate</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ScenarioScore</span><span class="p">:</span>
+<span class="normal">112</span>
+<span class="normal">113</span>
+<span class="normal">114</span>
+<span class="normal">115</span>
+<span class="normal">116</span>
+<span class="normal">117</span>
+<span class="normal">118</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">evaluate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">candidate</span><span class="p">:</span> <span class="n">ScenarioCandidate</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ScenarioScore</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Evaluate one candidate scenario."""</span>
     <span class="n">values</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">evaluator</span><span class="p">(</span><span class="n">candidate</span><span class="p">)</span>
     <span class="n">missing</span> <span class="o">=</span> <span class="p">[</span><span class="n">obj</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">obj</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">objectives</span> <span class="k">if</span> <span class="n">obj</span><span class="o">.</span><span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">values</span><span class="p">]</span>
@@ -4737,6 +4755,12 @@ Ecosim-Ecospace management experiments.</p>
 
     <span class="k">for</span> <span class="n">obj</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">objectives</span><span class="p">:</span>
         <span class="n">value</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">values</span><span class="p">[</span><span class="n">obj</span><span class="o">.</span><span class="n">name</span><span class="p">])</span>
+        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">value</span><span class="p">):</span>
+            <span class="c1"># NaN can be neither ranked nor held against a bound</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"Objective '</span><span class="si">{</span><span class="n">obj</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">' is not a number for candidate "</span>
+                <span class="sa">f</span><span class="s2">"'</span><span class="si">{</span><span class="n">candidate</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">': the evaluator has no figure for it"</span>
+            <span class="p">)</span>
         <span class="k">if</span> <span class="n">obj</span><span class="o">.</span><span class="n">min_value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">value</span> <span class="o">&lt;</span> <span class="n">obj</span><span class="o">.</span><span class="n">min_value</span><span class="p">:</span>
             <span class="n">feasible</span> <span class="o">=</span> <span class="kc">False</span>
         <span class="k">if</span> <span class="n">obj</span><span class="o">.</span><span class="n">max_value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">value</span> <span class="o">&gt;</span> <span class="n">obj</span><span class="o">.</span><span class="n">max_value</span><span class="p">:</span>
@@ -4781,12 +4805,12 @@ Ecosim-Ecospace management experiments.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/analysis/scenario_optimizer.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">114</span>
-<span class="normal">115</span>
-<span class="normal">116</span>
-<span class="normal">117</span>
-<span class="normal">118</span>
-<span class="normal">119</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rank</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">candidates</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">ScenarioCandidate</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">ScenarioScore</span><span class="p">]:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">120</span>
+<span class="normal">121</span>
+<span class="normal">122</span>
+<span class="normal">123</span>
+<span class="normal">124</span>
+<span class="normal">125</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rank</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">candidates</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">ScenarioCandidate</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">ScenarioScore</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Evaluate and rank candidates by aggregate score, then risk."""</span>
     <span class="n">scores</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">candidates</span><span class="p">]</span>
     <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span>
@@ -4816,13 +4840,7 @@ Ecosim-Ecospace management experiments.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/analysis/scenario_optimizer.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">121</span>
-<span class="normal">122</span>
-<span class="normal">123</span>
-<span class="normal">124</span>
-<span class="normal">125</span>
-<span class="normal">126</span>
-<span class="normal">127</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">127</span>
 <span class="normal">128</span>
 <span class="normal">129</span>
 <span class="normal">130</span>
@@ -4839,7 +4857,13 @@ Ecosim-Ecospace management experiments.</p>
 <span class="normal">141</span>
 <span class="normal">142</span>
 <span class="normal">143</span>
-<span class="normal">144</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">optimize_grid</span><span class="p">(</span>
+<span class="normal">144</span>
+<span class="normal">145</span>
+<span class="normal">146</span>
+<span class="normal">147</span>
+<span class="normal">148</span>
+<span class="normal">149</span>
+<span class="normal">150</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">optimize_grid</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">control_grid</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">float</span><span class="p">]],</span>
     <span class="o">*</span><span class="p">,</span>
@@ -4895,17 +4919,18 @@ Ecosim-Ecospace management experiments.</p>
 <p>The default control semantics are:
 - <code>effort_scale</code>: multiply all fleet effort values.
 - <code>vulnerability_scale</code>: scale non-zero vulnerability entries.</p>
+<p>The evaluator returns <code>final_biomass</code> and <code>mean_biomass</code>, the summed
+biomass of the living groups at the end of the run and on average over
+its months, and <code>collapse_risk</code>, the share of the living groups that
+end below <code>collapse_threshold</code> of their start. Detritus pools and
+fleets are in none of the three. <code>catch_total</code> is NaN: a run on a grid
+computes no catch (open in docs/parity/deviations.md, row B5), and
+<code>ScenarioOptimizer</code> refuses an objective that is NaN.</p>
 
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/analysis/scenario_optimizer.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">147</span>
-<span class="normal">148</span>
-<span class="normal">149</span>
-<span class="normal">150</span>
-<span class="normal">151</span>
-<span class="normal">152</span>
-<span class="normal">153</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">153</span>
 <span class="normal">154</span>
 <span class="normal">155</span>
 <span class="normal">156</span>
@@ -4954,7 +4979,24 @@ Ecosim-Ecospace management experiments.</p>
 <span class="normal">199</span>
 <span class="normal">200</span>
 <span class="normal">201</span>
-<span class="normal">202</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_spatial_management_evaluator</span><span class="p">(</span>
+<span class="normal">202</span>
+<span class="normal">203</span>
+<span class="normal">204</span>
+<span class="normal">205</span>
+<span class="normal">206</span>
+<span class="normal">207</span>
+<span class="normal">208</span>
+<span class="normal">209</span>
+<span class="normal">210</span>
+<span class="normal">211</span>
+<span class="normal">212</span>
+<span class="normal">213</span>
+<span class="normal">214</span>
+<span class="normal">215</span>
+<span class="normal">216</span>
+<span class="normal">217</span>
+<span class="normal">218</span>
+<span class="normal">219</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_spatial_management_evaluator</span><span class="p">(</span>
     <span class="n">base_scenario</span><span class="p">,</span>
     <span class="n">ecospace</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
@@ -4967,6 +5009,14 @@ Ecosim-Ecospace management experiments.</p>
 <span class="sd">    The default control semantics are:</span>
 <span class="sd">    - ``effort_scale``: multiply all fleet effort values.</span>
 <span class="sd">    - ``vulnerability_scale``: scale non-zero vulnerability entries.</span>
+
+<span class="sd">    The evaluator returns ``final_biomass`` and ``mean_biomass``, the summed</span>
+<span class="sd">    biomass of the living groups at the end of the run and on average over</span>
+<span class="sd">    its months, and ``collapse_risk``, the share of the living groups that</span>
+<span class="sd">    end below ``collapse_threshold`` of their start. Detritus pools and</span>
+<span class="sd">    fleets are in none of the three. ``catch_total`` is NaN: a run on a grid</span>
+<span class="sd">    computes no catch (open in docs/parity/deviations.md, row B5), and</span>
+<span class="sd">    ``ScenarioOptimizer`` refuses an objective that is NaN.</span>
 <span class="sd">    """</span>
 
     <span class="kn">from</span><span class="w"> </span><span class="nn">pypath.spatial.integration</span><span class="w"> </span><span class="kn">import</span> <span class="n">rsim_run_spatial</span>
@@ -4989,9 +5039,11 @@ Ecosim-Ecospace management experiments.</p>
 
         <span class="n">result</span> <span class="o">=</span> <span class="n">rsim_run_spatial</span><span class="p">(</span><span class="n">scenario_copy</span><span class="p">,</span> <span class="n">ecospace</span><span class="o">=</span><span class="n">ecospace_copy</span><span class="p">,</span> <span class="n">years</span><span class="o">=</span><span class="n">years</span><span class="p">)</span>
 
-        <span class="c1"># Group 0 is "Outside".</span>
-        <span class="n">start</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">out_Biomass</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">:]</span>
-        <span class="n">final</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">out_Biomass</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">:]</span>
+        <span class="c1"># Column 0 is "Outside"; the detritus pools and the fleets follow</span>
+        <span class="c1"># the living groups and are not biomass that can collapse.</span>
+        <span class="n">living</span> <span class="o">=</span> <span class="nb">slice</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">base_scenario</span><span class="o">.</span><span class="n">params</span><span class="o">.</span><span class="n">NUM_LIVING</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="n">start</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">out_Biomass</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="n">living</span><span class="p">]</span>
+        <span class="n">final</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">out_Biomass</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">living</span><span class="p">]</span>
 
         <span class="n">safe_start</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">start</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">start</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
         <span class="n">ratio</span> <span class="o">=</span> <span class="n">final</span> <span class="o">/</span> <span class="n">safe_start</span>
@@ -4999,8 +5051,9 @@ Ecosim-Ecospace management experiments.</p>
 
         <span class="n">collapse_risk</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">ratio</span> <span class="o">&lt;</span> <span class="n">collapse_threshold</span><span class="p">))</span>
         <span class="n">final_total</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">final</span><span class="p">))</span>
-        <span class="n">mean_total</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">out_Biomass</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">:]</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)))</span>
-        <span class="n">catch_total</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">annual_Catch</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">:]))</span>
+        <span class="n">mean_total</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">out_Biomass</span><span class="p">[:,</span> <span class="n">living</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)))</span>
+        <span class="c1"># a grid run's catch tables are empty: no figure, not a zero</span>
+        <span class="n">catch_total</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">)</span>
 
         <span class="k">return</span> <span class="p">{</span>
             <span class="s2">"final_biomass"</span><span class="p">:</span> <span class="n">final_total</span><span class="p">,</span>

@@ -6541,7 +6541,17 @@ environmental layers.</p>
 <span class="normal">243</span>
 <span class="normal">244</span>
 <span class="normal">245</span>
-<span class="normal">246</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+<span class="normal">246</span>
+<span class="normal">247</span>
+<span class="normal">248</span>
+<span class="normal">249</span>
+<span class="normal">250</span>
+<span class="normal">251</span>
+<span class="normal">252</span>
+<span class="normal">253</span>
+<span class="normal">254</span>
+<span class="normal">255</span>
+<span class="normal">256</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">EcospaceGrid</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Spatial grid configuration using irregular polygons.</span>
 
@@ -6702,9 +6712,16 @@ environmental layers.</p>
 
     <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">from_regular_grid</span><span class="p">(</span>
-        <span class="bp">cls</span><span class="p">,</span> <span class="n">bounds</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span> <span class="n">nx</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">ny</span><span class="p">:</span> <span class="nb">int</span>
+        <span class="bp">cls</span><span class="p">,</span>
+        <span class="n">bounds</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span>
+        <span class="n">nx</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+        <span class="n">ny</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">planar</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">EcospaceGrid</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Create regular rectangular grid (for testing).</span>
+<span class="w">        </span><span class="sd">"""Create a regular rectangular grid of equal cells.</span>
+
+<span class="sd">        See :func:`pypath.spatial.gis_utils.create_regular_grid`.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
@@ -6714,6 +6731,9 @@ environmental layers.</p>
 <span class="sd">            Number of grid cells in x direction</span>
 <span class="sd">        ny : int</span>
 <span class="sd">            Number of grid cells in y direction</span>
+<span class="sd">        planar : bool</span>
+<span class="sd">            Count 111 km to a unit both ways (a schematic lattice) instead</span>
+<span class="sd">            of reading the bounds as longitude and latitude</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
@@ -6721,7 +6741,7 @@ environmental layers.</p>
 <span class="sd">        """</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">pypath.spatial.gis_utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_regular_grid</span>
 
-        <span class="k">return</span> <span class="n">create_regular_grid</span><span class="p">(</span><span class="n">bounds</span><span class="p">,</span> <span class="n">nx</span><span class="p">,</span> <span class="n">ny</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">create_regular_grid</span><span class="p">(</span><span class="n">bounds</span><span class="p">,</span> <span class="n">nx</span><span class="p">,</span> <span class="n">ny</span><span class="p">,</span> <span class="n">planar</span><span class="o">=</span><span class="n">planar</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">get_neighbors</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">patch_idx</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Get indices of neighboring patches.</span>
@@ -6878,12 +6898,13 @@ environmental layers.</p>
   </span>
 
 <a href="#pypath.spatial.ecospace_params.EcospaceGrid.from_regular_grid" class="headerlink" title="Permanent link">&para;</a></h5>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">from_regular_grid</span><span class="p">(</span><span class="n">bounds</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span> <span class="n">nx</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">ny</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">EcospaceGrid</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">from_regular_grid</span><span class="p">(</span><span class="n">bounds</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span> <span class="n">nx</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">ny</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">planar</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">EcospaceGrid</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
-        <p>Create regular rectangular grid (for testing).</p>
+        <p>Create a regular rectangular grid of equal cells.</p>
+<p>See :func:<code>pypath.spatial.gis_utils.create_regular_grid</code>.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -6945,6 +6966,23 @@ environmental layers.</p>
                 <em>required</em>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>planar</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Count 111 km to a unit both ways (a schematic lattice) instead
+of reading the bounds as longitude and latitude</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -7000,11 +7038,28 @@ environmental layers.</p>
 <span class="normal">212</span>
 <span class="normal">213</span>
 <span class="normal">214</span>
-<span class="normal">215</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="normal">215</span>
+<span class="normal">216</span>
+<span class="normal">217</span>
+<span class="normal">218</span>
+<span class="normal">219</span>
+<span class="normal">220</span>
+<span class="normal">221</span>
+<span class="normal">222</span>
+<span class="normal">223</span>
+<span class="normal">224</span>
+<span class="normal">225</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">from_regular_grid</span><span class="p">(</span>
-    <span class="bp">cls</span><span class="p">,</span> <span class="n">bounds</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span> <span class="n">nx</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">ny</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="bp">cls</span><span class="p">,</span>
+    <span class="n">bounds</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span>
+    <span class="n">nx</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+    <span class="n">ny</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">planar</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">EcospaceGrid</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Create regular rectangular grid (for testing).</span>
+<span class="w">    </span><span class="sd">"""Create a regular rectangular grid of equal cells.</span>
+
+<span class="sd">    See :func:`pypath.spatial.gis_utils.create_regular_grid`.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -7014,6 +7069,9 @@ environmental layers.</p>
 <span class="sd">        Number of grid cells in x direction</span>
 <span class="sd">    ny : int</span>
 <span class="sd">        Number of grid cells in y direction</span>
+<span class="sd">    planar : bool</span>
+<span class="sd">        Count 111 km to a unit both ways (a schematic lattice) instead</span>
+<span class="sd">        of reading the bounds as longitude and latitude</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
@@ -7021,7 +7079,7 @@ environmental layers.</p>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">pypath.spatial.gis_utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_regular_grid</span>
 
-    <span class="k">return</span> <span class="n">create_regular_grid</span><span class="p">(</span><span class="n">bounds</span><span class="p">,</span> <span class="n">nx</span><span class="p">,</span> <span class="n">ny</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">create_regular_grid</span><span class="p">(</span><span class="n">bounds</span><span class="p">,</span> <span class="n">nx</span><span class="p">,</span> <span class="n">ny</span><span class="p">,</span> <span class="n">planar</span><span class="o">=</span><span class="n">planar</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -7549,21 +7607,21 @@ coordinate can be a longitude and latitude.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/spatial/ecospace_params.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">232</span>
-<span class="normal">233</span>
-<span class="normal">234</span>
-<span class="normal">235</span>
-<span class="normal">236</span>
-<span class="normal">237</span>
-<span class="normal">238</span>
-<span class="normal">239</span>
-<span class="normal">240</span>
-<span class="normal">241</span>
-<span class="normal">242</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">242</span>
 <span class="normal">243</span>
 <span class="normal">244</span>
 <span class="normal">245</span>
-<span class="normal">246</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_edge_length</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">patch_i</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">patch_j</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="normal">246</span>
+<span class="normal">247</span>
+<span class="normal">248</span>
+<span class="normal">249</span>
+<span class="normal">250</span>
+<span class="normal">251</span>
+<span class="normal">252</span>
+<span class="normal">253</span>
+<span class="normal">254</span>
+<span class="normal">255</span>
+<span class="normal">256</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_edge_length</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">patch_i</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">patch_j</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Get border length between two patches.</span>
 
 <span class="sd">    Parameters</span>
@@ -7656,20 +7714,20 @@ coordinate can be a longitude and latitude.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/spatial/ecospace_params.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">217</span>
-<span class="normal">218</span>
-<span class="normal">219</span>
-<span class="normal">220</span>
-<span class="normal">221</span>
-<span class="normal">222</span>
-<span class="normal">223</span>
-<span class="normal">224</span>
-<span class="normal">225</span>
-<span class="normal">226</span>
-<span class="normal">227</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">227</span>
 <span class="normal">228</span>
 <span class="normal">229</span>
-<span class="normal">230</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_neighbors</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">patch_idx</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="normal">230</span>
+<span class="normal">231</span>
+<span class="normal">232</span>
+<span class="normal">233</span>
+<span class="normal">234</span>
+<span class="normal">235</span>
+<span class="normal">236</span>
+<span class="normal">237</span>
+<span class="normal">238</span>
+<span class="normal">239</span>
+<span class="normal">240</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_neighbors</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">patch_idx</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Get indices of neighboring patches.</span>
 
 <span class="sd">    Parameters</span>
@@ -7950,17 +8008,7 @@ Ecosim for a model whose detritus pools pass to each other.</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>pypath/spatial/ecospace_params.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">398</span>
-<span class="normal">399</span>
-<span class="normal">400</span>
-<span class="normal">401</span>
-<span class="normal">402</span>
-<span class="normal">403</span>
-<span class="normal">404</span>
-<span class="normal">405</span>
-<span class="normal">406</span>
-<span class="normal">407</span>
-<span class="normal">408</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">408</span>
 <span class="normal">409</span>
 <span class="normal">410</span>
 <span class="normal">411</span>
@@ -8163,7 +8211,17 @@ Ecosim for a model whose detritus pools pass to each other.</p>
 <span class="normal">608</span>
 <span class="normal">609</span>
 <span class="normal">610</span>
-<span class="normal">611</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+<span class="normal">611</span>
+<span class="normal">612</span>
+<span class="normal">613</span>
+<span class="normal">614</span>
+<span class="normal">615</span>
+<span class="normal">616</span>
+<span class="normal">617</span>
+<span class="normal">618</span>
+<span class="normal">619</span>
+<span class="normal">620</span>
+<span class="normal">621</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">EcospaceParams</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Spatial parameters for ECOSPACE simulation.</span>
 
@@ -8411,17 +8469,7 @@ Ecosim for a model whose detritus pools pass to each other.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/spatial/ecospace_params.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">543</span>
-<span class="normal">544</span>
-<span class="normal">545</span>
-<span class="normal">546</span>
-<span class="normal">547</span>
-<span class="normal">548</span>
-<span class="normal">549</span>
-<span class="normal">550</span>
-<span class="normal">551</span>
-<span class="normal">552</span>
-<span class="normal">553</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">553</span>
 <span class="normal">554</span>
 <span class="normal">555</span>
 <span class="normal">556</span>
@@ -8479,7 +8527,17 @@ Ecosim for a model whose detritus pools pass to each other.</p>
 <span class="normal">608</span>
 <span class="normal">609</span>
 <span class="normal">610</span>
-<span class="normal">611</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="normal">611</span>
+<span class="normal">612</span>
+<span class="normal">613</span>
+<span class="normal">614</span>
+<span class="normal">615</span>
+<span class="normal">616</span>
+<span class="normal">617</span>
+<span class="normal">618</span>
+<span class="normal">619</span>
+<span class="normal">620</span>
+<span class="normal">621</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Validate spatial parameters."""</span>
     <span class="n">n_patches</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">grid</span><span class="o">.</span><span class="n">n_patches</span>
 
@@ -8601,17 +8659,7 @@ dispersal). With <code>n_groups</code> rows already, <code>self</code> is return
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/spatial/ecospace_params.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">504</span>
-<span class="normal">505</span>
-<span class="normal">506</span>
-<span class="normal">507</span>
-<span class="normal">508</span>
-<span class="normal">509</span>
-<span class="normal">510</span>
-<span class="normal">511</span>
-<span class="normal">512</span>
-<span class="normal">513</span>
-<span class="normal">514</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">514</span>
 <span class="normal">515</span>
 <span class="normal">516</span>
 <span class="normal">517</span>
@@ -8638,7 +8686,17 @@ dispersal). With <code>n_groups</code> rows already, <code>self</code> is return
 <span class="normal">538</span>
 <span class="normal">539</span>
 <span class="normal">540</span>
-<span class="normal">541</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">with_group_rows</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">n_groups</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"EcospaceParams"</span><span class="p">:</span>
+<span class="normal">541</span>
+<span class="normal">542</span>
+<span class="normal">543</span>
+<span class="normal">544</span>
+<span class="normal">545</span>
+<span class="normal">546</span>
+<span class="normal">547</span>
+<span class="normal">548</span>
+<span class="normal">549</span>
+<span class="normal">550</span>
+<span class="normal">551</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">with_group_rows</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">n_groups</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"EcospaceParams"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""A copy with one row per Ecosim group, fleets included.</span>
 
 <span class="sd">    A run needs a row for every group of the scenario: living, detritus</span>
@@ -8810,17 +8868,7 @@ Groups not in this list will use model-calculated dispersal</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>pypath/spatial/ecospace_params.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">249</span>
-<span class="normal">250</span>
-<span class="normal">251</span>
-<span class="normal">252</span>
-<span class="normal">253</span>
-<span class="normal">254</span>
-<span class="normal">255</span>
-<span class="normal">256</span>
-<span class="normal">257</span>
-<span class="normal">258</span>
-<span class="normal">259</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">259</span>
 <span class="normal">260</span>
 <span class="normal">261</span>
 <span class="normal">262</span>
@@ -8956,7 +9004,17 @@ Groups not in this list will use model-calculated dispersal</p>
 <span class="normal">392</span>
 <span class="normal">393</span>
 <span class="normal">394</span>
-<span class="normal">395</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+<span class="normal">395</span>
+<span class="normal">396</span>
+<span class="normal">397</span>
+<span class="normal">398</span>
+<span class="normal">399</span>
+<span class="normal">400</span>
+<span class="normal">401</span>
+<span class="normal">402</span>
+<span class="normal">403</span>
+<span class="normal">404</span>
+<span class="normal">405</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">ExternalFluxTimeseries</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Externally generated flux timeseries from ocean models.</span>
 
@@ -9137,17 +9195,7 @@ Groups not in this list will use model-calculated dispersal</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/spatial/ecospace_params.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">287</span>
-<span class="normal">288</span>
-<span class="normal">289</span>
-<span class="normal">290</span>
-<span class="normal">291</span>
-<span class="normal">292</span>
-<span class="normal">293</span>
-<span class="normal">294</span>
-<span class="normal">295</span>
-<span class="normal">296</span>
-<span class="normal">297</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">297</span>
 <span class="normal">298</span>
 <span class="normal">299</span>
 <span class="normal">300</span>
@@ -9158,7 +9206,17 @@ Groups not in this list will use model-calculated dispersal</p>
 <span class="normal">305</span>
 <span class="normal">306</span>
 <span class="normal">307</span>
-<span class="normal">308</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="normal">308</span>
+<span class="normal">309</span>
+<span class="normal">310</span>
+<span class="normal">311</span>
+<span class="normal">312</span>
+<span class="normal">313</span>
+<span class="normal">314</span>
+<span class="normal">315</span>
+<span class="normal">316</span>
+<span class="normal">317</span>
+<span class="normal">318</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Validate external flux data."""</span>
     <span class="c1"># Check that times are sorted</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">diff</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">times</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">):</span>
@@ -9315,17 +9373,7 @@ Groups not in this list will use model-calculated dispersal</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/spatial/ecospace_params.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">366</span>
-<span class="normal">367</span>
-<span class="normal">368</span>
-<span class="normal">369</span>
-<span class="normal">370</span>
-<span class="normal">371</span>
-<span class="normal">372</span>
-<span class="normal">373</span>
-<span class="normal">374</span>
-<span class="normal">375</span>
-<span class="normal">376</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">376</span>
 <span class="normal">377</span>
 <span class="normal">378</span>
 <span class="normal">379</span>
@@ -9344,7 +9392,17 @@ Groups not in this list will use model-calculated dispersal</p>
 <span class="normal">392</span>
 <span class="normal">393</span>
 <span class="normal">394</span>
-<span class="normal">395</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+<span class="normal">395</span>
+<span class="normal">396</span>
+<span class="normal">397</span>
+<span class="normal">398</span>
+<span class="normal">399</span>
+<span class="normal">400</span>
+<span class="normal">401</span>
+<span class="normal">402</span>
+<span class="normal">403</span>
+<span class="normal">404</span>
+<span class="normal">405</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">from_netcdf</span><span class="p">(</span>
     <span class="bp">cls</span><span class="p">,</span>
     <span class="n">filepath</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -9469,17 +9527,7 @@ flux[p, q] = flux from patch p to patch q</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/spatial/ecospace_params.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">310</span>
-<span class="normal">311</span>
-<span class="normal">312</span>
-<span class="normal">313</span>
-<span class="normal">314</span>
-<span class="normal">315</span>
-<span class="normal">316</span>
-<span class="normal">317</span>
-<span class="normal">318</span>
-<span class="normal">319</span>
-<span class="normal">320</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">320</span>
 <span class="normal">321</span>
 <span class="normal">322</span>
 <span class="normal">323</span>
@@ -9523,7 +9571,17 @@ flux[p, q] = flux from patch p to patch q</p>
 <span class="normal">361</span>
 <span class="normal">362</span>
 <span class="normal">363</span>
-<span class="normal">364</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_flux_at_time</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">t</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">group_idx</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="normal">364</span>
+<span class="normal">365</span>
+<span class="normal">366</span>
+<span class="normal">367</span>
+<span class="normal">368</span>
+<span class="normal">369</span>
+<span class="normal">370</span>
+<span class="normal">371</span>
+<span class="normal">372</span>
+<span class="normal">373</span>
+<span class="normal">374</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_flux_at_time</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">t</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">group_idx</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Get flux matrix at given time for group.</span>
 
 <span class="sd">    Parameters</span>
@@ -9670,17 +9728,7 @@ Index 0 = "Outside" (detritus, patch-invariant)</p>
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>pypath/spatial/ecospace_params.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">614</span>
-<span class="normal">615</span>
-<span class="normal">616</span>
-<span class="normal">617</span>
-<span class="normal">618</span>
-<span class="normal">619</span>
-<span class="normal">620</span>
-<span class="normal">621</span>
-<span class="normal">622</span>
-<span class="normal">623</span>
-<span class="normal">624</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">624</span>
 <span class="normal">625</span>
 <span class="normal">626</span>
 <span class="normal">627</span>
@@ -9712,7 +9760,17 @@ Index 0 = "Outside" (detritus, patch-invariant)</p>
 <span class="normal">653</span>
 <span class="normal">654</span>
 <span class="normal">655</span>
-<span class="normal">656</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+<span class="normal">656</span>
+<span class="normal">657</span>
+<span class="normal">658</span>
+<span class="normal">659</span>
+<span class="normal">660</span>
+<span class="normal">661</span>
+<span class="normal">662</span>
+<span class="normal">663</span>
+<span class="normal">664</span>
+<span class="normal">665</span>
+<span class="normal">666</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">SpatialState</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Extended state for spatial simulation.</span>
 
@@ -9812,15 +9870,15 @@ Index 0 = "Outside" (detritus, patch-invariant)</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/spatial/ecospace_params.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">633</span>
-<span class="normal">634</span>
-<span class="normal">635</span>
-<span class="normal">636</span>
-<span class="normal">637</span>
-<span class="normal">638</span>
-<span class="normal">639</span>
-<span class="normal">640</span>
-<span class="normal">641</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">collapse_to_total</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">643</span>
+<span class="normal">644</span>
+<span class="normal">645</span>
+<span class="normal">646</span>
+<span class="normal">647</span>
+<span class="normal">648</span>
+<span class="normal">649</span>
+<span class="normal">650</span>
+<span class="normal">651</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">collapse_to_total</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Sum biomass across patches for compatibility.</span>
 
 <span class="sd">    Returns</span>
@@ -9907,20 +9965,20 @@ Index 0 = "Outside" (detritus, patch-invariant)</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/spatial/ecospace_params.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">643</span>
-<span class="normal">644</span>
-<span class="normal">645</span>
-<span class="normal">646</span>
-<span class="normal">647</span>
-<span class="normal">648</span>
-<span class="normal">649</span>
-<span class="normal">650</span>
-<span class="normal">651</span>
-<span class="normal">652</span>
-<span class="normal">653</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">653</span>
 <span class="normal">654</span>
 <span class="normal">655</span>
-<span class="normal">656</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_patch_biomass</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">patch_idx</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
+<span class="normal">656</span>
+<span class="normal">657</span>
+<span class="normal">658</span>
+<span class="normal">659</span>
+<span class="normal">660</span>
+<span class="normal">661</span>
+<span class="normal">662</span>
+<span class="normal">663</span>
+<span class="normal">664</span>
+<span class="normal">665</span>
+<span class="normal">666</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_patch_biomass</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">patch_idx</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Get biomass in a specific patch.</span>
 
 <span class="sd">    Parameters</span>
@@ -10010,6 +10068,10 @@ regular grids for testing.</p>
     <div class="doc doc-contents ">
 
         <p>Create 1D chain of patches for testing.</p>
+<p>Each patch is 1 km2 and shares a 1 km border with its neighbours. The
+centroids are in kilometres along the chain, and the grid says so
+(<code>centroid_km</code>): a grid that does not is read as degrees, at 111 km
+each.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -10089,59 +10151,70 @@ regular grids for testing.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/spatial/gis_utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">209</span>
-<span class="normal">210</span>
-<span class="normal">211</span>
-<span class="normal">212</span>
-<span class="normal">213</span>
-<span class="normal">214</span>
-<span class="normal">215</span>
-<span class="normal">216</span>
-<span class="normal">217</span>
-<span class="normal">218</span>
-<span class="normal">219</span>
-<span class="normal">220</span>
-<span class="normal">221</span>
-<span class="normal">222</span>
-<span class="normal">223</span>
-<span class="normal">224</span>
-<span class="normal">225</span>
-<span class="normal">226</span>
-<span class="normal">227</span>
-<span class="normal">228</span>
-<span class="normal">229</span>
-<span class="normal">230</span>
-<span class="normal">231</span>
-<span class="normal">232</span>
-<span class="normal">233</span>
-<span class="normal">234</span>
-<span class="normal">235</span>
-<span class="normal">236</span>
-<span class="normal">237</span>
-<span class="normal">238</span>
-<span class="normal">239</span>
-<span class="normal">240</span>
-<span class="normal">241</span>
-<span class="normal">242</span>
-<span class="normal">243</span>
-<span class="normal">244</span>
-<span class="normal">245</span>
-<span class="normal">246</span>
-<span class="normal">247</span>
-<span class="normal">248</span>
-<span class="normal">249</span>
-<span class="normal">250</span>
-<span class="normal">251</span>
-<span class="normal">252</span>
-<span class="normal">253</span>
-<span class="normal">254</span>
-<span class="normal">255</span>
-<span class="normal">256</span>
-<span class="normal">257</span>
-<span class="normal">258</span>
-<span class="normal">259</span>
-<span class="normal">260</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_1d_grid</span><span class="p">(</span><span class="n">n_patches</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">spacing</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"EcospaceGrid"</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">261</span>
+<span class="normal">262</span>
+<span class="normal">263</span>
+<span class="normal">264</span>
+<span class="normal">265</span>
+<span class="normal">266</span>
+<span class="normal">267</span>
+<span class="normal">268</span>
+<span class="normal">269</span>
+<span class="normal">270</span>
+<span class="normal">271</span>
+<span class="normal">272</span>
+<span class="normal">273</span>
+<span class="normal">274</span>
+<span class="normal">275</span>
+<span class="normal">276</span>
+<span class="normal">277</span>
+<span class="normal">278</span>
+<span class="normal">279</span>
+<span class="normal">280</span>
+<span class="normal">281</span>
+<span class="normal">282</span>
+<span class="normal">283</span>
+<span class="normal">284</span>
+<span class="normal">285</span>
+<span class="normal">286</span>
+<span class="normal">287</span>
+<span class="normal">288</span>
+<span class="normal">289</span>
+<span class="normal">290</span>
+<span class="normal">291</span>
+<span class="normal">292</span>
+<span class="normal">293</span>
+<span class="normal">294</span>
+<span class="normal">295</span>
+<span class="normal">296</span>
+<span class="normal">297</span>
+<span class="normal">298</span>
+<span class="normal">299</span>
+<span class="normal">300</span>
+<span class="normal">301</span>
+<span class="normal">302</span>
+<span class="normal">303</span>
+<span class="normal">304</span>
+<span class="normal">305</span>
+<span class="normal">306</span>
+<span class="normal">307</span>
+<span class="normal">308</span>
+<span class="normal">309</span>
+<span class="normal">310</span>
+<span class="normal">311</span>
+<span class="normal">312</span>
+<span class="normal">313</span>
+<span class="normal">314</span>
+<span class="normal">315</span>
+<span class="normal">316</span>
+<span class="normal">317</span>
+<span class="normal">318</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_1d_grid</span><span class="p">(</span><span class="n">n_patches</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">spacing</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"EcospaceGrid"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Create 1D chain of patches for testing.</span>
+
+<span class="sd">    Each patch is 1 km2 and shares a 1 km border with its neighbours. The</span>
+<span class="sd">    centroids are in kilometres along the chain, and the grid says so</span>
+<span class="sd">    (``centroid_km``): a grid that does not is read as degrees, at 111 km</span>
+<span class="sd">    each.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -10191,6 +10264,7 @@ regular grids for testing.</p>
         <span class="n">edge_lengths</span><span class="o">=</span><span class="n">edge_lengths</span><span class="p">,</span>
         <span class="n">crs</span><span class="o">=</span><span class="s2">"EPSG:4326"</span><span class="p">,</span>
         <span class="n">geometry</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="n">centroid_km</span><span class="o">=</span><span class="n">patch_centroids</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span>
     <span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
@@ -10206,12 +10280,25 @@ regular grids for testing.</p>
 
 
 <a href="#pypath.spatial.gis_utils.create_regular_grid" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">create_regular_grid</span><span class="p">(</span><span class="n">bounds</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span> <span class="n">nx</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">ny</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s1">'EcospaceGrid'</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">create_regular_grid</span><span class="p">(</span><span class="n">bounds</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span> <span class="n">nx</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">ny</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">planar</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s1">'EcospaceGrid'</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
-        <p>Create regular rectangular grid for testing.</p>
+        <p>Create a regular rectangular grid of equal cells.</p>
+<p>By default the bounds are longitude and latitude. A degree of latitude
+is 111 km and a degree of longitude 111 km x the cosine of the grid's
+middle latitude, so the cells are as wide on the grid as on the ground
+(at 55 N a degree of longitude is 64 km). The one scale for the whole
+grid keeps its cells equal; over a few degrees of latitude it is within
+a few percent of each row's own. The grid carries its centroids on that
+plane in km (<code>centroid_km</code>), which is what dispersal, the connectivity
+matrices and effort by distance from port measure with.</p>
+<p><code>planar=True</code> is a lattice that stands for no place: a unit of the
+bounds is 111 km both ways, wherever they lie. It is what this function
+built for every grid before, also for one given real coordinates.
+Bounds that cannot be latitudes (beyond -90 to 90) are refused unless
+the lattice is asked for.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -10273,6 +10360,23 @@ regular grids for testing.</p>
                 <em>required</em>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>planar</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Count 111 km to a unit both ways (a schematic lattice) instead of
+reading the bounds as longitude and latitude</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -10297,7 +10401,8 @@ regular grids for testing.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                
+                <p>Patches are numbered row by row from the south-west corner;
+<code>patch_centroids</code> are in the units of the bounds.</p>
               </div>
             </td>
           </tr>
@@ -10307,11 +10412,7 @@ regular grids for testing.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/spatial/gis_utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">126</span>
-<span class="normal">127</span>
-<span class="normal">128</span>
-<span class="normal">129</span>
-<span class="normal">130</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">130</span>
 <span class="normal">131</span>
 <span class="normal">132</span>
 <span class="normal">133</span>
@@ -10387,10 +10488,81 @@ regular grids for testing.</p>
 <span class="normal">203</span>
 <span class="normal">204</span>
 <span class="normal">205</span>
-<span class="normal">206</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_regular_grid</span><span class="p">(</span>
-    <span class="n">bounds</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span> <span class="n">nx</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">ny</span><span class="p">:</span> <span class="nb">int</span>
+<span class="normal">206</span>
+<span class="normal">207</span>
+<span class="normal">208</span>
+<span class="normal">209</span>
+<span class="normal">210</span>
+<span class="normal">211</span>
+<span class="normal">212</span>
+<span class="normal">213</span>
+<span class="normal">214</span>
+<span class="normal">215</span>
+<span class="normal">216</span>
+<span class="normal">217</span>
+<span class="normal">218</span>
+<span class="normal">219</span>
+<span class="normal">220</span>
+<span class="normal">221</span>
+<span class="normal">222</span>
+<span class="normal">223</span>
+<span class="normal">224</span>
+<span class="normal">225</span>
+<span class="normal">226</span>
+<span class="normal">227</span>
+<span class="normal">228</span>
+<span class="normal">229</span>
+<span class="normal">230</span>
+<span class="normal">231</span>
+<span class="normal">232</span>
+<span class="normal">233</span>
+<span class="normal">234</span>
+<span class="normal">235</span>
+<span class="normal">236</span>
+<span class="normal">237</span>
+<span class="normal">238</span>
+<span class="normal">239</span>
+<span class="normal">240</span>
+<span class="normal">241</span>
+<span class="normal">242</span>
+<span class="normal">243</span>
+<span class="normal">244</span>
+<span class="normal">245</span>
+<span class="normal">246</span>
+<span class="normal">247</span>
+<span class="normal">248</span>
+<span class="normal">249</span>
+<span class="normal">250</span>
+<span class="normal">251</span>
+<span class="normal">252</span>
+<span class="normal">253</span>
+<span class="normal">254</span>
+<span class="normal">255</span>
+<span class="normal">256</span>
+<span class="normal">257</span>
+<span class="normal">258</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">create_regular_grid</span><span class="p">(</span>
+    <span class="n">bounds</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span>
+    <span class="n">nx</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+    <span class="n">ny</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">planar</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"EcospaceGrid"</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Create regular rectangular grid for testing.</span>
+<span class="w">    </span><span class="sd">"""Create a regular rectangular grid of equal cells.</span>
+
+<span class="sd">    By default the bounds are longitude and latitude. A degree of latitude</span>
+<span class="sd">    is 111 km and a degree of longitude 111 km x the cosine of the grid's</span>
+<span class="sd">    middle latitude, so the cells are as wide on the grid as on the ground</span>
+<span class="sd">    (at 55 N a degree of longitude is 64 km). The one scale for the whole</span>
+<span class="sd">    grid keeps its cells equal; over a few degrees of latitude it is within</span>
+<span class="sd">    a few percent of each row's own. The grid carries its centroids on that</span>
+<span class="sd">    plane in km (``centroid_km``), which is what dispersal, the connectivity</span>
+<span class="sd">    matrices and effort by distance from port measure with.</span>
+
+<span class="sd">    ``planar=True`` is a lattice that stands for no place: a unit of the</span>
+<span class="sd">    bounds is 111 km both ways, wherever they lie. It is what this function</span>
+<span class="sd">    built for every grid before, also for one given real coordinates.</span>
+<span class="sd">    Bounds that cannot be latitudes (beyond -90 to 90) are refused unless</span>
+<span class="sd">    the lattice is asked for.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -10400,24 +10572,43 @@ regular grids for testing.</p>
 <span class="sd">        Number of grid cells in x direction</span>
 <span class="sd">    ny : int</span>
 <span class="sd">        Number of grid cells in y direction</span>
+<span class="sd">    planar : bool</span>
+<span class="sd">        Count 111 km to a unit both ways (a schematic lattice) instead of</span>
+<span class="sd">        reading the bounds as longitude and latitude</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
 <span class="sd">    EcospaceGrid</span>
+<span class="sd">        Patches are numbered row by row from the south-west corner;</span>
+<span class="sd">        ``patch_centroids`` are in the units of the bounds.</span>
 <span class="sd">    """</span>
     <span class="c1"># Import here to avoid circular imports</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">pypath.spatial.ecospace_params</span><span class="w"> </span><span class="kn">import</span> <span class="n">EcospaceGrid</span>
 
     <span class="n">min_lon</span><span class="p">,</span> <span class="n">min_lat</span><span class="p">,</span> <span class="n">max_lon</span><span class="p">,</span> <span class="n">max_lat</span> <span class="o">=</span> <span class="n">bounds</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">planar</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span><span class="o">-</span><span class="mf">90.0</span> <span class="o">&lt;=</span> <span class="n">min_lat</span> <span class="o">&lt;=</span> <span class="mf">90.0</span> <span class="ow">and</span> <span class="o">-</span><span class="mf">90.0</span> <span class="o">&lt;=</span> <span class="n">max_lat</span> <span class="o">&lt;=</span> <span class="mf">90.0</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"bounds </span><span class="si">{</span><span class="nb">tuple</span><span class="p">(</span><span class="n">bounds</span><span class="p">)</span><span class="si">}</span><span class="s2"> are read as (min_lon, min_lat, max_lon, "</span>
+            <span class="sa">f</span><span class="s2">"max_lat), and </span><span class="si">{</span><span class="n">min_lat</span><span class="si">}</span><span class="s2"> to </span><span class="si">{</span><span class="n">max_lat</span><span class="si">}</span><span class="s2"> are not latitudes. For a "</span>
+            <span class="s2">"lattice that stands for no place pass planar=True."</span>
+        <span class="p">)</span>
 
-    <span class="c1"># Grid spacing</span>
+    <span class="c1"># Grid spacing, in the units of the bounds and in km</span>
     <span class="n">dx</span> <span class="o">=</span> <span class="p">(</span><span class="n">max_lon</span> <span class="o">-</span> <span class="n">min_lon</span><span class="p">)</span> <span class="o">/</span> <span class="n">nx</span>
     <span class="n">dy</span> <span class="o">=</span> <span class="p">(</span><span class="n">max_lat</span> <span class="o">-</span> <span class="n">min_lat</span><span class="p">)</span> <span class="o">/</span> <span class="n">ny</span>
+    <span class="k">if</span> <span class="n">planar</span><span class="p">:</span>
+        <span class="n">km_x</span> <span class="o">=</span> <span class="n">km_y</span> <span class="o">=</span> <span class="n">KM_PER_DEGREE</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">km_y</span> <span class="o">=</span> <span class="n">KM_PER_DEGREE</span>
+        <span class="n">km_x</span> <span class="o">=</span> <span class="n">KM_PER_DEGREE</span> <span class="o">*</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">min_lat</span> <span class="o">+</span> <span class="n">max_lat</span><span class="p">))))</span>
 
     <span class="c1"># Create grid cells</span>
     <span class="n">n_patches</span> <span class="o">=</span> <span class="n">nx</span> <span class="o">*</span> <span class="n">ny</span>
     <span class="n">patch_ids</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n_patches</span><span class="p">)</span>
-    <span class="n">patch_areas</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">n_patches</span><span class="p">,</span> <span class="n">dx</span> <span class="o">*</span> <span class="n">dy</span> <span class="o">*</span> <span class="mi">111</span> <span class="o">*</span> <span class="mi">111</span><span class="p">)</span>  <span class="c1"># Rough km² conversion</span>
+    <span class="k">if</span> <span class="n">planar</span><span class="p">:</span>
+        <span class="n">patch_areas</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">n_patches</span><span class="p">,</span> <span class="n">dx</span> <span class="o">*</span> <span class="n">dy</span> <span class="o">*</span> <span class="mi">111</span> <span class="o">*</span> <span class="mi">111</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">patch_areas</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">n_patches</span><span class="p">,</span> <span class="p">(</span><span class="n">dx</span> <span class="o">*</span> <span class="n">km_x</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">dy</span> <span class="o">*</span> <span class="n">km_y</span><span class="p">))</span>
     <span class="n">patch_centroids</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">n_patches</span><span class="p">,</span> <span class="mi">2</span><span class="p">))</span>
 
     <span class="c1"># Build adjacency matrix for regular grid</span>
@@ -10436,27 +10627,36 @@ regular grids for testing.</p>
             <span class="n">patch_centroids</span><span class="p">[</span><span class="n">patch_idx</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="n">lon</span><span class="p">,</span> <span class="n">lat</span><span class="p">]</span>
 
             <span class="c1"># Add neighbors (rook adjacency: 4-connected)</span>
-            <span class="c1"># Right neighbor</span>
+            <span class="c1"># Right neighbor: the shared border is a cell's height</span>
             <span class="k">if</span> <span class="n">ix</span> <span class="o">&lt;</span> <span class="n">nx</span> <span class="o">-</span> <span class="mi">1</span><span class="p">:</span>
                 <span class="n">neighbor_idx</span> <span class="o">=</span> <span class="n">iy</span> <span class="o">*</span> <span class="n">nx</span> <span class="o">+</span> <span class="p">(</span><span class="n">ix</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
                 <span class="n">rows</span><span class="o">.</span><span class="n">extend</span><span class="p">([</span><span class="n">patch_idx</span><span class="p">,</span> <span class="n">neighbor_idx</span><span class="p">])</span>
                 <span class="n">cols</span><span class="o">.</span><span class="n">extend</span><span class="p">([</span><span class="n">neighbor_idx</span><span class="p">,</span> <span class="n">patch_idx</span><span class="p">])</span>
                 <span class="n">edge_key</span> <span class="o">=</span> <span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">patch_idx</span><span class="p">,</span> <span class="n">neighbor_idx</span><span class="p">),</span> <span class="nb">max</span><span class="p">(</span><span class="n">patch_idx</span><span class="p">,</span> <span class="n">neighbor_idx</span><span class="p">))</span>
-                <span class="n">edge_lengths</span><span class="p">[</span><span class="n">edge_key</span><span class="p">]</span> <span class="o">=</span> <span class="n">dy</span> <span class="o">*</span> <span class="mi">111</span>  <span class="c1"># Rough km conversion</span>
+                <span class="n">edge_lengths</span><span class="p">[</span><span class="n">edge_key</span><span class="p">]</span> <span class="o">=</span> <span class="n">dy</span> <span class="o">*</span> <span class="n">km_y</span>
 
-            <span class="c1"># Top neighbor</span>
+            <span class="c1"># Top neighbor: the shared border is a cell's width</span>
             <span class="k">if</span> <span class="n">iy</span> <span class="o">&lt;</span> <span class="n">ny</span> <span class="o">-</span> <span class="mi">1</span><span class="p">:</span>
                 <span class="n">neighbor_idx</span> <span class="o">=</span> <span class="p">(</span><span class="n">iy</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">nx</span> <span class="o">+</span> <span class="n">ix</span>
                 <span class="n">rows</span><span class="o">.</span><span class="n">extend</span><span class="p">([</span><span class="n">patch_idx</span><span class="p">,</span> <span class="n">neighbor_idx</span><span class="p">])</span>
                 <span class="n">cols</span><span class="o">.</span><span class="n">extend</span><span class="p">([</span><span class="n">neighbor_idx</span><span class="p">,</span> <span class="n">patch_idx</span><span class="p">])</span>
                 <span class="n">edge_key</span> <span class="o">=</span> <span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">patch_idx</span><span class="p">,</span> <span class="n">neighbor_idx</span><span class="p">),</span> <span class="nb">max</span><span class="p">(</span><span class="n">patch_idx</span><span class="p">,</span> <span class="n">neighbor_idx</span><span class="p">))</span>
-                <span class="n">edge_lengths</span><span class="p">[</span><span class="n">edge_key</span><span class="p">]</span> <span class="o">=</span> <span class="n">dx</span> <span class="o">*</span> <span class="mi">111</span>  <span class="c1"># Rough km conversion</span>
+                <span class="n">edge_lengths</span><span class="p">[</span><span class="n">edge_key</span><span class="p">]</span> <span class="o">=</span> <span class="n">dx</span> <span class="o">*</span> <span class="n">km_x</span>
 
     <span class="c1"># Create sparse adjacency matrix</span>
     <span class="n">data</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">rows</span><span class="p">))</span>
     <span class="n">adjacency_matrix</span> <span class="o">=</span> <span class="n">scipy</span><span class="o">.</span><span class="n">sparse</span><span class="o">.</span><span class="n">csr_matrix</span><span class="p">(</span>
         <span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">cols</span><span class="p">)),</span> <span class="n">shape</span><span class="o">=</span><span class="p">(</span><span class="n">n_patches</span><span class="p">,</span> <span class="n">n_patches</span><span class="p">)</span>
     <span class="p">)</span>
+
+    <span class="c1"># A lattice has no plane of its own: its centroids are read as degrees</span>
+    <span class="c1"># at 111 km each, as before. A geographic grid says where its cells are</span>
+    <span class="c1"># in km, from its south-west corner.</span>
+    <span class="n">centroid_km</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">planar</span><span class="p">:</span>
+        <span class="n">centroid_km</span> <span class="o">=</span> <span class="p">(</span><span class="n">patch_centroids</span> <span class="o">-</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">min_lon</span><span class="p">,</span> <span class="n">min_lat</span><span class="p">]))</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span>
+            <span class="p">[</span><span class="n">km_x</span><span class="p">,</span> <span class="n">km_y</span><span class="p">]</span>
+        <span class="p">)</span>
 
     <span class="k">return</span> <span class="n">EcospaceGrid</span><span class="p">(</span>
         <span class="n">n_patches</span><span class="o">=</span><span class="n">n_patches</span><span class="p">,</span>
@@ -10467,6 +10667,7 @@ regular grids for testing.</p>
         <span class="n">edge_lengths</span><span class="o">=</span><span class="n">edge_lengths</span><span class="p">,</span>
         <span class="n">crs</span><span class="o">=</span><span class="s2">"EPSG:4326"</span><span class="p">,</span>
         <span class="n">geometry</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="n">centroid_km</span><span class="o">=</span><span class="n">centroid_km</span><span class="p">,</span>
     <span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
@@ -32371,8 +32572,9 @@ switches it on.</p>
     <div class="doc doc-contents ">
 
         <p>Run spatial Ecosim simulation.</p>
-<p>Wrapper for Ecosim that extends to spatial grids. If ecospace is None,
-falls back to standard non-spatial Ecosim.</p>
+<p>Wrapper for Ecosim that extends to spatial grids. The grid is the
+<code>ecospace</code> argument, else the scenario's own <code>ecospace</code>; a scenario
+with neither is run as standard non-spatial Ecosim.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -32416,7 +32618,8 @@ falls back to standard non-spatial Ecosim.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Integration method (default: 'RK4')
+                <p>Integration method, in any case (default: 'RK4'). A run on a grid
+has RK4 only; without <code>ecospace</code> the name goes to <code>rsim_run</code>.
 Currently only RK4 is implemented</p>
               </div>
             </td>
@@ -32457,8 +32660,9 @@ years of a scenario starting in year 1</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Spatial parameters
-If None, runs standard non-spatial Ecosim</p>
+                <p>Spatial parameters. Default: the scenario's own <code>ecospace</code> (an
+EwE database's Ecospace scenario, or one set by hand); when that is
+None too, standard non-spatial Ecosim is run</p>
               </div>
             </td>
             <td>
@@ -32681,9 +32885,18 @@ Avoid "fork" in a program that runs threads.</p>
                 <p>Simulation results
 - out_Biomass: Total biomass (summed over patches) for compatibility
 - out_Biomass_spatial: Spatial biomass [n_months, n_groups+1, n_patches] (if spatial)
+- out_Biomass of a group with a forced biomass
+  (<code>scenario.forcing.ForcedBio</code>): the forced series, as
+  <code>rsim_run</code>'s. Each patch holds its area share of it, the one
+  density the derivative reads. Not held in a run with IBM groups
+  (the run's notes say so)
+- annual_Biomass: each year's mean of the monthly totals, as
+  <code>rsim_run</code>'s
+- out_Catch, annual_Catch and out_Gear_Catch: not computed on a grid
+  (zeros; open in docs/parity/deviations.md, row B5)
 - annual_Qlink and annual_QB: not computed on a grid (zeros)
-- crash_year and crashed_groups: not checked on a grid (-1 and an
-  empty set)
+- crash_year and crashed_groups: <code>rsim_run</code>'s rule, applied to
+  the biomass summed over patches
 - Other outputs as per standard Ecosim</p>
               </div>
             </td>
@@ -32693,7 +32906,7 @@ Avoid "fork" in a program that runs threads.</p>
 
 
 <p><span class="doc-section-title">Examples:</span></p>
-    <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Non-spatial (standard Ecosim)</span>
+    <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Non-spatial (standard Ecosim): a scenario that carries no grid</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">rsim_run_spatial</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>
 </code></pre></div>
     <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Spatial ECOSPACE</span>
@@ -32708,44 +32921,7 @@ Avoid "fork" in a program that runs threads.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/spatial/integration.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 959</span>
-<span class="normal"> 960</span>
-<span class="normal"> 961</span>
-<span class="normal"> 962</span>
-<span class="normal"> 963</span>
-<span class="normal"> 964</span>
-<span class="normal"> 965</span>
-<span class="normal"> 966</span>
-<span class="normal"> 967</span>
-<span class="normal"> 968</span>
-<span class="normal"> 969</span>
-<span class="normal"> 970</span>
-<span class="normal"> 971</span>
-<span class="normal"> 972</span>
-<span class="normal"> 973</span>
-<span class="normal"> 974</span>
-<span class="normal"> 975</span>
-<span class="normal"> 976</span>
-<span class="normal"> 977</span>
-<span class="normal"> 978</span>
-<span class="normal"> 979</span>
-<span class="normal"> 980</span>
-<span class="normal"> 981</span>
-<span class="normal"> 982</span>
-<span class="normal"> 983</span>
-<span class="normal"> 984</span>
-<span class="normal"> 985</span>
-<span class="normal"> 986</span>
-<span class="normal"> 987</span>
-<span class="normal"> 988</span>
-<span class="normal"> 989</span>
-<span class="normal"> 990</span>
-<span class="normal"> 991</span>
-<span class="normal"> 992</span>
-<span class="normal"> 993</span>
-<span class="normal"> 994</span>
-<span class="normal"> 995</span>
-<span class="normal"> 996</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 996</span>
 <span class="normal"> 997</span>
 <span class="normal"> 998</span>
 <span class="normal"> 999</span>
@@ -32872,7 +33048,59 @@ Avoid "fork" in a program that runs threads.</p>
 <span class="normal">1120</span>
 <span class="normal">1121</span>
 <span class="normal">1122</span>
-<span class="normal">1123</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rsim_run_spatial</span><span class="p">(</span>
+<span class="normal">1123</span>
+<span class="normal">1124</span>
+<span class="normal">1125</span>
+<span class="normal">1126</span>
+<span class="normal">1127</span>
+<span class="normal">1128</span>
+<span class="normal">1129</span>
+<span class="normal">1130</span>
+<span class="normal">1131</span>
+<span class="normal">1132</span>
+<span class="normal">1133</span>
+<span class="normal">1134</span>
+<span class="normal">1135</span>
+<span class="normal">1136</span>
+<span class="normal">1137</span>
+<span class="normal">1138</span>
+<span class="normal">1139</span>
+<span class="normal">1140</span>
+<span class="normal">1141</span>
+<span class="normal">1142</span>
+<span class="normal">1143</span>
+<span class="normal">1144</span>
+<span class="normal">1145</span>
+<span class="normal">1146</span>
+<span class="normal">1147</span>
+<span class="normal">1148</span>
+<span class="normal">1149</span>
+<span class="normal">1150</span>
+<span class="normal">1151</span>
+<span class="normal">1152</span>
+<span class="normal">1153</span>
+<span class="normal">1154</span>
+<span class="normal">1155</span>
+<span class="normal">1156</span>
+<span class="normal">1157</span>
+<span class="normal">1158</span>
+<span class="normal">1159</span>
+<span class="normal">1160</span>
+<span class="normal">1161</span>
+<span class="normal">1162</span>
+<span class="normal">1163</span>
+<span class="normal">1164</span>
+<span class="normal">1165</span>
+<span class="normal">1166</span>
+<span class="normal">1167</span>
+<span class="normal">1168</span>
+<span class="normal">1169</span>
+<span class="normal">1170</span>
+<span class="normal">1171</span>
+<span class="normal">1172</span>
+<span class="normal">1173</span>
+<span class="normal">1174</span>
+<span class="normal">1175</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rsim_run_spatial</span><span class="p">(</span>
     <span class="n">scenario</span><span class="p">:</span> <span class="n">RsimScenario</span><span class="p">,</span>
     <span class="n">method</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"RK4"</span><span class="p">,</span>
     <span class="n">years</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">range</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -32890,15 +33118,17 @@ Avoid "fork" in a program that runs threads.</p>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">RsimOutput</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Run spatial Ecosim simulation.</span>
 
-<span class="sd">    Wrapper for Ecosim that extends to spatial grids. If ecospace is None,</span>
-<span class="sd">    falls back to standard non-spatial Ecosim.</span>
+<span class="sd">    Wrapper for Ecosim that extends to spatial grids. The grid is the</span>
+<span class="sd">    ``ecospace`` argument, else the scenario's own ``ecospace``; a scenario</span>
+<span class="sd">    with neither is run as standard non-spatial Ecosim.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
 <span class="sd">    scenario : RsimScenario</span>
 <span class="sd">        Simulation scenario (params, forcing, fishing, start state)</span>
 <span class="sd">    method : str</span>
-<span class="sd">        Integration method (default: 'RK4')</span>
+<span class="sd">        Integration method, in any case (default: 'RK4'). A run on a grid</span>
+<span class="sd">        has RK4 only; without ``ecospace`` the name goes to ``rsim_run``.</span>
 <span class="sd">        Currently only RK4 is implemented</span>
 <span class="sd">    years : range, optional</span>
 <span class="sd">        Years to simulate (default: use scenario years). As in ``rsim_run``</span>
@@ -32906,8 +33136,9 @@ Avoid "fork" in a program that runs threads.</p>
 <span class="sd">        years are run), else ``ValueError``. Example: range(1, 101) for 100</span>
 <span class="sd">        years of a scenario starting in year 1</span>
 <span class="sd">    ecospace : EcospaceParams, optional</span>
-<span class="sd">        Spatial parameters</span>
-<span class="sd">        If None, runs standard non-spatial Ecosim</span>
+<span class="sd">        Spatial parameters. Default: the scenario's own ``ecospace`` (an</span>
+<span class="sd">        EwE database's Ecospace scenario, or one set by hand); when that is</span>
+<span class="sd">        None too, standard non-spatial Ecosim is run</span>
 <span class="sd">    environmental_drivers : EnvironmentalDrivers, optional</span>
 <span class="sd">        Time-varying environmental layers. Not evaluated in the run; the</span>
 <span class="sd">        habitat capacity (``ecospace.habitat_capacity``) applies with or</span>
@@ -32973,14 +33204,23 @@ Avoid "fork" in a program that runs threads.</p>
 <span class="sd">        Simulation results</span>
 <span class="sd">        - out_Biomass: Total biomass (summed over patches) for compatibility</span>
 <span class="sd">        - out_Biomass_spatial: Spatial biomass [n_months, n_groups+1, n_patches] (if spatial)</span>
+<span class="sd">        - out_Biomass of a group with a forced biomass</span>
+<span class="sd">          (``scenario.forcing.ForcedBio``): the forced series, as</span>
+<span class="sd">          ``rsim_run``'s. Each patch holds its area share of it, the one</span>
+<span class="sd">          density the derivative reads. Not held in a run with IBM groups</span>
+<span class="sd">          (the run's notes say so)</span>
+<span class="sd">        - annual_Biomass: each year's mean of the monthly totals, as</span>
+<span class="sd">          ``rsim_run``'s</span>
+<span class="sd">        - out_Catch, annual_Catch and out_Gear_Catch: not computed on a grid</span>
+<span class="sd">          (zeros; open in docs/parity/deviations.md, row B5)</span>
 <span class="sd">        - annual_Qlink and annual_QB: not computed on a grid (zeros)</span>
-<span class="sd">        - crash_year and crashed_groups: not checked on a grid (-1 and an</span>
-<span class="sd">          empty set)</span>
+<span class="sd">        - crash_year and crashed_groups: ``rsim_run``'s rule, applied to</span>
+<span class="sd">          the biomass summed over patches</span>
 <span class="sd">        - Other outputs as per standard Ecosim</span>
 
 <span class="sd">    Examples</span>
 <span class="sd">    --------</span>
-<span class="sd">    &gt;&gt;&gt; # Non-spatial (standard Ecosim)</span>
+<span class="sd">    &gt;&gt;&gt; # Non-spatial (standard Ecosim): a scenario that carries no grid</span>
 <span class="sd">    &gt;&gt;&gt; result = rsim_run_spatial(scenario)</span>
 
 <span class="sd">    &gt;&gt;&gt; # Spatial ECOSPACE</span>
@@ -32992,6 +33232,8 @@ Avoid "fork" in a program that runs threads.</p>
 <span class="sd">    &gt;&gt;&gt; total_biomass = result.out_Biomass  # [n_months, n_groups] (summed over patches)</span>
 <span class="sd">    """</span>
     <span class="n">context</span> <span class="o">=</span> <span class="n">mp_context_for</span><span class="p">(</span><span class="n">mp_context</span><span class="p">)</span>  <span class="c1"># refuses an unknown method</span>
+    <span class="k">if</span> <span class="n">ecospace</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">ecospace</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">scenario</span><span class="p">,</span> <span class="s2">"ecospace"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
     <span class="c1"># biomass forcing of stanza groups cannot hold: dropped, with a warning</span>
     <span class="c1"># (as rsim_run)</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">pypath.core.ecosim</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -33017,6 +33259,7 @@ Avoid "fork" in a program that runs threads.</p>
     <span class="k">if</span> <span class="n">ecospace</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">resolve_n_jobs</span><span class="p">(</span><span class="n">n_jobs</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>  <span class="c1"># checked, though nothing runs in workers</span>
         <span class="k">return</span> <span class="n">_with_notes</span><span class="p">(</span><span class="n">_run_spatial</span><span class="p">(</span><span class="o">**</span><span class="n">run</span><span class="p">),</span> <span class="n">run_notes</span><span class="p">)</span>
+    <span class="n">run_notes</span> <span class="o">=</span> <span class="n">run_notes</span> <span class="o">+</span> <span class="n">_notes_on_a_grid</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>
     <span class="n">n_workers</span> <span class="o">=</span> <span class="n">_n_patch_workers</span><span class="p">(</span><span class="n">scenario</span><span class="p">,</span> <span class="n">ecospace</span><span class="p">,</span> <span class="n">n_jobs</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">n_workers</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_with_notes</span><span class="p">(</span><span class="n">_run_spatial</span><span class="p">(</span><span class="o">**</span><span class="n">run</span><span class="p">),</span> <span class="n">run_notes</span><span class="p">)</span>
