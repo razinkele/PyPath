@@ -438,6 +438,49 @@ def _find_coord(da, kind: str) -> str:
     raise ValueError(f"Cannot find {kind} coordinate in {list(da.coords)}")
 
 
+#: Depth of the shelf break (m): EUNIS A6, the deep-sea bed, begins below it.
+SHELF_BREAK_M = 200.0
+
+
+def lives_in_deep_water(percentiles: dict) -> bool:
+    """Whether a species counts as a deep-water one, from its occurrence depths.
+
+    ``percentiles`` maps 5, 25, 50, 75 and 95 to the depth (m) below which
+    that share of the species' occurrence records lie (see
+    ``SpeciesInfo.depth_percentiles``).
+
+    The rule here is a judgement, not a fact of the data: a species is a
+    deep-water one when half of its records or more are below the shelf
+    break. Measured on OBIS on 2026-12-25 (the first 10,000 records each),
+    the median is 5-44 m for blue mussel, flounder, sprat, herring and cod,
+    and 314-599 m for Greenland halibut, beaked redfish and roundnose
+    grenadier. A stricter or a looser reading moves species near the line:
+    the cod's 95th percentile is 323 m, so "found below the break at all"
+    would count it in.
+    """
+    # TODO(maintainer): the statistic and the threshold are yours to choose.
+    return percentiles[50] > SHELF_BREAK_M
+
+
+def _deep_sea_preference(info) -> Optional[float]:
+    """Suggested preference for the deep-sea bed, or None where nothing says.
+
+    A record's percentiles decide where it has them. A record with only a
+    range is judged where the range settles it: wholly above the shelf
+    break or wholly below. A range across the break is the usual case (one
+    stray record is enough), and says nothing about where the rest are.
+    """
+    percentiles = getattr(info, "depth_percentiles", None)
+    if percentiles:
+        return 0.7 if lives_in_deep_water(percentiles) else 0.2
+    shallowest, deepest = info.depth_range
+    if deepest is not None and deepest <= SHELF_BREAK_M:
+        return 0.2
+    if shallowest is not None and shallowest > SHELF_BREAK_M:
+        return 0.7
+    return None
+
+
 class HabitatPreferenceBuilder:
     """Build habitat preference matrices for ecospace models."""
 
@@ -482,6 +525,19 @@ class HabitatPreferenceBuilder:
     ):
         """Auto-suggest preferences using biodata lookups.
 
+        One live lookup per group. A group whose record has depths (from
+        its OBIS occurrences) gets 0.8 on sublittoral sediment (EUNIS A5)
+        and, on the deep-sea bed (A6), 0.7 when it is a deep-water species
+        (see ``lives_in_deep_water``) and 0.2 when it is not. Every other
+        value, and every group that is not found or has no depths, stays at
+        0.5.
+
+        The judgement goes by where the species is usually recorded, not by
+        its deepest record: one stray record is enough to put a cod at
+        9005 m. The records are the first ones OBIS returns for the name,
+        not a sample of the species' range, so treat the result as a
+        starting point.
+
         Parameters
         ----------
         group_names : list of str
@@ -504,22 +560,25 @@ class HabitatPreferenceBuilder:
             try:
                 from pypath.io.biodata import get_species_info
 
-                info = get_species_info(name)
-                if info and hasattr(info, "traits") and info.traits:
-                    if info.traits.depth_range_shallow is not None:
-                        for t, htype in enumerate(habitat_types):
-                            if htype.startswith("A5"):
-                                prefs[g, t] = 0.8
-                            elif htype.startswith("A6"):
-                                if (
-                                    info.traits.depth_range_deep
-                                    and info.traits.depth_range_deep > 200
-                                ):
-                                    prefs[g, t] = 0.7
-                                else:
-                                    prefs[g, t] = 0.2
+                # The depths come with the occurrences; the trait tables are
+                # not needed, so they are not fetched.
+                info = get_species_info(
+                    name, include_occurrences=True, include_traits=False
+                )
             except Exception as e:
                 logger.debug("Biodata lookup failed for %s: %s", name, e)
+                continue
+
+            # A record has its depths in ``depth_range`` and
+            # ``depth_percentiles``; it has no ``traits``.
+            if not getattr(info, "depth_range", None):
+                continue
+            deep_sea = _deep_sea_preference(info)
+            for t, htype in enumerate(habitat_types):
+                if htype.startswith("A5"):
+                    prefs[g, t] = 0.8
+                elif htype.startswith("A6") and deep_sea is not None:
+                    prefs[g, t] = deep_sea
 
         return prefs
 
