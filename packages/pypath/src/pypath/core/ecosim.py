@@ -845,9 +845,13 @@ def rsim_params(
     dc = rpath.DC[: nliving + ndead, :nliving].copy()
 
     # Normalize incomplete diets to sum to 1.0 (excluding import)
-    # This ensures proper mass balance at equilibrium
+    # This ensures proper mass balance at equilibrium.
+    # A copy, as dc is: the scaling below must not reach the balanced model,
+    # or every further build from it starts from another import fraction.
     import_row = (
-        rpath.DC[-1, :nliving] if len(rpath.DC) > nliving + ndead else np.zeros(nliving)
+        rpath.DC[-1, :nliving].copy()
+        if len(rpath.DC) > nliving + ndead
+        else np.zeros(nliving)
     )
     for pred_idx in range(nliving):
         if rpath.type[pred_idx] != 0:  # Skip non-consumers
