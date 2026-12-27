@@ -950,6 +950,43 @@ def _warn_explicit_rates(moving, rk4_steps, names) -> None:
     )
 
 
+def _notes_on_a_grid(scenario) -> list:
+    """Notes on what a run on a grid does differently from ``rsim_run`` with
+    the same scenario; each is given as a warning too.
+
+    ``rsim_run`` steps an IBM group once a month
+    (``pypath.ibm.integration.step_ibm_groups_month``). A run on a grid
+    still steps it inside the derivative: at every evaluation, in every
+    patch. And with IBM groups the patches do not hold densities, so a
+    forced biomass is not held there.
+    """
+    ibm_groups = getattr(scenario.params, "ibm_groups", None)
+    if not ibm_groups:
+        return []
+    names = list(getattr(scenario.params, "spname", []))
+
+    def _named(rows):
+        return [str(names[g]).strip() if g < len(names) else str(g) for g in rows]
+
+    notes = [
+        f"The IBM groups {_named(sorted(ibm_groups))} are stepped at every "
+        "evaluation of the derivative, in every patch, where rsim_run steps "
+        "them once a month: on a grid their biomass is not rsim_run's, on a "
+        "single patch either"
+    ]
+    forced = np.asarray(scenario.forcing.ForcedBio, dtype=float)
+    held = [g for g in range(1, forced.shape[1]) if np.any(forced[:, g] > 0)]
+    if held:
+        notes.append(
+            f"Biomass forcing of {_named(held)} is not held in a run on a grid "
+            "with IBM groups: the forced value enters the derivative only, "
+            "and the output is not the forced series"
+        )
+    for note in notes:
+        warnings.warn(note, UserWarning, stacklevel=3)
+    return notes
+
+
 def _with_notes(output, notes):
     """The output with the run's notes in front of its own."""
     output.notes = list(notes) + list(getattr(output, "notes", None) or [])
@@ -974,15 +1011,17 @@ def rsim_run_spatial(
 ) -> RsimOutput:
     """Run spatial Ecosim simulation.
 
-    Wrapper for Ecosim that extends to spatial grids. If ecospace is None,
-    falls back to standard non-spatial Ecosim.
+    Wrapper for Ecosim that extends to spatial grids. The grid is the
+    ``ecospace`` argument, else the scenario's own ``ecospace``; a scenario
+    with neither is run as standard non-spatial Ecosim.
 
     Parameters
     ----------
     scenario : RsimScenario
         Simulation scenario (params, forcing, fishing, start state)
     method : str
-        Integration method (default: 'RK4')
+        Integration method, in any case (default: 'RK4'). A run on a grid
+        has RK4 only; without ``ecospace`` the name goes to ``rsim_run``.
         Currently only RK4 is implemented
     years : range, optional
         Years to simulate (default: use scenario years). As in ``rsim_run``
@@ -990,8 +1029,9 @@ def rsim_run_spatial(
         years are run), else ``ValueError``. Example: range(1, 101) for 100
         years of a scenario starting in year 1
     ecospace : EcospaceParams, optional
-        Spatial parameters
-        If None, runs standard non-spatial Ecosim
+        Spatial parameters. Default: the scenario's own ``ecospace`` (an
+        EwE database's Ecospace scenario, or one set by hand); when that is
+        None too, standard non-spatial Ecosim is run
     environmental_drivers : EnvironmentalDrivers, optional
         Time-varying environmental layers. Not evaluated in the run; the
         habitat capacity (``ecospace.habitat_capacity``) applies with or
@@ -1057,14 +1097,23 @@ def rsim_run_spatial(
         Simulation results
         - out_Biomass: Total biomass (summed over patches) for compatibility
         - out_Biomass_spatial: Spatial biomass [n_months, n_groups+1, n_patches] (if spatial)
+        - out_Biomass of a group with a forced biomass
+          (``scenario.forcing.ForcedBio``): the forced series, as
+          ``rsim_run``'s. Each patch holds its area share of it, the one
+          density the derivative reads. Not held in a run with IBM groups
+          (the run's notes say so)
+        - annual_Biomass: each year's mean of the monthly totals, as
+          ``rsim_run``'s
+        - out_Catch, annual_Catch and out_Gear_Catch: not computed on a grid
+          (zeros; open in docs/parity/deviations.md, row B5)
         - annual_Qlink and annual_QB: not computed on a grid (zeros)
-        - crash_year and crashed_groups: not checked on a grid (-1 and an
-          empty set)
+        - crash_year and crashed_groups: ``rsim_run``'s rule, applied to
+          the biomass summed over patches
         - Other outputs as per standard Ecosim
 
     Examples
     --------
-    >>> # Non-spatial (standard Ecosim)
+    >>> # Non-spatial (standard Ecosim): a scenario that carries no grid
     >>> result = rsim_run_spatial(scenario)
 
     >>> # Spatial ECOSPACE
@@ -1076,6 +1125,8 @@ def rsim_run_spatial(
     >>> total_biomass = result.out_Biomass  # [n_months, n_groups] (summed over patches)
     """
     context = mp_context_for(mp_context)  # refuses an unknown method
+    if ecospace is None:
+        ecospace = getattr(scenario, "ecospace", None)
     # biomass forcing of stanza groups cannot hold: dropped, with a warning
     # (as rsim_run)
     from pypath.core.ecosim import (
@@ -1101,6 +1152,7 @@ def rsim_run_spatial(
     if ecospace is None:
         resolve_n_jobs(n_jobs, 1)  # checked, though nothing runs in workers
         return _with_notes(_run_spatial(**run), run_notes)
+    run_notes = run_notes + _notes_on_a_grid(scenario)
     n_workers = _n_patch_workers(scenario, ecospace, n_jobs)
     if n_workers == 1:
         return _with_notes(_run_spatial(**run), run_notes)
@@ -1156,8 +1208,8 @@ def _run_spatial(
     )
     from pypath.spatial.ecospace_params import SpatialState
 
-    # Validate method
-    if method != "RK4":
+    # Validate method (named in any case, as rsim_run takes it)
+    if not isinstance(method, str) or method.upper() != "RK4":
         raise ValueError(f"Only RK4 method implemented for spatial, got '{method}'")
 
     # Setup years range
@@ -1254,14 +1306,16 @@ def _run_spatial(
 
     state_spatial = SpatialState(Biomass=biomass_spatial0.copy())
 
-    # Convert scenario to dictionary format for deriv function
-    # Must match the key names that deriv_vector expects (same as rsim_run in ecosim.py)
+    # Convert scenario to dictionary format for deriv function, with the key
+    # names deriv_vector expects, as rsim_run in ecosim.py. What is left out
+    # on purpose is said where it would stand.
     from pypath.core.ecosim import (
         _build_active_link_matrix,
         _build_link_matrix,
         _ewe_handling_setup,
         _frozen_hden,
         _handling_matrix,
+        _overlap_settings,
     )
 
     params = scenario.params
@@ -1320,6 +1374,26 @@ def _run_spatial(
         # (cSpaceSolver.vb 1009, 2861)
         "RpathPrimaryProduction": True,
     }
+    # The options an Ecosim run hands its derivative beside these, each only
+    # where it changes a result. Every scenario stores the overlap weights
+    # and the handling switch, at values that change nothing, and the
+    # all-patch kernel has no pooling (batched.batch_supported): handed over
+    # all the same they would send every run to the patch-by-patch loop.
+    _overlap = _overlap_settings(params)
+    if any(
+        _overlap[key] is not None and np.any(_overlap[key] != 0.0)
+        for key in ("HandleSelf", "ScrambleSelf")
+    ):
+        for key in ("HandleSelf", "ScrambleSelf", "PredPredWeight", "PreyPreyWeight"):
+            params_dict[key] = _overlap[key]
+    _switch = _overlap["HandleSwitch"]
+    if _switch is not None and not np.all(
+        np.isin(_switch[params_dict["ActiveLink"]], (0.0, 1.0))
+    ):
+        # an exponent of 0 or 1 is the kernel's form without the switch
+        params_dict["HandleSwitch"] = _switch
+    for key in ("MetabolismModel", "MetabolicTemperature", "MetabolicBodyMass"):
+        params_dict[key] = getattr(params, key, None)
     if patch_pool is not None:
         params_dict["_patch_pool"] = patch_pool
     # Prey switching normalises by the Ecosim base, not a patch's B * c
@@ -1604,6 +1678,16 @@ def _run_spatial(
                 else np.ones(params.NUM_GEARS + 1)
             ),
         }
+        # Forced biomass replaces the group's state before and after the
+        # step, as in rsim_run (EwE6 setForcedBiomass). The derivative reads
+        # a forced value as the group's density in every patch, so each patch
+        # holds its area share of it. With IBM groups the patches are not
+        # densities: the state is left alone, and the run's notes say so.
+        _forced_rows = (
+            np.nonzero(forcing_dict["ForcedBio"] > 0)[0] if density_form else ()
+        )
+        for _row in _forced_rows:
+            current_biomass[_row] = forcing_dict["ForcedBio"][_row] * patch_w
         _forced_recs = getattr(forcing, "ForcedRecs", None)
         if _forced_recs is not None and mi < len(_forced_recs):
             forcing_dict["ForcedRecs"] = _forced_recs[mi]
@@ -1902,6 +1986,9 @@ def _run_spatial(
                 current_biomass[row], row - 1, month_idx - 1, DELTA_T, ecospace
             )
 
+        for _row in _forced_rows:  # held after the step too
+            current_biomass[_row] = forcing_dict["ForcedBio"][_row] * patch_w
+
         if stanza_state is not None:
             # Rpath SplitUpdate + SplitSetPred on the map-wide age structure,
             # with the rates rsim_run's RK4 uses: under the EwE rule growth
@@ -1984,8 +2071,20 @@ def _run_spatial(
         if on_month is not None and on_month(month_idx, n_months) is True:
             raise RunCancelled(f"run cancelled after month {month_idx} of {n_months}")
 
-    # Create output (simplified for now - full output would include catch, etc.)
-    from pypath.core.ecosim import RsimOutput, RsimState
+    # Create output. Catch is not computed on a grid (deviation B5).
+    from pypath.core.ecosim import RsimOutput, RsimState, _crash_floor, _first_crash
+
+    annual_biomass = np.zeros((n_years, n_groups + 1))
+    for yr in range(n_years):
+        annual_biomass[yr] = np.mean(
+            out_Biomass[yr * 12 + 1 : (yr + 1) * 12 + 1], axis=0
+        )
+    crash_year, crashed_groups = _first_crash(
+        out_Biomass,
+        _crash_floor(np.asarray(params.B_BaseRef, dtype=float)),
+        params.NUM_LIVING,
+        scenario.start_year,
+    )
 
     # Create end state
     end_state = RsimState(
@@ -2001,14 +2100,14 @@ def _run_spatial(
         out_Biomass=out_Biomass,
         out_Catch=np.zeros_like(out_Biomass),
         out_Gear_Catch=np.zeros((n_rows, n_fish_links)),
-        annual_Biomass=np.zeros((n_years, n_groups + 1)),
+        annual_Biomass=annual_biomass,
         annual_Catch=np.zeros((n_years, n_groups + 1)),
         annual_QB=np.zeros((n_years, n_groups + 1)),
         annual_Qlink=np.zeros((n_years, n_pred_prey)),
         stanza_biomass=stanza_biomass,
         end_state=end_state,
-        crash_year=-1,
-        crashed_groups=set(),
+        crash_year=crash_year,
+        crashed_groups=crashed_groups,
         pred=np.array([]),
         prey=np.array([]),
         Gear_Catch_sp=np.array([]),

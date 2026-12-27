@@ -4548,7 +4548,8 @@ def run_ecosim(
     dt : float
         Time step (fraction of year)
     method : str
-        Integration method ('rk4' or 'ab')
+        Integration method, in any case: 'rk4' or 'ab'. Another name is
+        refused.
     save_interval : int
         Save state every N steps
 
@@ -4560,6 +4561,11 @@ def run_ecosim(
         - biomass: Biomass time series [time, group]
         - catch: Catch time series [time, group]
     """
+    method_key = str(method).lower()
+    if method_key not in ("rk4", "ab"):
+        raise ValueError(
+            f"run_ecosim integrates with 'rk4' or 'ab' (in any case), got {method!r}"
+        )
     n_steps = int(years / dt)
     n_groups = len(initial_state)
 
@@ -4587,7 +4593,7 @@ def run_ecosim(
         # Update forcing for current time if time-varying
         # (This would interpolate forcing arrays to current time)
 
-        if method == "rk4":
+        if method_key == "rk4":
             state = integrate_rk4(state, params, forcing, fishing, dt)
         else:  # Adams-Bashforth
             state, new_deriv = integrate_ab(

@@ -2135,6 +2135,30 @@ def _crash_floor(base: np.ndarray) -> np.ndarray:
     return np.where(base > 10.0 * EPSILON, np.maximum(floor, held_at), 0.0)
 
 
+def _first_crash(
+    out_biomass: np.ndarray, floor: np.ndarray, n_living: int, start_year: int
+) -> Tuple[int, set]:
+    """``crash_year`` and ``crashed_groups`` from a run's monthly biomass.
+
+    ``out_biomass`` has a row for the start and one for each month's end,
+    ``floor`` is ``_crash_floor``'s. For a run that keeps no count of its
+    own while it steps (a run on a grid): the month loops of ``rsim_run``
+    apply the same rule month by month. A biomass that is not a number
+    counts as fallen: the month loops hold such a value at the engine's
+    floor, where a group that has a floor is found below it.
+    """
+    living = slice(1, n_living + 1)
+    biomass = np.asarray(out_biomass, dtype=float)[1:, living]
+    limit = np.asarray(floor, dtype=float)[living]
+    low = (biomass < limit) | (~np.isfinite(biomass) & (limit > 0))
+    months = np.nonzero(low.any(axis=1))[0]
+    if months.size == 0:
+        return -1, set()
+    first = int(months[0])
+    groups = {int(g) + 1 for g in np.nonzero(low[first])[0]}
+    return start_year + first // 12, groups
+
+
 @dataclass
 class RunSetup:
     """The per-run inputs that ``rsim_run``'s paths share (``_run_setup``).
@@ -2455,44 +2479,8 @@ def _run_setup(
     params_dict["_link_prey"] = _links.prey
     params_dict["_link_pred"] = _links.pred
 
-    # --- Suite-pooling parameters for Rpath-compatible Q formula ----------
-    # HandleSelf / ScrambleSelf are per-group 1-D arrays on RsimParams (one
-    # weight per predator, as in Rpath); expand them to 2-D matrices indexed
-    # [prey, pred] like VV / DD, each link taking its predator's weight.
-    params_dict["HandleSelf"] = (
-        _group_link_matrix(params, params.HandleSelf, "HandleSelf")
-        if hasattr(params, "HandleSelf")
-        else None
-    )
-    params_dict["ScrambleSelf"] = (
-        _group_link_matrix(params, params.ScrambleSelf, "ScrambleSelf")
-        if hasattr(params, "ScrambleSelf")
-        else None
-    )
-    params_dict["HandleSwitch"] = (
-        _build_link_matrix(params, params.HandleSwitch)
-        if hasattr(params, "HandleSwitch")
-        else None
-    )
+    params_dict.update(_overlap_settings(params))
     params_dict["COUPLED"] = 1
-
-    # Build weight matrices (default 1.0 per active link)
-    n_pp = params.NUM_GROUPS + 1
-    PredPredWeight = np.zeros((n_pp, n_pp))
-    PreyPreyWeight = np.zeros((n_pp, n_pp))
-    if hasattr(params, "PredPredWeight") and hasattr(params, "PreyPreyWeight"):
-        PredPredWeight = _build_link_matrix(params, params.PredPredWeight)
-        PreyPreyWeight = _build_link_matrix(params, params.PreyPreyWeight)
-    else:
-        # Fallback: weight 1.0 for every active link
-        for lk in range(len(params.PreyFrom)):
-            prey = params.PreyFrom[lk]
-            pred = params.PreyTo[lk]
-            if prey < n_pp and pred < n_pp:
-                PredPredWeight[prey, pred] = 1.0
-                PreyPreyWeight[prey, pred] = 1.0
-    params_dict["PredPredWeight"] = PredPredWeight
-    params_dict["PreyPreyWeight"] = PreyPreyWeight
 
     if mediation is not None:
         params_dict["_mediation"] = mediation
@@ -4705,6 +4693,53 @@ def _build_link_matrix(params: RsimParams, link_values: np.ndarray) -> np.ndarra
         if prey < n and pred < n and i < len(link_values):
             matrix[prey, pred] = link_values[i]
     return matrix
+
+
+def _overlap_settings(params) -> dict:
+    """The overlap weights and the handling switch as the consumption kernels
+    read them: ``[prey, pred]`` matrices, like VV and DD.
+
+    ``HandleSelf`` and ``ScrambleSelf`` are per-group arrays on RsimParams
+    (one weight per predator, as in Rpath): each link takes its predator's.
+    ``PredPredWeight`` and ``PreyPreyWeight`` are the pooling weights of the
+    two suites. For ``rsim_run`` and, where they change a result, for a run
+    on a grid (``pypath.spatial.integration``).
+    """
+    out = {
+        "HandleSelf": (
+            _group_link_matrix(params, params.HandleSelf, "HandleSelf")
+            if hasattr(params, "HandleSelf")
+            else None
+        ),
+        "ScrambleSelf": (
+            _group_link_matrix(params, params.ScrambleSelf, "ScrambleSelf")
+            if hasattr(params, "ScrambleSelf")
+            else None
+        ),
+        "HandleSwitch": (
+            _build_link_matrix(params, params.HandleSwitch)
+            if hasattr(params, "HandleSwitch")
+            else None
+        ),
+    }
+    # Build weight matrices (default 1.0 per active link)
+    n_pp = params.NUM_GROUPS + 1
+    PredPredWeight = np.zeros((n_pp, n_pp))
+    PreyPreyWeight = np.zeros((n_pp, n_pp))
+    if hasattr(params, "PredPredWeight") and hasattr(params, "PreyPreyWeight"):
+        PredPredWeight = _build_link_matrix(params, params.PredPredWeight)
+        PreyPreyWeight = _build_link_matrix(params, params.PreyPreyWeight)
+    else:
+        # Fallback: weight 1.0 for every active link
+        for lk in range(len(params.PreyFrom)):
+            prey = params.PreyFrom[lk]
+            pred = params.PreyTo[lk]
+            if prey < n_pp and pred < n_pp:
+                PredPredWeight[prey, pred] = 1.0
+                PreyPreyWeight[prey, pred] = 1.0
+    out["PredPredWeight"] = PredPredWeight
+    out["PreyPreyWeight"] = PreyPreyWeight
+    return out
 
 
 def _group_link_matrix(params: RsimParams, values, name: str) -> np.ndarray:

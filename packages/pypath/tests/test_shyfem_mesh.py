@@ -180,9 +180,12 @@ def test_units_can_be_named_and_are_checked(tmp_path):
 
 
 def test_a_mesh_of_squares_is_the_regular_grid(tmp_path, spatial_scenario):
-    """Squares of 0.1 degree x 111 km give from_regular_grid's own numbers."""
+    """Squares of 0.1 x 111 km give the numbers of from_regular_grid's
+    lattice of that unit."""
     scenario, _ = spatial_scenario
-    regular = EcospaceGrid.from_regular_grid((0.0, 0.0, 0.4, 0.3), nx=4, ny=3)
+    regular = EcospaceGrid.from_regular_grid(
+        (0.0, 0.0, 0.4, 0.3), nx=4, ny=3, planar=True
+    )
     path = _write(tmp_path, _square_mesh(4, 3, 11100.0))
     mesh = EcospaceGrid.from_shyfem_grd(path, patches="type")
     np.testing.assert_allclose(mesh.patch_areas, regular.patch_areas)

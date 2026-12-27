@@ -193,9 +193,16 @@ class EcospaceGrid:
 
     @classmethod
     def from_regular_grid(
-        cls, bounds: Tuple[float, float, float, float], nx: int, ny: int
+        cls,
+        bounds: Tuple[float, float, float, float],
+        nx: int,
+        ny: int,
+        *,
+        planar: bool = False,
     ) -> EcospaceGrid:
-        """Create regular rectangular grid (for testing).
+        """Create a regular rectangular grid of equal cells.
+
+        See :func:`pypath.spatial.gis_utils.create_regular_grid`.
 
         Parameters
         ----------
@@ -205,6 +212,9 @@ class EcospaceGrid:
             Number of grid cells in x direction
         ny : int
             Number of grid cells in y direction
+        planar : bool
+            Count 111 km to a unit both ways (a schematic lattice) instead
+            of reading the bounds as longitude and latitude
 
         Returns
         -------
@@ -212,7 +222,7 @@ class EcospaceGrid:
         """
         from pypath.spatial.gis_utils import create_regular_grid
 
-        return create_regular_grid(bounds, nx, ny)
+        return create_regular_grid(bounds, nx, ny, planar=planar)
 
     def get_neighbors(self, patch_idx: int) -> np.ndarray:
         """Get indices of neighboring patches.

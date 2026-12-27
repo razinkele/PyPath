@@ -1024,6 +1024,7 @@ class SmeltIBM(IBMGroup):
                         next_id=self._next_id,
                         params=sp.reproduction,
                         n_super_individuals=1,
+                        rng=self._rng,
                     )
                     self._next_id += len(new_recruits)
                     recruits.extend(new_recruits)
