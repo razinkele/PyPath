@@ -303,6 +303,30 @@ def create_rpath_params(
     return RpathParams(model=model, diet=diet, stanzas=stanza_params, pedigree=pedigree)
 
 
+def _read_table(file: Union[str, Path]) -> pd.DataFrame:
+    """Read a parameter CSV; a cell that holds only spaces is a blank cell.
+
+    In a spreadsheet such a cell looks empty, and a CSV exported from it
+    keeps the spaces. Left as text they turn their whole column into text,
+    and the solver fails on it. Only blank-looking cells change: other text
+    in a number column stays, for the checks to report.
+    """
+    table = pd.read_csv(file)
+    for name in table.columns:
+        column = table[name]
+        if name == "Group" or column.dtype.kind in "biufc":
+            continue
+        blank = column.map(lambda cell: isinstance(cell, str) and not cell.strip())
+        if not blank.any():
+            continue
+        cleaned = column.mask(blank.astype(bool))
+        try:
+            table[name] = pd.to_numeric(cleaned)
+        except (ValueError, TypeError):
+            table[name] = cleaned
+    return table
+
+
 def read_rpath_params(
     model_file: Union[str, Path],
     diet_file: Union[str, Path],
@@ -330,14 +354,14 @@ def read_rpath_params(
     RpathParams
         Parameter object populated from files.
     """
-    model = pd.read_csv(model_file)
-    diet = pd.read_csv(diet_file)
+    model = _read_table(model_file)
+    diet = _read_table(diet_file)
 
     # Read stanza files if provided
     stanza_params = RpathStanzaParams()
     if stanza_group_file is not None and stanza_file is not None:
-        stgroups = pd.read_csv(stanza_group_file)
-        stindiv = pd.read_csv(stanza_file)
+        stgroups = _read_table(stanza_group_file)
+        stindiv = _read_table(stanza_file)
         stanza_params = RpathStanzaParams(
             n_stanza_groups=len(stgroups), stgroups=stgroups, stindiv=stindiv
         )
@@ -345,7 +369,7 @@ def read_rpath_params(
     # Read pedigree if provided
     pedigree = None
     if pedigree_file is not None:
-        pedigree = pd.read_csv(pedigree_file)
+        pedigree = _read_table(pedigree_file)
     else:
         # Create default pedigree
         fleet_groups = model[model["Type"] == 3]["Group"].tolist()
