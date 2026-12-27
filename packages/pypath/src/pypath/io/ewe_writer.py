@@ -17,6 +17,8 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from pypath.core.constants import EWE_MISSING
+
 if TYPE_CHECKING:
     from pypath.core.ecopath import Rpath
     from pypath.core.params import RpathParams
@@ -72,49 +74,89 @@ def _odbc_available() -> bool:
 
 
 def _rpath_to_params(model: "Rpath") -> "RpathParams":
-    """Reconstruct a best-effort RpathParams from a balanced Rpath model.
+    """Rebuild the parameters a balanced Rpath model can be solved from.
+
+    Everything the balanced model holds comes back: the groups and their
+    types, biomass, P/B and Q/B, the diets with their imports, the landings
+    and discards of every fleet, the detritus fates, the detritus import,
+    the biomass accumulation and the migration.
+
+    EE is left for Ecopath to compute. With all four basic inputs entered a
+    balance has nothing to solve, so a flow lost on the way would not show;
+    EwE computes EE again in that case too (cEcoPathModel, EstimateWhat
+    NotSet). P/Q is left out likewise: P/B and Q/B give it.
 
     Notes
     -----
-    This reconstruction is inherently lossy because balanced Rpath outputs
-    do not retain every original input assumption. Prefer passing original
-    RpathParams when available.
+    A balanced model does not hold the multi-stanza structure or the
+    pedigree, and does not say which basic input was the unknown one. Pass
+    the original RpathParams when they are available.
     """
     from pypath.core.params import create_rpath_params
 
     groups = [str(g) for g in model.Group.tolist()]
-    types = [int(t) for t in model.type.tolist()]
+    # 0, 1, 2 or 3, or a mixotroph's share of primary production in between
+    types = [int(t) if float(t).is_integer() else float(t) for t in model.type]
+    n = len(groups)
+    living = [i for i, t in enumerate(types) if t < 2]
+    prey = [i for i, t in enumerate(types) if t < 3]
+    pools = [i for i, t in enumerate(types) if t == 2]
+    fleets = [i for i, t in enumerate(types) if t == 3]
+    is_fleet = np.isin(np.arange(n), fleets)
+    is_pool = np.isin(np.arange(n), pools)
+    consumes = np.array([t < 1 for t in types])  # consumers and mixotrophs
+
+    def held(name: str, shape: tuple) -> np.ndarray:
+        values = np.asarray(getattr(model, name), dtype=float)
+        if values.shape != shape:
+            raise ValueError(
+                f"The balanced model's {name} has shape {values.shape}, "
+                f"expected {shape} for its {n} groups: it cannot be exported"
+            )
+        return values
+
+    def of_groups(name: str) -> np.ndarray:
+        """A value per group; a fleet has none."""
+        return np.where(is_fleet, np.nan, held(name, (n,)))
 
     params = create_rpath_params(groups=groups, types=types)
     params.compat = getattr(model, "compat", "rpath")
+    params.emig_rate_in_ecosim = bool(getattr(model, "emig_rate_in_ecosim", False))
+    table = params.model
 
-    n = len(groups)
-    params.model["Biomass"] = model.Biomass[:n]
-    params.model["PB"] = model.PB[:n]
-    params.model["QB"] = model.QB[:n]
-    params.model["EE"] = model.EE[:n]
-    params.model["ProdCons"] = model.GE[:n]
-    params.model["BioAcc"] = model.BA[:n]
+    table["Biomass"] = of_groups("Biomass")
+    table["PB"] = np.where(is_pool, np.nan, of_groups("PB"))  # a pool's is derived
+    table["QB"] = np.where(consumes, of_groups("QB"), np.nan)
+    table["EE"] = np.nan
+    table["ProdCons"] = np.nan
+    table["BioAcc"] = of_groups("BA")  # a flow: a rate is already in it
+    table["Unassim"] = of_groups("Unassim")
     det_input = np.asarray(getattr(model, "DetInput", np.zeros(0)), dtype=float)
-    if len(det_input) >= n:
-        params.model["DetInput"] = np.where(
-            np.asarray(types[:n]) == 2, det_input[:n], np.nan
-        )
-    params.model["Unassim"] = model.Unassim[:n]
+    if len(det_input) == n:
+        table["DetInput"] = np.where(is_pool, det_input, np.nan)
+    for name in ("Immigration", "Emigration", "EmigRate"):
+        if len(np.asarray(getattr(model, name, ()))) == n:  # absent on old models
+            table[name] = of_groups(name)
 
-    # Best-effort diet transfer for living predators/prey where dimensions align.
-    # If dimensions differ, keep default shell matrix from create_rpath_params.
-    try:
-        prey_rows = [g for g, t in zip(groups, types) if t < 3]
-        pred_cols = [g for g, t in zip(groups, types) if t < 2]
-        if model.DC.shape == (len(prey_rows), len(pred_cols)):
-            for i, prey in enumerate(prey_rows):
-                for j, pred in enumerate(pred_cols):
-                    params.diet.loc[params.diet["Group"] == prey, pred] = model.DC[i, j]
-    except Exception:
-        logger.debug(
-            "Could not transfer DC matrix during Rpath->RpathParams reconstruction"
-        )
+    # Where each group's detritus, and each fleet's discards, go
+    fate = held("DetFate", (n, len(pools)))
+    for column, pool in enumerate(pools):
+        table[groups[pool]] = fate[:, column]
+
+    landings = held("Landings", (n, len(fleets)))
+    discards = held("Discards", (n, len(fleets)))
+    for gear, fleet in enumerate(fleets):
+        table[groups[fleet]] = np.where(is_fleet, np.nan, landings[:, gear])
+        table[f"{groups[fleet]}.disc"] = np.where(is_fleet, np.nan, discards[:, gear])
+
+    # The diet: a row per group and the import, a column per living group.
+    # Ecopath holds a mixotroph's diet scaled by the part of it that feeds
+    # (1 - type) and scales the entered diet again at the next balance.
+    diet = held("DC", (n + 1, len(living))).copy()
+    for column, group in enumerate(living):
+        if 0 < types[group] < 1:
+            diet[:, column] /= 1.0 - types[group]
+    params.diet[[groups[i] for i in living]] = diet[prey + [n], :]
 
     return params
 
@@ -140,8 +182,10 @@ def export_model_to_ewe(
     Parameters
     ----------
     model : Rpath or RpathParams
-        Model to export. If ``Rpath`` is provided and ``params`` is omitted,
-        a best-effort reconstruction of ``RpathParams`` is used.
+        Model to export. A balanced ``Rpath`` given without ``params`` is
+        exported with everything it holds (groups, basic inputs, diets,
+        catches, detritus fates, migration) and EE left for Ecopath to
+        compute; its multi-stanza structure and pedigree are not on it.
     path : str
         Output file path.
     params : RpathParams, optional
@@ -159,8 +203,10 @@ def export_model_to_ewe(
             resolved_params = params
         else:
             logger.warning(
-                "Reconstructing RpathParams from balanced Rpath model; "
-                "this may be lossy. Pass original params for faithful export."
+                "Exporting a balanced model without its parameters: its "
+                "multi-stanza structure and pedigree are not on it and are "
+                "not exported. Pass the original parameters as params= to "
+                "export them."
             )
             resolved_params = _rpath_to_params(model)
     else:
@@ -222,11 +268,16 @@ def write_ewemdb(
     ecospace : EcospaceParams or EcospaceReadResult, optional
         Ecospace spatial parameters.
     mpa_config : MPAConfig, optional
-        MPA zone configuration to include.
+        Protected-area zones to include. Written to a CSV bundle only, in
+        columns of PyPath's own (a zone is patches of PyPath's grid), for
+        ``read_mpa_config`` to read back; left out of an Access database
+        with a warning.
     timeseries : EweTimeSeriesCollection, optional
         Time series data to include.
     mediation : MediationCollection, optional
-        Mediation shapes and link assignments to include.
+        Mediation shapes and link assignments to include. Written to a CSV
+        bundle only, in columns of PyPath's own, for ``read_mediation`` to
+        read back; left out of an Access database with a warning.
     taxonomy : TaxonomyData, optional
         Taxonomy species records and group assignments to include.
     value_chain : ValueChainData, optional
@@ -283,8 +334,8 @@ def write_ewemdb(
         if conn is not None:
             try:
                 conn.close()
-            except Exception:
-                pass
+            except Exception as error:
+                logger.debug("The connection did not close: %s", error)
             setattr(writer, "_conn", None)
         tmp = getattr(writer, "_tmp_path", None)
         if tmp and os.path.exists(tmp):
@@ -293,6 +344,24 @@ def write_ewemdb(
             except OSError:
                 pass
         raise
+
+
+# EwE's mark for a value a sample does not give
+_NOT_GIVEN = float(EWE_MISSING)
+
+
+def _sample_value(samples, replicate: int) -> float:
+    """A replicate's value as a sample table of EwE holds it.
+
+    -9999 where the container holds none (no such array, or NaN, PyPath's
+    mark for a parameter the balance finds). When EwE loads a sample it
+    takes every value above -9999 as an input of the model, 0 included, and
+    its loader fails on an empty cell.
+    """
+    if samples is None:
+        return _NOT_GIVEN
+    value = float(samples[replicate])
+    return _NOT_GIVEN if np.isnan(value) else value
 
 
 def write_ewe_samples(
@@ -336,6 +405,17 @@ def write_ewe_samples(
     Creates n_replicates rows in EcopathSample, with one row per group/diet/catch
     link in the corresponding detail tables. For example:
     - n_replicates=100: 100 EcopathSample rows + (100 × n_groups) EcopathGroupSample rows
+
+    What the container does not hold is written as -9999, EwE's mark for
+    "not given": a parameter that is NaN (the balance's to find), a group's
+    biomass accumulation and its diet import, and the accumulation rate
+    and the discards where the samples have none. When EwE loads a sample
+    it keeps the model's own value there. A diet link that is not given in
+    a replicate gets no row.
+
+    The samples carry a hash of PyPath's own. EwE compares a sample's hash
+    with that of the model, and when the model is saved it offers to delete
+    the samples that do not match.
     """
     from pypath.io.ewemdb import list_ewemdb_tables, read_ewemdb_table
 
@@ -501,21 +581,15 @@ def write_ewe_samples(
                 row = (
                     current_sample_id,
                     group_id,
-                    float(group_sample.biomass_samples[i])
-                    if group_sample.biomass_samples is not None
-                    else 0.0,
-                    float(group_sample.pb_samples[i])
-                    if group_sample.pb_samples is not None
-                    else 0.0,
-                    float(group_sample.qb_samples[i])
-                    if group_sample.qb_samples is not None
-                    else 0.0,
-                    float(group_sample.ee_samples[i])
-                    if group_sample.ee_samples is not None
-                    else 0.0,
-                    0.0,  # BiomAcc
-                    0.0,  # ImpVar
-                    0.0,  # BiomAccRate
+                    _sample_value(group_sample.biomass_samples, i),
+                    _sample_value(group_sample.pb_samples, i),
+                    _sample_value(group_sample.qb_samples, i),
+                    _sample_value(group_sample.ee_samples, i),
+                    _NOT_GIVEN,  # BiomAcc
+                    _NOT_GIVEN,  # ImpVar
+                    _sample_value(
+                        getattr(group_sample, "ba_rate_samples", None), i
+                    ),  # BiomAccRate
                 )
                 try:
                     cursor.execute(sql_group, row)
@@ -543,12 +617,10 @@ def write_ewe_samples(
                     logger.warning("Unknown prey name: %s", prey_name)
                     continue
 
-                row = (
-                    current_sample_id,
-                    pred_id,
-                    prey_id,
-                    float(diet_sample.diet_fraction_samples[i]),
-                )
+                fraction = _sample_value(diet_sample.diet_fraction_samples, i)
+                if fraction == _NOT_GIVEN:
+                    continue  # a link the sample does not give has no row
+                row = (current_sample_id, pred_id, prey_id, fraction)
                 try:
                     cursor.execute(sql_diet, row)
                     total_diet_rows += 1
@@ -580,8 +652,8 @@ def write_ewe_samples(
                     current_sample_id,
                     group_id,
                     fleet_id,
-                    float(catch_sample.catch_samples[i]),
-                    0.0,  # Discards
+                    _sample_value(catch_sample.catch_samples, i),
+                    _sample_value(getattr(catch_sample, "discard_samples", None), i),
                 )
                 try:
                     cursor.execute(sql_catch, row)
@@ -610,5 +682,5 @@ def write_ewe_samples(
         if conn is not None:
             try:
                 conn.close()
-            except Exception:
-                pass
+            except Exception as error:
+                logger.debug("The connection did not close: %s", error)

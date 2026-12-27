@@ -32,6 +32,7 @@ import re
 import shutil
 import subprocess
 import warnings
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple, Union
@@ -57,7 +58,7 @@ _SAFE_SQL_IDENT = re.compile(r"^[a-zA-Z0-9_ ]+$")
 
 # File extensions of EwE / MS Access databases (defined once in core.constants)
 from pypath.core.constants import EWE_DB_SUFFIXES, EWE_MISSING  # noqa: E402
-from pypath.io import ewe_sqlite  # noqa: E402
+from pypath.io import _csv_bundle_reader, ewe_sqlite  # noqa: E402
 
 # Shared month abbreviation → number map (English + common non-English).
 _MONTH_NAME_MAP = {
@@ -393,6 +394,13 @@ def list_ewemdb_tables(filepath: str) -> List[str]:
         except ewe_sqlite.EweSqliteError as e:
             raise EwEDatabaseError(str(e)) from e
 
+    # A model exported as a bundle of CSV tables (.ewecsv.zip)
+    if _csv_bundle_reader.is_csv_bundle(filepath):
+        try:
+            return _csv_bundle_reader.list_bundle_tables(filepath)
+        except _csv_bundle_reader.CsvBundleError as e:
+            raise EwEDatabaseError(str(e)) from e
+
     # Try mdb-tools first (cross-platform)
     if HAS_MDB_TOOLS:
         return _list_mdb_tables(filepath)
@@ -456,6 +464,16 @@ def read_ewemdb_table(
         try:
             df = ewe_sqlite.read_sqlite_table(filepath, table)
         except ewe_sqlite.EweSqliteError as e:
+            raise EwEDatabaseError(str(e)) from e
+        if columns:
+            df = df[[c for c in columns if c in df.columns]]
+        return df
+
+    # A model exported as a bundle of CSV tables (.ewecsv.zip)
+    if _csv_bundle_reader.is_csv_bundle(filepath):
+        try:
+            df = _csv_bundle_reader.read_bundle_table(filepath, table)
+        except _csv_bundle_reader.CsvBundleError as e:
             raise EwEDatabaseError(str(e)) from e
         if columns:
             df = df[[c for c in columns if c in df.columns]]
@@ -888,7 +906,11 @@ def read_ewemdb(
 
     # Check file extension
     suffix = Path(filepath).suffix.lower()
-    if suffix not in EWE_DB_SUFFIXES and not ewe_sqlite.is_sqlite_file(filepath):
+    if (
+        suffix not in EWE_DB_SUFFIXES
+        and not ewe_sqlite.is_sqlite_file(filepath)
+        and not _csv_bundle_reader.is_csv_bundle(filepath)
+    ):
         warnings.warn(f"Unexpected file extension: {suffix}")
 
     # Read main tables
@@ -3670,82 +3692,108 @@ def _apply_effort_shapes(
     selected: Dict[str, Any],
     rsim: "RsimScenario",
 ) -> None:
-    """Load effort forcing shapes from EwE6 tables and apply to scenario.
+    """Load each fleet's effort shape and write it into ``ForcedEffort``.
 
-    Reads EcosimScenarioFleet to find FishRateShapeID for each fleet,
-    then loads the shape data from EcosimShapeFishRate and writes it
-    into rsim.fishing.ForcedEffort.
+    A fleet's row of EcosimScenarioFleet names its shape (FishRateShapeID)
+    and EcosimShapeFishRate.zScale holds the shape's monthly values
+    (cDBDataSource.LoadEcosimFleets, LoadFishingRateShape). The fleet is
+    found by its name, which EcopathFleet gives for an EcopathFleetID, so
+    the order of the fleet table does not matter.
+
+    A shape that cannot be read is reported: its fleet fishes at constant
+    effort, which is another scenario than the database's.
     """
-    try:
-        scenario_fleet_df = _try_read_table_variants(filepath, ["EcosimScenarioFleet"])
-        fish_rate_shapes_df = _try_read_table_variants(
-            filepath, ["EcosimShapeFishRate"]
-        )
-        if scenario_fleet_df is None or fish_rate_shapes_df is None:
-            return
+    scenario_fleet_df = _try_read_table_variants(filepath, ["EcosimScenarioFleet"])
+    fish_rate_shapes_df = _try_read_table_variants(filepath, ["EcosimShapeFishRate"])
+    if scenario_fleet_df is None or fish_rate_shapes_df is None:
+        return
+    needed = {"FishRateShapeID", "EcopathFleetID"}
+    if not needed <= set(scenario_fleet_df.columns) or not {
+        "ShapeID",
+        "zScale",
+    } <= set(fish_rate_shapes_df.columns):
+        return
 
-        sid = selected.get("id")
-        if sid is not None and "ScenarioID" in scenario_fleet_df.columns:
-            fleet_rows = scenario_fleet_df[scenario_fleet_df["ScenarioID"] == sid]
+    sid = selected.get("id")
+    if sid is not None and "ScenarioID" in scenario_fleet_df.columns:
+        fleet_rows = scenario_fleet_df[scenario_fleet_df["ScenarioID"] == sid]
+    else:
+        fleet_rows = scenario_fleet_df
+
+    names = [str(name).strip() for name in rsim.params.spname]
+    first_fleet = int(rsim.params.NUM_LIVING) + int(rsim.params.NUM_DEAD) + 1
+    gear_of = {name: i + 1 for i, name in enumerate(names[first_fleet:])}
+    fleet_names = _fleet_names_by_id(filepath)
+    n_months = rsim.fishing.ForcedEffort.shape[0]
+
+    for _, frow in fleet_rows.iterrows():
+        shape_id = pd.to_numeric(frow.get("FishRateShapeID"), errors="coerce")
+        fleet_id = pd.to_numeric(frow.get("EcopathFleetID"), errors="coerce")
+        if pd.isna(shape_id) or int(shape_id) <= 0 or pd.isna(fleet_id):
+            continue  # no shape of its own: constant effort
+        fleet = fleet_names.get(int(fleet_id), f"fleet {int(fleet_id)}")
+        shape_row = fish_rate_shapes_df[
+            pd.to_numeric(fish_rate_shapes_df["ShapeID"], errors="coerce")
+            == int(shape_id)
+        ]
+        problem = None
+        vals: List[float] = []
+        if fleet not in gear_of:
+            problem = "the model has no such fleet"
+        elif len(shape_row) == 0:
+            problem = "EcosimShapeFishRate has no such shape"
         else:
-            fleet_rows = scenario_fleet_df
-
-        n_months = rsim.fishing.ForcedEffort.shape[0]
-        n_gears = rsim.fishing.ForcedEffort.shape[1] - 1  # minus Outside column
-
-        for _, frow in fleet_rows.iterrows():
-            shape_id = frow.get("FishRateShapeID", 0)
-            if shape_id is None or int(shape_id) <= 0:
-                continue
-
-            shape_row = fish_rate_shapes_df[
-                fish_rate_shapes_df["ShapeID"] == int(shape_id)
-            ]
-            if len(shape_row) == 0:
-                continue
-
-            zscale = str(shape_row.iloc[0].get("zScale", ""))
-            vals = [float(v) for v in zscale.split() if v.strip()]
-            if not vals:
-                continue
-
-            # Determine fleet index (1-based in ForcedEffort)
-            fleet_id = frow.get("FleetID", frow.get("EcopathFleetID"))
-            if fleet_id is None:
-                continue
-
-            # Map fleet position: use EcopathFleetID order
-            # For simplicity, map to sequential gear index
-            gear_idx = 1  # Default to first gear
-            ecopath_fleet_id = frow.get("EcopathFleetID")
-            if ecopath_fleet_id is not None:
-                # Find position among all fleets for this scenario
-                all_fleet_ids = sorted(fleet_rows["EcopathFleetID"].unique())
-                if ecopath_fleet_id in all_fleet_ids:
-                    gear_idx = all_fleet_ids.index(ecopath_fleet_id) + 1
-
-            if gear_idx > n_gears:
-                continue
-
-            # Truncate or pad to match n_months
-            effort_arr = np.array(vals[:n_months], dtype=float)
-            if len(effort_arr) < n_months:
-                # Pad with last value
-                effort_arr = np.pad(
-                    effort_arr,
-                    (0, n_months - len(effort_arr)),
-                    mode="edge",
+            zscale = shape_row.iloc[0]["zScale"]
+            try:
+                vals = (
+                    [] if pd.isna(zscale) else [float(v) for v in str(zscale).split()]
                 )
-
-            rsim.fishing.ForcedEffort[:, gear_idx] = effort_arr
-            logger.info(
-                "Applied effort shape %d to gear %d (%d months)",
+            except ValueError:
+                problem = "its zScale is not a series of numbers"
+            else:
+                if not vals:
+                    problem = "its zScale is empty"
+        if problem:
+            logger.warning(
+                "The fishing effort shape %d of %s is not applied (%s): "
+                "the fleet fishes at constant effort",
                 int(shape_id),
-                gear_idx,
-                n_months,
+                fleet,
+                problem,
             )
-    except Exception as e:
-        logger.debug("Failed to apply effort shapes: %s", e)
+            continue
+
+        # Truncate, or hold the last value, to the scenario's months
+        effort_arr = np.array(vals[:n_months], dtype=float)
+        if len(effort_arr) < n_months:
+            effort_arr = np.pad(
+                effort_arr, (0, n_months - len(effort_arr)), mode="edge"
+            )
+        rsim.fishing.ForcedEffort[:, gear_of[fleet]] = effort_arr
+        logger.info(
+            "Applied effort shape %d to %s (%d months)", int(shape_id), fleet, n_months
+        )
+
+
+def _fleet_names_by_id(filepath: str) -> Dict[int, str]:
+    """EcopathFleet's names by FleetID, as the catches are told apart."""
+    fleet_df = _try_read_table_variants(filepath, ["EcopathFleet", "Fleet"])
+    if fleet_df is None:
+        return {}
+    name_col = next(
+        (c for c in ["FleetName", "Name", "Fleet"] if c in fleet_df.columns), None
+    )
+    id_col = next(
+        (c for c in ["FleetID", "ID", "Sequence"] if c in fleet_df.columns), None
+    )
+    if name_col is None or id_col is None:
+        return {}
+    ids = pd.to_numeric(fleet_df[id_col], errors="coerce")
+    return {
+        int(i): str(name).strip()
+        for i, name in zip(ids, fleet_df[name_col])
+        if pd.notna(i)
+    }
 
 
 def _link_array(forcing: "RsimForcing", name: str) -> np.ndarray:
@@ -5081,150 +5129,141 @@ def read_timeseries(
     return EweTimeSeriesCollection(series_list, interval=interval)
 
 
+def _ewe_mediation_applied(db_path: str) -> int:
+    """How many of EwE's own mediation functions the database applies: the
+    rows of EcosimScenarioPredPreyShape whose shape is a mediation shape."""
+    mediation_ids = _mediation_shape_ids(db_path)
+    if not mediation_ids:
+        return 0
+    applied = _try_read_table_variants(db_path, ["EcosimScenarioPredPreyShape"])
+    if applied is None or "ShapeID" not in applied.columns:
+        return 0
+    return int(applied["ShapeID"].apply(_int_or_none).isin(mediation_ids).sum())
+
+
 def read_mediation(db_path: str) -> "MediationCollection":
-    """Read mediation shapes and link assignments from an EwE database.
+    """Read a mediation collection that PyPath exported.
+
+    ``export_model_to_ewe(mediation=)`` writes a
+    :class:`~pypath.core.mediation.MediationCollection` to tables that have
+    the names of EwE's mediation tables and columns of PyPath's own: a shape
+    is up to nine values (``YY1`` to ``YY9``) at even steps of the
+    mediator's relative biomass from 0 to 2, and a link is one mediator with
+    the pair, fleet or landing it acts on. Groups and fleets are named by
+    their place in the model, from 1. This reads those tables back.
+
+    EwE's own mediation functions are not read here. One has several
+    weighted mediators and 1200 points, which a collection cannot hold;
+    :func:`ecosim_scenario_from_ewemdb` reads them into the scenario it
+    builds (under the EwE rule).
 
     Parameters
     ----------
     db_path : str
-        Path to the .eweaccdb database file.
+        Path to the database file or CSV bundle.
 
     Returns
     -------
     MediationCollection
-        Collection of shapes and links. Empty if mediation tables are missing.
+        Empty for a database without mediation tables, and for one of EwE's
+        that applies no mediation function.
+
+    Raises
+    ------
+    EwEDatabaseError
+        If the database cannot be read, or is one of EwE's that applies
+        mediation functions.
     """
     from pypath.core.mediation import MediationCollection, MediationLink, MediationShape
 
-    try:
-        tables = list_ewemdb_tables(db_path)
-    except Exception:
+    tables = list_ewemdb_tables(db_path)
+    if "EcosimShapeMediation" not in tables:
+        return MediationCollection(shapes=[], links=[])
+    shape_df = read_ewemdb_table(db_path, "EcosimShapeMediation")
+    if len(shape_df) == 0:
+        return MediationCollection(shapes=[], links=[])
+    if "YY1" not in shape_df.columns:
+        # EwE's table: its shapes are in zScale, and they are also the
+        # response functions of capacity drivers
+        n_applied = _ewe_mediation_applied(db_path)
+        if n_applied:
+            raise EwEDatabaseError(
+                f"{db_path} applies {n_applied} of EwE's mediation functions, "
+                "which read_mediation cannot return: such a function has "
+                "several weighted mediators and 1200 points, a "
+                "MediationCollection one mediator a link. "
+                "ecosim_scenario_from_ewemdb reads them into its scenario."
+            )
         return MediationCollection(shapes=[], links=[])
 
-    # Read shapes
+    def number(row: pd.Series, column: str, default: float) -> float:
+        value = pd.to_numeric(row.get(column), errors="coerce")
+        return default if pd.isna(value) else float(value)
+
     shapes = []
-    if "EcosimShapeMediation" in tables:
-        try:
-            shape_df = read_ewemdb_table(db_path, "EcosimShapeMediation")
-        except Exception:
-            shape_df = pd.DataFrame()
-
-        for _, row in shape_df.iterrows():
-            shape_id = row["ShapeID"]
-            title = row.get("Title", f"Shape_{shape_id}")
-            n_points = row.get("nPoints", 9)
-            # EwE 6 stores 9 Y values at evenly-spaced X from 0 to 2.0
-            y_vals = []
-            for i in range(1, 10):
-                yy = row.get(f"YY{i}", 1.0)
-                if yy is None or (isinstance(yy, float) and np.isnan(yy)):
-                    yy = 1.0
-                y_vals.append(float(yy))
-            # Use only the first n_points values
-            if n_points is not None and not (
-                isinstance(n_points, float) and np.isnan(n_points)
-            ):
-                n_pts = int(n_points)
-                if n_pts < 9:
-                    y_vals = y_vals[:n_pts]
-            x_vals = np.linspace(0.0, 2.0, len(y_vals))
-            shapes.append(
-                MediationShape(
-                    shape_id=int(shape_id),
-                    name=str(title),
-                    x_points=x_vals,
-                    y_points=np.array(y_vals),
-                )
+    for _, row in shape_df.iterrows():
+        shape_id = int(row["ShapeID"])
+        n_points = min(9, max(0, int(number(row, "nPoints", 9))))
+        y_vals = [number(row, f"YY{i}", 1.0) for i in range(1, n_points + 1)]
+        shapes.append(
+            MediationShape(
+                shape_id=shape_id,
+                name=str(row.get("Title", f"Shape_{shape_id}")),
+                x_points=np.linspace(0.0, 2.0, len(y_vals)),
+                y_points=np.array(y_vals),
             )
+        )
+    shape_ids = {shape.shape_id for shape in shapes}
 
-    # Build shape lookup
-    shape_ids = {s.shape_id for s in shapes}
+    def rows_of(*names: str):
+        """The rows of the first of the tables there is, of known shapes."""
+        name = next((n for n in names if n in tables), None)
+        if name is None:
+            return
+        for _, row in read_ewemdb_table(db_path, name).iterrows():
+            if int(row["ShapeID"]) in shape_ids:
+                yield name, row
 
-    # Read group mediation links
+    def place(table: str, row: pd.Series, column: str) -> int:
+        if column not in row.index or pd.isna(row[column]):
+            raise EwEDatabaseError(
+                f"{table} has no {column} for shape {int(row['ShapeID'])}: "
+                "PyPath did not write this table as read_mediation reads it"
+            )
+        return int(row[column]) - 1
+
     links = []
-    if "EcosimScenarioshapeMedWeightsGroup" in tables:
-        try:
-            group_df = read_ewemdb_table(db_path, "EcosimScenarioshapeMedWeightsGroup")
-        except Exception:
-            group_df = pd.DataFrame()
-
-        for _, row in group_df.iterrows():
-            sid = int(row["ShapeID"])
-            if sid not in shape_ids:
-                continue
-            weight_val = row.get("AppliedWeight", 1.0)
-            if weight_val is None or (
-                isinstance(weight_val, float) and np.isnan(weight_val)
-            ):
-                weight_val = 1.0
-            links.append(
-                MediationLink(
-                    shape_id=sid,
-                    mediator_idx=int(row["GroupID"]) - 1,  # 1-based to 0-based
-                    prey_idx=int(row["PreyID"]) - 1,
-                    pred_idx=int(row["PredID"]) - 1,
-                    weight=float(weight_val),
-                )
+    for table, row in rows_of("EcosimScenarioshapeMedWeightsGroup"):
+        links.append(
+            MediationLink(
+                shape_id=int(row["ShapeID"]),
+                mediator_idx=place(table, row, "GroupID"),
+                prey_idx=place(table, row, "PreyID"),
+                pred_idx=place(table, row, "PredID"),
+                weight=number(row, "AppliedWeight", 1.0),
             )
-
-    # Read fleet mediation links
-    fleet_table_name = None
-    if "EcosimScenarioShapeMedWeightsFleet" in tables:
-        fleet_table_name = "EcosimScenarioShapeMedWeightsFleet"
-    elif "EcosimScenarioshapeMedWeightsFleet" in tables:
-        fleet_table_name = "EcosimScenarioshapeMedWeightsFleet"
-
-    if fleet_table_name is not None:
-        try:
-            fleet_df = read_ewemdb_table(db_path, fleet_table_name)
-        except Exception:
-            fleet_df = pd.DataFrame()
-
-        for _, row in fleet_df.iterrows():
-            sid = int(row["ShapeID"])
-            if sid not in shape_ids:
-                continue
-            weight_val = row.get("AppliedWeight", 1.0)
-            if weight_val is None or (
-                isinstance(weight_val, float) and np.isnan(weight_val)
-            ):
-                weight_val = 1.0
-            links.append(
-                MediationLink(
-                    shape_id=sid,
-                    mediator_idx=int(row["GroupID"]) - 1,
-                    fleet_idx=int(row["FleetID"]) - 1,
-                    weight=float(weight_val),
-                )
+        )
+    for table, row in rows_of(
+        "EcosimScenarioShapeMedWeightsFleet", "EcosimScenarioshapeMedWeightsFleet"
+    ):
+        links.append(
+            MediationLink(
+                shape_id=int(row["ShapeID"]),
+                mediator_idx=place(table, row, "GroupID"),
+                fleet_idx=place(table, row, "FleetID"),
+                weight=number(row, "AppliedWeight", 1.0),
             )
-
-    # Read landings mediation links
-    if "EcosimScenarioshapeMedWeightsLandings" in tables:
-        try:
-            landing_df = read_ewemdb_table(
-                db_path, "EcosimScenarioshapeMedWeightsLandings"
+        )
+    for table, row in rows_of("EcosimScenarioshapeMedWeightsLandings"):
+        links.append(
+            MediationLink(
+                shape_id=int(row["ShapeID"]),
+                mediator_idx=place(table, row, "GroupID"),
+                landing_group_idx=place(table, row, "LandedGroupID"),
+                landing_fleet_idx=place(table, row, "FleetID"),
+                weight=number(row, "AppliedWeight", 1.0),
             )
-        except Exception:
-            landing_df = pd.DataFrame()
-
-        for _, row in landing_df.iterrows():
-            sid = int(row["ShapeID"])
-            if sid not in shape_ids:
-                continue
-            weight_val = row.get("AppliedWeight", 1.0)
-            if weight_val is None or (
-                isinstance(weight_val, float) and np.isnan(weight_val)
-            ):
-                weight_val = 1.0
-            links.append(
-                MediationLink(
-                    shape_id=sid,
-                    mediator_idx=int(row["GroupID"]) - 1,
-                    landing_group_idx=int(row.get("GroupID", 1)) - 1,
-                    landing_fleet_idx=int(row["FleetID"]) - 1,
-                    weight=float(weight_val),
-                )
-            )
+        )
 
     return MediationCollection(shapes=shapes, links=links)
 
@@ -5405,73 +5444,146 @@ def _apply_ewe_pedigree(
     return n_set
 
 
-def read_ecotracer(db_path: str, n_groups: int) -> "EcotracerParams":
+def _group_position_by_id(filepath: str) -> Dict[int, int]:
+    """EcopathGroup.GroupID -> the group's place in the model (0-based).
+
+    The groups come in the order of their Sequence, as ``read_ewemdb`` takes
+    them. An id is a key of the database: after groups were added, deleted
+    or reordered in EwE it says nothing about the place.
+    """
+    groups_df = read_ewemdb_table(filepath, "EcopathGroup")
+    id_col = next((c for c in ["GroupID", "ID"] if c in groups_df.columns), None)
+    if id_col is None:
+        raise EwEDatabaseError("EcopathGroup has no GroupID column")
+    seq_col = next(
+        (c for c in ["Sequence", "sequence", "GroupID"] if c in groups_df.columns),
+        None,
+    )
+    if seq_col is not None:
+        groups_df = groups_df.sort_values(seq_col, kind="stable")
+    ids = pd.to_numeric(groups_df[id_col], errors="coerce")
+    return {int(gid): place for place, gid in enumerate(ids) if pd.notna(gid)}
+
+
+def _one_scenario(
+    table: pd.DataFrame, scenario: Optional[int], what: str
+) -> Optional[int]:
+    """The ScenarioID to read from ``table``: the one asked for, else the first.
+
+    Returns None for a table without a ScenarioID column (one scenario).
+    """
+    if "ScenarioID" not in table.columns:
+        return None
+    ids = sorted(int(i) for i in pd.to_numeric(table["ScenarioID"]).dropna().unique())
+    if scenario is None:
+        return ids[0] if ids else None
+    if int(scenario) not in ids:
+        raise EwEDatabaseError(
+            f"{what} scenario {scenario} not found; the database has "
+            f"{', '.join(str(i) for i in ids) or 'none'}"
+        )
+    return int(scenario)
+
+
+def read_ecotracer(
+    db_path: str, n_groups: int, scenario: Optional[int] = None
+) -> "EcotracerParams":
     """Read Ecotracer parameters from an EwE database.
 
     Parameters
     ----------
     db_path : str
-        Path to the .eweaccdb database file.
+        Path to the database file.
     n_groups : int
         Number of groups (NUM_LIVING + NUM_DEAD).
+    scenario : int, optional
+        ScenarioID of the Ecotracer scenario to read. Default: the first.
 
     Returns
     -------
     EcotracerParams
-        Tracer parameters with per-group values.
-        Returns default params if tables are missing/empty.
+        A value per group, in the model's group order: the scenario's
+        Czero, Cinflow and Cdecay, and over them the group's own row of
+        EcotracerScenarioGroup, found by its EcopathGroupID. The defaults
+        for a database without an Ecotracer scenario.
+
+    Raises
+    ------
+    EwEDatabaseError
+        If the database cannot be read, or has no such scenario.
     """
     from pypath.core.ecotracer import create_ecotracer_params
 
-    try:
-        tables = list_ewemdb_tables(db_path)
-    except Exception:
-        return create_ecotracer_params(n_groups)
-
+    tables = list_ewemdb_tables(db_path)
     params = create_ecotracer_params(n_groups)
+    if "EcotracerScenario" not in tables:
+        return params
+    sc_df = read_ewemdb_table(db_path, "EcotracerScenario")
+    if len(sc_df) == 0:
+        return params
+    chosen = _one_scenario(sc_df, scenario, "Ecotracer")
 
-    # Read scenario-level defaults
-    default_czero = 0.0
-    default_cinflow = 0.0
-    default_cdecay = 0.0
-    if "EcotracerScenario" in tables:
-        try:
-            sc_df = read_ewemdb_table(db_path, "EcotracerScenario")
-            if len(sc_df) > 0:
-                row = sc_df.iloc[0]
-                default_czero = float(row.get("Czero", 0.0) or 0.0)
-                default_cinflow = float(row.get("Cinflow", 0.0) or 0.0)
-                default_cdecay = float(row.get("Cdecay", 0.0) or 0.0)
-                params.czero[:] = default_czero
-                params.cimmig[:] = default_cinflow
-                params.cdecay[:] = default_cdecay
-        except Exception:
-            pass
+    def of_scenario(table: pd.DataFrame) -> pd.DataFrame:
+        if chosen is None or "ScenarioID" not in table.columns:
+            return table
+        return table[pd.to_numeric(table["ScenarioID"], errors="coerce") == chosen]
 
-    # Read per-group overrides
-    if "EcotracerScenarioGroup" in tables:
-        try:
-            gp_df = read_ewemdb_table(db_path, "EcotracerScenarioGroup")
-            for _, row in gp_df.iterrows():
-                group_id = int(row.get("EcopathGroupID", 0))
-                idx = group_id - 1  # 1-based to 0-based
-                if 0 <= idx < n_groups:
-                    if pd.notna(row.get("Czero")):
-                        params.czero[idx] = float(row["Czero"])
-                    if pd.notna(row.get("Cimmig")):
-                        params.cimmig[idx] = float(row["Cimmig"])
-                    if pd.notna(row.get("Cenv")):
-                        params.cenv[idx] = float(row["Cenv"])
-                    if pd.notna(row.get("Cdecay")):
-                        params.cdecay[idx] = float(row["Cdecay"])
-                    if pd.notna(row.get("CassimProp")):
-                        params.cassim[idx] = float(row["CassimProp"])
-                    if pd.notna(row.get("CmetabolismRate")):
-                        params.cmetab[idx] = float(row["CmetabolismRate"])
-        except Exception:
-            pass
+    def number(row: pd.Series, column: str) -> Optional[float]:
+        value = pd.to_numeric(row.get(column), errors="coerce")
+        return None if pd.isna(value) else float(value)
+
+    # The scenario's values hold for every group that has no row of its own
+    row = of_scenario(sc_df).iloc[0]
+    for column, target in (
+        ("Czero", params.czero),
+        ("Cinflow", params.cimmig),
+        ("Cdecay", params.cdecay),
+    ):
+        value = number(row, column)
+        if value is not None:
+            target[:] = value
+
+    if "EcotracerScenarioGroup" not in tables:
+        return params
+    gp_df = of_scenario(read_ewemdb_table(db_path, "EcotracerScenarioGroup"))
+    if len(gp_df) == 0:
+        return params
+    place_of = _group_position_by_id(db_path)
+    unknown = []
+    for _, row in gp_df.iterrows():
+        group_id = number(row, "EcopathGroupID")
+        idx = place_of.get(int(group_id)) if group_id is not None else None
+        if idx is None or idx >= n_groups:
+            unknown.append("?" if group_id is None else str(int(group_id)))
+            continue
+        for column, target in (
+            ("Czero", params.czero),
+            ("Cimmig", params.cimmig),
+            ("Cenv", params.cenv),
+            ("Cdecay", params.cdecay),
+            ("CassimProp", params.cassim),
+            ("CmetabolismRate", params.cmetab),
+        ):
+            value = number(row, column)
+            if value is not None:
+                target[idx] = value
+    if unknown:
+        logger.warning(
+            "Ecotracer rows of groups the model does not have are not read "
+            "(EcopathGroupID %s)",
+            ", ".join(unknown),
+        )
 
     return params
+
+
+def _fishing_link_array(fishing_links: Any, name: str) -> Optional[np.ndarray]:
+    """A scenario's link array by name, from a mapping or from its params."""
+    if isinstance(fishing_links, Mapping):
+        values = fishing_links.get(name)
+    else:
+        values = getattr(fishing_links, name, None)
+    return None if values is None else np.asarray(values)
 
 
 def read_fleet_dynamics(
@@ -5480,120 +5592,182 @@ def read_fleet_dynamics(
     n_links: int,
     n_groups: int,
     fleet_ids: list[int],
-    fishing_links: dict,
+    fishing_links: Any,
+    scenario: Optional[int] = None,
 ) -> "FleetEconParams":
-    """Read fleet dynamics parameters from an EwE database.
+    """Read the fleets' prices, costs and capacity rates from an EwE database.
+
+    The result is the parameters of PyPath's own fleet dynamics
+    (:mod:`pypath.core.fleet_dynamics`), which is not EwE's effort model.
+    What an EwE database holds is turned into them as follows.
+
+    - ``price``: a link that lands its catch gets the price of its group in
+      its fleet (``EcopathCatch.Price``). A discard has no price.
+    - ``fixed_cost``, ``variable_cost``, ``sailing_cost``: ``EcopathFleet``
+      holds a fleet's fixed, effort-related and sailing costs as
+      percentages of the value of its landings, and EwE makes each a cost
+      as ``value * percentage / 100``, with the value summed over the living
+      groups (cEcoPathModel.vb). ``fixed_cost`` is that cost for a year.
+      ``variable_cost`` and ``sailing_cost`` are a twelfth of theirs: the
+      cost of a month at the base effort, because ``fleet_dynamics_step``
+      charges them every month, by the fleet's capacity.
+    - ``cap_depreciate``, ``cap_base_growth``: the scenario's
+      ``CapDepreciate`` and ``CapBaseGrowth`` as they stand.
+
+    Not read, because PyPath has nothing they would mean: ``Epower`` and
+    ``PCapBase`` of ``EcosimScenarioFleet`` shape EwE's response of effort
+    to income (``eff_power``, the power of capacity, stays 1), and
+    ``EcosimScenarioQuota`` holds each fleet's share of a quota and its F
+    weight, not a catch (``tac`` stays None).
 
     Parameters
     ----------
     db_path : str
-        Path to the .eweaccdb database file.
+        Path to the database file.
     n_fleets : int
         Number of fleets.
     n_links : int
-        Number of fishing links (length of FishFrom array).
+        Length of the scenario's FishFrom array (its index 0 is not a link).
     n_groups : int
-        Number of biological groups (NUM_LIVING + NUM_DEAD).
+        Number of groups that are not fleets (NUM_LIVING + NUM_DEAD).
     fleet_ids : list[int]
-        1-based EcopathFleetID values, in fleet array order.
-    fishing_links : dict
-        Must contain 'FishFrom' and 'FishThrough' arrays (1-based).
+        The fleets' EcopathFleet.FleetID values, in the model's fleet order.
+    fishing_links : mapping or RsimParams
+        The scenario's fishing links: ``FishFrom`` (a link's group, by its
+        place in the model, from 1), ``FishThrough`` (its gear: the fleet's
+        place after the groups) and ``FishDiscard`` (True for a discard).
+        Without ``FishDiscard``, ``FishTo`` is used: a link to Outside (0)
+        counts as a landing, which also prices the discards no detritus
+        fate routes.
+    scenario : int, optional
+        ScenarioID of the Ecosim scenario whose capacity rates are read.
+        Default: the first.
 
     Returns
     -------
     FleetEconParams
-        Fleet dynamics parameters. Returns defaults if tables missing.
+        The defaults (no price, no cost, no change of capacity) where the
+        database has no value.
+
+    Raises
+    ------
+    EwEDatabaseError
+        If the database cannot be read, or has no such scenario.
+    ValueError
+        If the links do not say which of them are discards, or name a group
+        or a gear that the database or the fleets do not have.
     """
     from pypath.core.fleet_dynamics import create_fleet_econ_params
 
-    try:
-        tables = list_ewemdb_tables(db_path)
-    except Exception:
-        return create_fleet_econ_params(n_fleets, n_links)
-
+    tables = list_ewemdb_tables(db_path)
     params = create_fleet_econ_params(n_fleets, n_links)
+    fleet_ids = [int(fid) for fid in fleet_ids]
+    place_of_fleet = {fid: place for place, fid in enumerate(fleet_ids)}
 
-    # Build fleet_id -> 0-based index mapping
-    fid_to_idx = {fid: i for i, fid in enumerate(fleet_ids)}
+    def number(row: pd.Series, column: str) -> Optional[float]:
+        value = pd.to_numeric(row.get(column), errors="coerce")
+        return None if pd.isna(value) else float(value)
 
-    # Read costs from EcopathFleet
-    if "EcopathFleet" in tables:
-        try:
-            fl_df = read_ewemdb_table(db_path, "EcopathFleet")
-            for _, row in fl_df.iterrows():
-                fid = int(row.get("FleetID", 0))
-                idx = fid_to_idx.get(fid)
-                if idx is not None and idx < n_fleets:
-                    if pd.notna(row.get("FixedCost")):
-                        params.fixed_cost[idx] = float(row["FixedCost"])
-                    if pd.notna(row.get("VariableCost")):
-                        params.variable_cost[idx] = float(row["VariableCost"])
-                    if pd.notna(row.get("SailingCost")):
-                        params.sailing_cost[idx] = float(row["SailingCost"])
-        except Exception:
-            pass
-
-    # Read prices from EcopathCatch — map (GroupID, FleetID) to fishing links
+    # (group id, fleet id) -> what the fleet lands of the group, and its price
+    landing: Dict[Tuple[int, int], float] = {}
+    price: Dict[Tuple[int, int], float] = {}
     if "EcopathCatch" in tables:
-        try:
-            catch_df = read_ewemdb_table(db_path, "EcopathCatch")
-            price_map = {}
-            for _, row in catch_df.iterrows():
-                gid = int(row.get("GroupID", 0))
-                fid = int(row.get("FleetID", 0))
-                if pd.notna(row.get("Price")):
-                    price_map[(gid, fid)] = float(row["Price"])
+        for _, row in read_ewemdb_table(db_path, "EcopathCatch").iterrows():
+            group_id = number(row, "GroupID")
+            fleet_id = number(row, "FleetID")
+            if group_id is None or fleet_id is None:
+                continue
+            key = (int(group_id), int(fleet_id))
+            landing[key] = number(row, "Landing") or 0.0
+            value = number(row, "Price")
+            if value is not None:
+                price[key] = value
 
-            fish_from = fishing_links.get("FishFrom", [])
-            fish_through = fishing_links.get("FishThrough", [])
-            for i in range(1, min(len(fish_from), len(fish_through), n_links)):
-                grp_1based = int(fish_from[i])
-                # Match gear to fleet: try each fleet_id to find price
-                for fid in fleet_ids:
-                    key = (grp_1based, fid)
-                    if key in price_map:
-                        params.price[i] = price_map[key]
-                        break
-        except Exception:
-            pass
+    if price:
+        fish_from = _fishing_link_array(fishing_links, "FishFrom")
+        fish_through = _fishing_link_array(fishing_links, "FishThrough")
+        if fish_from is None or fish_through is None:
+            raise ValueError("fishing_links needs FishFrom and FishThrough")
+        discard = _fishing_link_array(fishing_links, "FishDiscard")
+        fish_to = _fishing_link_array(fishing_links, "FishTo")
+        if discard is not None:
+            landed = ~discard.astype(bool)
+        elif fish_to is not None:
+            landed = fish_to == 0
+        else:
+            raise ValueError(
+                "fishing_links needs FishDiscard (or FishTo) to tell the links "
+                "that land their catch from the discards, which have no price"
+            )
+        id_at_place = {
+            place: gid for gid, place in _group_position_by_id(db_path).items()
+        }
+        for i in range(1, min(len(fish_from), len(fish_through), len(landed), n_links)):
+            if not landed[i]:
+                continue
+            group_id = id_at_place.get(int(fish_from[i]) - 1)
+            fleet = int(fish_through[i]) - n_groups - 1
+            if group_id is None or not 0 <= fleet < len(fleet_ids):
+                raise ValueError(
+                    f"fishing link {i} takes group {int(fish_from[i])} through "
+                    f"gear {int(fish_through[i])}: not a group of the database "
+                    f"and one of the {len(fleet_ids)} fleets after {n_groups} "
+                    "groups"
+                )
+            value = price.get((group_id, fleet_ids[fleet]))
+            if value is not None:
+                params.price[i] = value
 
-    # Read effort dynamics from EcosimScenarioFleet
+    if "EcopathFleet" in tables:
+        living: set = set()
+        if landing:
+            groups_df = read_ewemdb_table(db_path, "EcopathGroup")
+            if "Type" in groups_df.columns:
+                types = pd.to_numeric(groups_df["Type"], errors="coerce")
+                ids = pd.to_numeric(groups_df["GroupID"], errors="coerce")
+                living = {
+                    int(gid) for gid, t in zip(ids, types) if pd.notna(gid) and t != 2
+                }
+        for _, row in read_ewemdb_table(db_path, "EcopathFleet").iterrows():
+            fleet_id = number(row, "FleetID")
+            idx = place_of_fleet.get(int(fleet_id)) if fleet_id is not None else None
+            if idx is None or idx >= n_fleets:
+                continue
+            value = sum(
+                amount * price.get(key, 0.0)
+                for key, amount in landing.items()
+                if key[1] == fleet_ids[idx] and key[0] in living and amount > 0
+            )
+            params.fixed_cost[idx] = value * (number(row, "FixedCost") or 0.0) / 100
+            params.variable_cost[idx] = (
+                value * (number(row, "VariableCost") or 0.0) / 100 / 12
+            )
+            params.sailing_cost[idx] = (
+                value * (number(row, "SailingCost") or 0.0) / 100 / 12
+            )
+
     if "EcosimScenarioFleet" in tables:
-        try:
-            sf_df = read_ewemdb_table(db_path, "EcosimScenarioFleet")
+        sf_df = read_ewemdb_table(db_path, "EcosimScenarioFleet")
+        if len(sf_df) > 0:
+            chosen = _one_scenario(sf_df, scenario, "Ecosim")
+            if chosen is not None:
+                sf_df = sf_df[
+                    pd.to_numeric(sf_df["ScenarioID"], errors="coerce") == chosen
+                ]
             for _, row in sf_df.iterrows():
-                fid = int(row.get("EcopathFleetID", 0))
-                idx = fid_to_idx.get(fid)
-                if idx is not None and idx < n_fleets:
-                    if pd.notna(row.get("CapDepreciate")):
-                        params.cap_depreciate[idx] = float(row["CapDepreciate"])
-                    if pd.notna(row.get("CapBaseGrowth")):
-                        params.cap_base_growth[idx] = float(row["CapBaseGrowth"])
-                    if pd.notna(row.get("EffPower")):
-                        params.eff_power[idx] = float(row["EffPower"])
-        except Exception:
-            pass
-
-    # Read quotas from EcosimScenarioQuota
-    if "EcosimScenarioQuota" in tables:
-        try:
-            q_df = read_ewemdb_table(db_path, "EcosimScenarioQuota")
-            if len(q_df) > 0:
-                tac = np.zeros((n_fleets, n_groups))
-                has_quota = False
-                for _, row in q_df.iterrows():
-                    fid = int(row.get("FleetID", 0))
-                    gid = int(row.get("GroupID", 0))
-                    fidx = fid_to_idx.get(fid)
-                    gidx = gid - 1  # 1-based to 0-based
-                    if fidx is not None and 0 <= gidx < n_groups:
-                        if pd.notna(row.get("TAC")) and float(row["TAC"]) > 0:
-                            tac[fidx, gidx] = float(row["TAC"])
-                            has_quota = True
-                if has_quota:
-                    params.tac = tac
-        except Exception:
-            pass
+                fleet_id = number(row, "EcopathFleetID")
+                idx = (
+                    place_of_fleet.get(int(fleet_id)) if fleet_id is not None else None
+                )
+                if idx is None or idx >= n_fleets:
+                    continue
+                for column, target in (
+                    ("CapDepreciate", params.cap_depreciate),
+                    ("CapBaseGrowth", params.cap_base_growth),
+                ):
+                    value = number(row, column)
+                    if value is not None:
+                        target[idx] = value
 
     return params
 
@@ -6740,113 +6914,238 @@ def _build_fallback_grid(
     )
 
 
+def _twelve_months(value: Any) -> Tuple[bool, ...]:
+    """Twelve marks of a year's months, as a table holds them: a string of
+    0 and 1, January first. A CSV table gives such a string back as a number,
+    without its leading zeros; a month the string does not reach is 0."""
+    if _is_missing(value):
+        text = ""
+    elif isinstance(value, (int, np.integer)) or (
+        isinstance(value, (float, np.floating)) and float(value).is_integer()
+    ):
+        text = str(int(value)).zfill(12)
+    else:
+        text = str(value).strip()
+    return tuple(text[i : i + 1] == "1" for i in range(12))
+
+
+def _column(table: pd.DataFrame, name: str) -> Optional[str]:
+    """The table's column of that name, whatever its case."""
+    return next((c for c in table.columns if str(c).lower() == name.lower()), None)
+
+
 def read_mpa_config(
     db_path: str,
     n_patches: int,
     fleet_ids: list[int],
     scenario_id: int = 1,
 ) -> "MPAConfig":
-    """Read MPA configuration from an EwE database.
+    """Read the protected areas of an Ecospace scenario.
+
+    From a database of EwE, an area becomes a zone as follows.
+
+    - Its patches are the water cells of its map (``MPAMap``), on the grid
+      ``read_ecospace`` builds from the same scenario: the cells with depth
+      above 0 that the model does not exclude, numbered along the rows.
+    - EwE keeps twelve marks for an area, 1 for a month of the year in which
+      it is open to fishing (``MPAmonth``). The zone is in force in the
+      others (``active_months``; None when that is all twelve).
+    - A row of ``EcospaceScenarioMPAFishery`` lets a fleet fish in an area.
+      The zone excludes the fleets that have none (``excluded_fleets``; None
+      when that is every fleet).
+
+    From a bundle PyPath exported (``export_model_to_ewe(mpa_config=)``) the
+    zones are read back as they were written.
 
     Parameters
     ----------
     db_path : str
-        Path to the .eweaccdb database file.
+        Path to the database file.
     n_patches : int
-        Number of spatial patches.
+        Number of patches of the grid the zones are for.
     fleet_ids : list[int]
-        1-based EcopathFleetID values, in fleet array order.
+        The fleets' EcopathFleet.FleetID values, in the model's fleet order.
     scenario_id : int
-        Scenario ID to filter by (default 1).
+        ScenarioID of the Ecospace scenario (default 1).
 
     Returns
     -------
     MPAConfig
-        MPA configuration. Returns empty config if tables missing.
+        Its zones in the order of the areas' Sequence. Empty for a scenario
+        without protected areas.
+
+    Raises
+    ------
+    EwEDatabaseError
+        If the database cannot be read, or lacks what its areas refer to.
+    ValueError
+        If ``n_patches`` is not the number of water cells of the scenario's
+        grid (an area of EwE is cells of that grid, and has no place on
+        another), or a zone names a patch the grid does not have.
     """
-    from pypath.spatial.mpa import MPAConfig, MPAZone, create_mpa_config
+    from pypath.spatial.mpa import MPAConfig, MPAZone
 
-    try:
-        tables = list_ewemdb_tables(db_path)
-    except Exception:
-        return create_mpa_config()
-
+    tables = list_ewemdb_tables(db_path)
     if "EcospaceScenarioMPA" not in tables:
-        return create_mpa_config()
+        return MPAConfig(zones=[])
 
-    try:
-        mpa_df = read_ewemdb_table(db_path, "EcospaceScenarioMPA")
-        mpa_df = mpa_df[mpa_df.get("ScenarioID", pd.Series()) == scenario_id]
-        if len(mpa_df) == 0:
-            return create_mpa_config()
-    except Exception:
-        return create_mpa_config()
+    def of_scenario(table: pd.DataFrame) -> pd.DataFrame:
+        if "ScenarioID" not in table.columns:
+            return table
+        ids = pd.to_numeric(table["ScenarioID"], errors="coerce")
+        return table[ids == scenario_id]
 
-    # Build patch mapping: MPAID -> list of 0-based patch indices
-    patch_map = {}
-    if "EcospaceScenarioMPAPatch" in tables:
-        try:
-            patch_df = read_ewemdb_table(db_path, "EcospaceScenarioMPAPatch")
-            patch_df = patch_df[patch_df.get("ScenarioID", pd.Series()) == scenario_id]
-            for _, row in patch_df.iterrows():
-                mpa_id = int(row.get("MPAID", 0))
-                patch_1based = int(row.get("PatchID", 0))
-                patch_0based = patch_1based - 1
-                if 0 <= patch_0based < n_patches:
-                    patch_map.setdefault(mpa_id, []).append(patch_0based)
-        except Exception:
-            pass
+    mpa_df = of_scenario(read_ewemdb_table(db_path, "EcospaceScenarioMPA"))
+    if len(mpa_df) == 0:
+        return MPAConfig(zones=[])
+    if "Sequence" in mpa_df.columns:
+        mpa_df = mpa_df.sort_values("Sequence", kind="stable")
+    name_col = _column(mpa_df, "MPAname")
+    fishery = (
+        of_scenario(read_ewemdb_table(db_path, "EcospaceScenarioMPAFishery"))
+        if "EcospaceScenarioMPAFishery" in tables
+        else pd.DataFrame(columns=["MPAID", "FleetID"])
+    )
+    fleet_ids = [int(fid) for fid in fleet_ids]
 
-    # Build fleet exclusion mapping: MPAID -> list of 0-based fleet indices
-    fid_to_idx = {fid: i for i, fid in enumerate(fleet_ids)}
-    fleet_excl_map = {}
-    if "EcospaceScenarioMPAFishery" in tables:
-        try:
-            fish_df = read_ewemdb_table(db_path, "EcospaceScenarioMPAFishery")
-            fish_df = fish_df[fish_df.get("ScenarioID", pd.Series()) == scenario_id]
-            for _, row in fish_df.iterrows():
-                mpa_id = int(row.get("MPAID", 0))
-                fleet_1based = int(row.get("FleetID", 0))
-                excluded = row.get("Excluded", False)
-                # Handle YESNO type: could be bool, int, or string
-                if isinstance(excluded, str):
-                    excluded = excluded.lower() in ("yes", "true", "1")
-                elif isinstance(excluded, (int, float)):
-                    excluded = bool(excluded)
-                if excluded:
-                    fleet_0 = fid_to_idx.get(fleet_1based)
-                    if fleet_0 is not None:
-                        fleet_excl_map.setdefault(mpa_id, []).append(fleet_0)
-        except Exception:
-            pass
+    def name_of(row: pd.Series) -> str:
+        if name_col is None or _is_missing(row[name_col]):
+            return f"MPA{int(row['MPAID'])}"
+        return str(row[name_col])
 
-    # Build MPAZone objects
-    has_fishery_table = "EcospaceScenarioMPAFishery" in tables
+    def checked(patches: List[int], name: str) -> List[int]:
+        outside = [p for p in patches if not 0 <= p < n_patches]
+        if outside:
+            raise ValueError(
+                f"MPA '{name}' has patch {outside[0]}; the grid has {n_patches} patches"
+            )
+        return patches
+
+    map_col = _column(mpa_df, "MPAMap")
+    if map_col is None:
+        # A bundle of PyPath's: the zones as write_mpa wrote them
+        if "Patches" not in mpa_df.columns:
+            raise EwEDatabaseError(
+                "EcospaceScenarioMPA has neither EwE's MPAMap nor the Patches "
+                "PyPath writes: the PyPath that exported it did not write the "
+                "zones' patches"
+            )
+        zones = []
+        for _, row in mpa_df.iterrows():
+            mpa_id = int(row["MPAID"])
+            excluded: Optional[List[int]] = None
+            if not _as_bool(row.get("NoTake")):
+                rows = fishery[pd.to_numeric(fishery["MPAID"]) == mpa_id]
+                excluded = sorted(
+                    int(r["FleetID"]) - 1
+                    for _, r in rows.iterrows()
+                    if _as_bool(r.get("Excluded"))
+                )
+            months = row.get("ActiveMonths")
+            start = pd.to_numeric(row.get("StartMonth"), errors="coerce")
+            end = pd.to_numeric(row.get("EndMonth"), errors="coerce")
+            bonus = pd.to_numeric(row.get("CapacityBonus"), errors="coerce")
+            patches = (
+                []
+                if _is_missing(row["Patches"])
+                else [int(float(p)) for p in str(row["Patches"]).split()]
+            )
+            zones.append(
+                MPAZone(
+                    mpa_id=mpa_id,
+                    name=name_of(row),
+                    patches=checked(patches, name_of(row)),
+                    start_month=0 if pd.isna(start) else int(start),
+                    end_month=None if pd.isna(end) else int(end),
+                    excluded_fleets=excluded,
+                    capacity_bonus=1.0 if pd.isna(bonus) else float(bonus),
+                    active_months=(
+                        None if _is_missing(months) else _twelve_months(months)
+                    ),
+                )
+            )
+        return MPAConfig(zones=zones)
+
+    # A database of EwE. The grid, as read_ecospace builds it
+    scenarios = of_scenario(read_ewemdb_table(db_path, "EcospaceScenario"))
+    if len(scenarios) == 0:
+        raise EwEDatabaseError(
+            f"Ecospace scenario {scenario_id} has protected areas but no row "
+            "in EcospaceScenario"
+        )
+    scenario_row = scenarios.iloc[0]
+    n_rows = int(scenario_row.get("Inrow", 1))
+    n_cols = int(scenario_row.get("Incol", 1))
+    depth_input = _ewe_depth_input(scenario_row, n_rows, n_cols)
+    water = _ewe_depth_map(scenario_row, n_rows, n_cols, depth_input) > 0
+    if int(water.sum()) != int(n_patches):
+        raise ValueError(
+            f"Ecospace scenario {scenario_id} has {int(water.sum())} water cells "
+            f"and n_patches is {n_patches}: a protected area of EwE is cells of "
+            "the scenario's own grid, the one read_ecospace builds without "
+            "grid="
+        )
+    patch_of_cell = np.full(water.shape, -1)
+    patch_of_cell[water] = np.arange(int(water.sum()))  # along the rows
+
+    # A fishery row names the fleet by its id in the Ecospace scenario
+    ecopath_fleet: Dict[int, int] = {}
+    if len(fishery) > 0:
+        if "EcospaceScenarioFleet" not in tables:
+            raise EwEDatabaseError(
+                "EcospaceScenarioMPAFishery names fleets of EcospaceScenarioFleet, "
+                "which the database does not have"
+            )
+        fleets = of_scenario(read_ewemdb_table(db_path, "EcospaceScenarioFleet"))
+        ecopath_fleet = {
+            int(row["FleetID"]): int(row["EcopathFleetID"])
+            for _, row in fleets.iterrows()
+        }
+
+    month_col = _column(mpa_df, "MPAmonth")
     zones = []
     for _, row in mpa_df.iterrows():
-        mpa_id = int(row.get("MPAID", 0))
-        name = str(row.get("MPAname", f"MPA{mpa_id}"))
-        start_month = int(row.get("MPAmonth", 0))
-        patches = patch_map.get(mpa_id, [])
-        excluded = fleet_excl_map.get(mpa_id)
-        # If fishery table exists but no exclusions for this MPA -> open (empty list)
-        # If fishery table absent entirely -> no-take (None = all fleets excluded)
-        if excluded is None and has_fishery_table:
-            excluded = []
-
+        mpa_id = int(row["MPAID"])
+        name = name_of(row)
+        cells = _ewe_map_from_string(
+            row[map_col],
+            n_rows,
+            n_cols,
+            fill=False,
+            dtype=bool,
+            name=f"MPAMap of {name}",
+            water=depth_input > 0,
+        )
+        rows = fishery[pd.to_numeric(fishery["MPAID"], errors="coerce") == mpa_id]
+        may_fish = {
+            ecopath_fleet.get(int(fleet_id))
+            for fleet_id in pd.to_numeric(rows["FleetID"], errors="coerce").dropna()
+        }
+        excluded = [place for place, fid in enumerate(fleet_ids) if fid not in may_fish]
+        closed = tuple(
+            not is_open
+            for is_open in _twelve_months(None if month_col is None else row[month_col])
+        )
         zones.append(
             MPAZone(
                 mpa_id=mpa_id,
                 name=name,
-                patches=patches,
-                start_month=start_month,
-                end_month=None,  # EwE 6 MPAs are permanent
-                excluded_fleets=excluded,
-                capacity_bonus=1.0,  # PyPath extension, not in EwE DB
+                patches=[int(p) for p in patch_of_cell[cells & water]],
+                excluded_fleets=None if len(excluded) == len(fleet_ids) else excluded,
+                active_months=None if all(closed) else closed,
             )
         )
 
     return MPAConfig(zones=zones)
+
+
+def _as_bool(value: Any) -> bool:
+    """A yes/no cell: a bool, a number, or the word a CSV table holds."""
+    if _is_missing(value):
+        return False
+    if isinstance(value, str):
+        return value.strip().lower() in ("yes", "true", "1")
+    return bool(value)
 
 
 # ---------------------------------------------------------------------------
@@ -7046,47 +7345,91 @@ def read_value_chain(db_path: str) -> ValueChainData | None:
     return ValueChainData(**fields)
 
 
+def _sample_columns(
+    table: pd.DataFrame,
+    name: str,
+    keys: Sequence[str],
+    column: str,
+    sample_ids: Sequence[int],
+) -> Dict[Any, np.ndarray]:
+    """One column of a sample table, as an array over the samples for each
+    key (a group, a diet link, a catch).
+
+    A sample without a row for a key has EwE's -9999 there, "not given": EwE
+    writes a diet link's row only where the diet is above 0, and where a
+    sample gives nothing the model keeps its own value.
+    """
+    missing = [c for c in ("SampleID", *keys, column) if c not in table.columns]
+    if missing:
+        raise EwEDatabaseError(f"{name} has no {missing[0]} column")
+    rows = table[["SampleID", *keys, column]].apply(pd.to_numeric, errors="coerce")
+    rows = rows.dropna(subset=["SampleID", *keys])
+    rows = rows[rows["SampleID"].isin(sample_ids)]
+    # as EwE reads them: a later row of the same sample and key replaces
+    rows = rows.drop_duplicates(subset=["SampleID", *keys], keep="last")
+    if len(rows) == 0:
+        return {}
+    wide = rows.pivot(index="SampleID", columns=list(keys), values=column)
+    wide = wide.reindex(sample_ids).fillna(float(EWE_MISSING))
+    return {key: wide[key].to_numpy(dtype=float) for key in wide.columns}
+
+
 def read_ewe_samples(
     filepath: Union[str, Path],
     sample_id: Optional[int] = None,
-) -> Union[SampleContainer, Dict[int, SampleContainer]]:
-    """Read Monte Carlo sample sets from an EwE database.
+) -> SampleContainer:
+    """Read the samples EwE's Ecosampler recorded in a database.
 
-    Reads EcopathSample tables and assembles them into SampleContainer
-    objects with EcopathGroupSample, EcopathDietCompSample, and
-    EcopathGroupCatchSample dataclasses.
+    A sample of EwE is one whole set of Ecopath inputs that balanced: a row
+    of ``EcopathSample``, and under its SampleID a row for each group
+    (``EcopathGroupSample``), each diet link (``EcopathDietCompSample``) and
+    each catch (``EcopathGroupCatchSample``). The samples come back as one
+    container with a replicate for each, ready for ``run_ensemble_rpath``.
 
     Parameters
     ----------
     filepath : str or Path
         Path to the EwE database file (.eweaccdb or .ewemdb).
     sample_id : int, optional
-        Specific sample set ID to read. If None, reads all sample sets.
+        The SampleID of one sample to read. By default every sample is.
 
     Returns
     -------
-    SampleContainer or Dict[int, SampleContainer]
-        If sample_id is specified, returns a single SampleContainer.
-        If sample_id is None, returns a dict mapping SampleID → SampleContainer.
+    SampleContainer
+        A replicate for each sample, in the order of their SampleID, which
+        ``sample_ids`` lists. With ``sample_id``, that sample alone, as one
+        replicate.
+
+        - A group has its biomass, P/B, Q/B and EE, and its biomass
+          accumulation rate (``ba_rate_samples``) where the table has one.
+        - A catch has the landings (``catch_samples``) and the discards
+          (``discard_samples``).
+        - A value is as EwE recorded it. -9999 marks what the sample does
+          not give: a parameter that is not an input of the model, or a
+          diet link the sample has no row for. ``run_ensemble_rpath`` then
+          keeps the model's own.
+        - Rows of a sample that ``EcopathSample`` does not list, and of a
+          group or fleet the model does not have, are left out, as EwE
+          leaves them.
 
     Raises
     ------
     EwEDatabaseError
-        If database cannot be accessed or sample tables are missing.
+        If the database cannot be read, has no samples, or a sample table
+        lacks a column.
     ValueError
-        If sample_id does not exist or data is malformed.
+        If ``sample_id`` is not a sample of the database.
+
+    Notes
+    -----
+    Before, every sample came as a container of its own, in a dictionary by
+    SampleID. ``read_ewe_samples(path, sample_id=k)`` still gives one.
 
     Examples
     --------
-    >>> # Read all sample sets from a model
-    >>> samples_dict = read_ewe_samples("model.eweaccdb")
-    >>> for sid, container in samples_dict.items():
-    ...     print(f"Sample {sid}: {len(container.group_samples)} groups")
-
-    >>> # Read a specific sample set
-    >>> sample_id = 1
-    >>> container = read_ewe_samples("model.eweaccdb", sample_id=sample_id)
-    >>> print(container.n_replicates)
+    >>> samples = read_ewe_samples("model.eweaccdb")
+    >>> print(samples.n_replicates, samples.sample_ids[:3])
+    >>> result = run_ensemble_rpath(params, samples)
     """
     from pypath.core.sampling import (
         EcopathDietCompSample,
@@ -7098,168 +7441,126 @@ def read_ewe_samples(
     db_path = str(Path(filepath).resolve())
     tables = list_ewemdb_tables(db_path)
 
-    # Check for sample tables
-    sample_tables = [t for t in tables if "Sample" in t]
-    if not sample_tables:
+    if not any("Sample" in t for t in tables):
         raise EwEDatabaseError(f"No sample tables found in {db_path}")
-
-    # Read EcopathSample (container metadata)
     if "EcopathSample" not in tables:
         raise EwEDatabaseError("EcopathSample table not found")
-
     sample_meta_df = read_ewemdb_table(db_path, "EcopathSample")
     if sample_meta_df is None or len(sample_meta_df) == 0:
         raise EwEDatabaseError("EcopathSample table is empty")
-
-    # Filter by sample_id if specified
+    if "SampleID" not in sample_meta_df.columns:
+        raise EwEDatabaseError("EcopathSample has no SampleID column")
+    listed = pd.to_numeric(sample_meta_df["SampleID"], errors="coerce").dropna()
+    sample_ids = sorted({int(i) for i in listed})
     if sample_id is not None:
-        if sample_id not in sample_meta_df["SampleID"].values:
+        if int(sample_id) not in sample_ids:
             raise ValueError(f"Sample ID {sample_id} not found in database")
-        sample_ids = [sample_id]
-    else:
-        sample_ids = sorted(sample_meta_df["SampleID"].unique().tolist())
+        sample_ids = [int(sample_id)]
 
-    result_containers = {}
+    def names(table: str, id_column: str, name_column: str) -> Dict[int, str]:
+        if table not in tables:
+            return {}
+        frame = read_ewemdb_table(db_path, table)
+        return {
+            int(row[id_column]): str(row[name_column]) for _, row in frame.iterrows()
+        }
 
-    # Read group name mapping
-    group_df = (
-        read_ewemdb_table(db_path, "EcopathGroup") if "EcopathGroup" in tables else None
+    group_names = names("EcopathGroup", "GroupID", "GroupName")
+    fleet_names = names("EcopathFleet", "FleetID", "FleetName")
+    left_out: List[str] = []
+
+    def named(key, lookups) -> Optional[tuple]:
+        """The names of a key's ids, or None (and a note) for an unknown id."""
+        ids = key if isinstance(key, tuple) else (key,)
+        found = tuple(lookup.get(int(i)) for i, lookup in zip(ids, lookups))
+        if None in found:
+            left_out.append("/".join(str(int(i)) for i in ids))
+            return None
+        return found
+
+    container = SampleContainer(
+        n_replicates=len(sample_ids), sample_ids=list(sample_ids)
     )
-    group_names = {}
-    if group_df is not None:
-        for _, row in group_df.iterrows():
-            group_names[int(row["GroupID"])] = str(row["GroupName"])
 
-    # Read fleet name mapping
-    fleet_df = (
-        read_ewemdb_table(db_path, "EcopathFleet") if "EcopathFleet" in tables else None
-    )
-    fleet_names = {}
-    if fleet_df is not None:
-        for _, row in fleet_df.iterrows():
-            fleet_names[int(row["FleetID"])] = str(row["FleetName"])
-
-    for sid in sample_ids:
-        logger.debug(f"Reading sample {sid}...")
-
-        # Get n_replicates from first group sample row count
-        n_replicates = 0
-        if "EcopathGroupSample" in tables:
-            group_sample_df = read_ewemdb_table(db_path, "EcopathGroupSample")
-            group_sample_df = group_sample_df[group_sample_df["SampleID"] == sid]
-            if len(group_sample_df) > 0:
-                # Get first group's replicate count
-                first_group = group_sample_df["GroupID"].iloc[0]
-                n_replicates = len(
-                    group_sample_df[group_sample_df["GroupID"] == first_group]
-                )
-
-        if n_replicates == 0:
-            logger.warning(f"No replicates found for sample {sid}, skipping")
-            continue
-
-        # Create container
-        container = SampleContainer(n_replicates=n_replicates)
-
-        # Read EcopathGroupSample
-        if "EcopathGroupSample" in tables:
-            try:
-                group_sample_df = read_ewemdb_table(db_path, "EcopathGroupSample")
-                group_sample_df = group_sample_df[group_sample_df["SampleID"] == sid]
-
-                # Group by GroupID and create EcopathGroupSample objects
-                for group_id, group_data in group_sample_df.groupby("GroupID"):
-                    group_id = int(group_id)
-                    group_name = group_names.get(group_id, f"Group_{group_id}")
-
-                    # Extract replicates as numpy arrays
-                    biomass = group_data["Biomass"].values.astype(float)
-                    pb = group_data["ProdBiom"].values.astype(float)
-                    qb = group_data["ConsBiom"].values.astype(float)
-                    ee = group_data["EcoEfficiency"].values.astype(float)
-
-                    sample_obj = EcopathGroupSample(
-                        group_name=group_name,
-                        biomass_samples=biomass,
-                        pb_samples=pb,
-                        qb_samples=qb,
-                        ee_samples=ee,
-                    )
-                    container.add_group_sample(sample_obj)
-
-            except Exception as e:
-                logger.warning(
-                    f"Failed to read EcopathGroupSample for sample {sid}: {e}"
-                )
-
-        # Read EcopathDietCompSample
-        if "EcopathDietCompSample" in tables:
-            try:
-                diet_sample_df = read_ewemdb_table(db_path, "EcopathDietCompSample")
-                diet_sample_df = diet_sample_df[diet_sample_df["SampleID"] == sid]
-
-                # Group by (PredID, PreyID) and create objects
-                for (pred_id, prey_id), diet_data in diet_sample_df.groupby(
-                    ["PredID", "PreyID"]
-                ):
-                    pred_id = int(pred_id)
-                    prey_id = int(prey_id)
-                    pred_name = group_names.get(pred_id, f"Group_{pred_id}")
-                    prey_name = group_names.get(prey_id, f"Group_{prey_id}")
-
-                    diet_fractions = diet_data["Diet"].values.astype(float)
-
-                    sample_obj = EcopathDietCompSample(
-                        predator_name=pred_name,
-                        prey_name=prey_name,
-                        diet_fraction_samples=diet_fractions,
-                    )
-                    container.add_diet_sample(sample_obj)
-
-            except Exception as e:
-                logger.warning(
-                    f"Failed to read EcopathDietCompSample for sample {sid}: {e}"
-                )
-
-        # Read EcopathGroupCatchSample
-        if "EcopathGroupCatchSample" in tables:
-            try:
-                catch_sample_df = read_ewemdb_table(db_path, "EcopathGroupCatchSample")
-                catch_sample_df = catch_sample_df[catch_sample_df["SampleID"] == sid]
-
-                # Group by (GroupID, FleetID) and create objects
-                for (group_id, fleet_id), catch_data in catch_sample_df.groupby(
-                    ["GroupID", "FleetID"]
-                ):
-                    group_id = int(group_id)
-                    fleet_id = int(fleet_id)
-                    group_name = group_names.get(group_id, f"Group_{group_id}")
-                    fleet_name = fleet_names.get(fleet_id, f"Fleet_{fleet_id}")
-
-                    catch_rates = catch_data["Landing"].values.astype(float)
-
-                    sample_obj = EcopathGroupCatchSample(
-                        group_name=group_name,
-                        fleet_name=fleet_name,
-                        catch_samples=catch_rates,
-                    )
-                    container.add_catch_sample(sample_obj)
-
-            except Exception as e:
-                logger.warning(
-                    f"Failed to read EcopathGroupCatchSample for sample {sid}: {e}"
-                )
-
-        result_containers[sid] = container
-
-        logger.info(
-            f"Loaded sample {sid}: {len(container.group_samples)} groups, "
-            f"{len(container.diet_samples)} diet links, "
-            f"{len(container.catch_samples)} catch records"
+    if "EcopathGroupSample" in tables:
+        name = "EcopathGroupSample"
+        table = read_ewemdb_table(db_path, name)
+        columns = {
+            column: _sample_columns(table, name, ["GroupID"], column, sample_ids)
+            for column in ("Biomass", "ProdBiom", "ConsBiom", "EcoEfficiency")
+        }
+        rates = (
+            _sample_columns(table, name, ["GroupID"], "BiomAccRate", sample_ids)
+            if "BiomAccRate" in table.columns
+            else {}
         )
+        for group_id in columns["Biomass"]:
+            found = named(group_id, (group_names,))
+            if found is None:
+                continue
+            container.add_group_sample(
+                EcopathGroupSample(
+                    group_name=found[0],
+                    biomass_samples=columns["Biomass"][group_id],
+                    pb_samples=columns["ProdBiom"][group_id],
+                    qb_samples=columns["ConsBiom"][group_id],
+                    ee_samples=columns["EcoEfficiency"][group_id],
+                    ba_rate_samples=rates.get(group_id),
+                )
+            )
 
-    # Return single container or dict
-    if sample_id is not None:
-        return result_containers[sample_id]
-    else:
-        return result_containers
+    if "EcopathDietCompSample" in tables:
+        name = "EcopathDietCompSample"
+        table = read_ewemdb_table(db_path, name)
+        diets = _sample_columns(table, name, ["PredID", "PreyID"], "Diet", sample_ids)
+        for link, fractions in diets.items():
+            found = named(link, (group_names, group_names))
+            if found is None:
+                continue
+            container.add_diet_sample(
+                EcopathDietCompSample(
+                    predator_name=found[0],
+                    prey_name=found[1],
+                    diet_fraction_samples=fractions,
+                )
+            )
+
+    if "EcopathGroupCatchSample" in tables:
+        name = "EcopathGroupCatchSample"
+        table = read_ewemdb_table(db_path, name)
+        keys = ["GroupID", "FleetID"]
+        landings = _sample_columns(table, name, keys, "Landing", sample_ids)
+        discards = (
+            _sample_columns(table, name, keys, "Discards", sample_ids)
+            if "Discards" in table.columns
+            else {}
+        )
+        for catch, landed in landings.items():
+            found = named(catch, (group_names, fleet_names))
+            if found is None:
+                continue
+            container.add_catch_sample(
+                EcopathGroupCatchSample(
+                    group_name=found[0],
+                    fleet_name=found[1],
+                    catch_samples=landed,
+                    discard_samples=discards.get(catch),
+                )
+            )
+
+    if left_out:
+        logger.warning(
+            "The samples of %s name %d groups, links or catches the model does "
+            "not have (ids %s); left out, as EwE leaves them",
+            db_path,
+            len(left_out),
+            ", ".join(left_out[:5]) + (", ..." if len(left_out) > 5 else ""),
+        )
+    logger.info(
+        "Loaded %d samples: %d groups, %d diet links, %d catches",
+        container.n_replicates,
+        len(container.group_samples),
+        len(container.diet_samples),
+        len(container.catch_samples),
+    )
+    return container

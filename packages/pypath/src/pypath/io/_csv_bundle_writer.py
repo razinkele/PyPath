@@ -84,7 +84,7 @@ class CsvBundleWriter:
         # --- EcopathGroup ---
         group_rows: List[Dict[str, Any]] = []
         for i, (_, row) in enumerate(bio_groups.iterrows()):
-            rpath_type = int(row["Type"]) if not pd.isna(row["Type"]) else 0
+            rpath_type = _group_type(row["Type"])
             group_rows.append(
                 {
                     "GroupID": i + 1,
@@ -98,7 +98,7 @@ class CsvBundleWriter:
                     "EcoEfficiency": _input(row.get("EE")),
                     "ProdCons": _input(row.get("ProdCons")),
                     "BiomAcc": _nan_to_none(row.get("BioAcc")),
-                    "BiomAccRate": None,
+                    "BiomAccRate": _nan_to_none(row.get("BioAccRate")),
                     "Unassim": _nan_to_none(row.get("Unassim")),
                     "DtImports": _nan_to_none(row.get("DetInput")),
                     "Export": None,
@@ -235,7 +235,11 @@ class CsvBundleWriter:
                                 "GroupID": gi + 1,
                                 "Landing": landing,
                                 "Discards": discard,
-                                "DiscardMortality": None,
+                                # PyPath's discards are the ones that die
+                                # (read_ewemdb keeps Discards x mortality).
+                                # Empty, the cell is 0 in a native database:
+                                # every discard survives.
+                                "DiscardMortality": 1.0,
                                 "Price": None,
                             }
                         )
@@ -381,13 +385,43 @@ class CsvBundleWriter:
             # without it (cDBDataSource). FishRateShapeID 0: EwE creates the
             # fleet's effort shape itself, at 1. The other values are EwE's
             # defaults for a new fleet (ReadSafe defaults in cDBDataSource).
+            first_fleet = n_groups  # in spname, after Outside and the groups
             for fi in range(1, int(getattr(p, "NUM_GEARS", 0) or 0) + 1):
+                # --- Fishing effort (EcosimShapeFishRate) ---
+                # A forced effort is a shape of its own: the monthly values
+                # in zScale, a row of EcosimShape that says what it is, and
+                # its id on the fleet's row (cDBDataSource.LoadEcosimFleets,
+                # LoadFishingRateShape).
+                effort_shape_id = 0
+                series = _forced_effort(scen, fi)
+                if series is not None:
+                    effort_shape_id = shape_id_counter
+                    shape_id_counter += 1
+                    shape_rows.append(
+                        {
+                            "ShapeID": effort_shape_id,
+                            "ShapeType": _SHAPE_FISHING_EFFORT,
+                            "IsSeasonal": False,
+                        }
+                    )
+                    names = getattr(p, "spname", [])
+                    fish_rate_rows.append(
+                        {
+                            "ShapeID": effort_shape_id,
+                            "zScale": " ".join(str(float(v)) for v in series),
+                            "Title": (
+                                str(names[first_fleet + fi - 1])
+                                if first_fleet + fi - 1 < len(names)
+                                else f"Fleet {fi}"
+                            ),
+                        }
+                    )
                 fleet_info_rows.append(
                     {
                         "ScenarioID": scen_id,
                         "EcopathFleetID": fi,
                         "FleetID": fi,
-                        "FishRateShapeID": 0,
+                        "FishRateShapeID": effort_shape_id,
                         "Epower": 3.0,
                         "PCapBase": 0.5,
                         "CapDepreciate": 0.06,
@@ -414,26 +448,8 @@ class CsvBundleWriter:
                         }
                     )
 
-            # --- Fishing effort shapes (EcosimShapeFishRate) ---
-            if hasattr(scen, "fishing") and hasattr(scen.fishing, "FishingEffort"):
-                effort = scen.fishing.FishingEffort
-                for fi in range(effort.shape[0]):
-                    has_non_default = False
-                    for t in range(effort.shape[1]):
-                        val = float(effort[fi, t])
-                        if abs(val - 1.0) > 1e-9:
-                            has_non_default = True
-                            break
-                    if has_non_default:
-                        fish_rate_rows.append(
-                            {
-                                "ShapeID": fi + 1,
-                                "zScale": 1.0,
-                                "Title": f"FishingEffort_Fleet{fi + 1}",
-                            }
-                        )
-
             # --- Environmental forcing (EcosimShape + EcosimShapeTime) ---
+            forcing_stubs = 0
             if hasattr(scen, "forcing") and hasattr(scen.forcing, "ForcedBio"):
                 # ForcedBio is (months, groups); a value > 0 forces the
                 # group's biomass, anything else (-1, 0) leaves it free
@@ -443,6 +459,7 @@ class CsvBundleWriter:
                     if np.any(col > 0):
                         sid = shape_id_counter
                         shape_id_counter += 1
+                        forcing_stubs += 1
                         shape_rows.append(
                             {
                                 "ShapeID": sid,
@@ -461,7 +478,7 @@ class CsvBundleWriter:
                                 "FunctionParams": "",
                             }
                         )
-                if shape_rows:
+                if forcing_stubs:
                     logger.warning(
                         "Forcing time series values cannot be fully "
                         "serialized in EwE 6.6+ format (requires "
@@ -469,6 +486,18 @@ class CsvBundleWriter:
                         "Shape metadata exported; per-timestep values "
                         "are omitted."
                     )
+
+            left_out = _forcing_not_exported(scen)
+            if left_out:
+                logger.warning(
+                    "Scenario %d: %s not exported. Of a scenario's forcing "
+                    "only the fishing effort is written with it: forced "
+                    "fishing mortality and catch are time series in EwE "
+                    "(pass them as timeseries=) and the others are forcing "
+                    "functions. The exported scenario runs without them.",
+                    scen_id,
+                    ", ".join(left_out) + (" is" if len(left_out) == 1 else " are"),
+                )
 
         self._tables["EcosimScenario"] = pd.DataFrame(scen_rows)
         if fleet_info_rows:
@@ -615,7 +644,11 @@ class CsvBundleWriter:
         logger.info("write_ecospace: spatial data written")
 
     def write_mpa(self, mpa_config=None) -> None:
-        """Convert MPAConfig to EwE MPA table DataFrames.
+        """Write protected-area zones, for ``read_mpa_config`` to read back.
+
+        The tables have the names of EwE's and columns of PyPath's own: a
+        zone is patches of a grid of PyPath's, which EwE's map of cells
+        cannot hold. EwE does not read them.
 
         Parameters
         ----------
@@ -633,25 +666,36 @@ class CsvBundleWriter:
         mpa_rows = []
         fishery_rows = []
         for seq, zone in enumerate(zones, start=1):
+            months = getattr(zone, "active_months", None)
             mpa_rows.append(
                 {
                     "ScenarioID": sid,
                     "MPAID": zone.mpa_id,
                     "Sequence": seq,
                     "MPAname": zone.name,
-                    "MPAmonth": zone.start_month,
+                    "StartMonth": int(zone.start_month),
+                    "EndMonth": zone.end_month,
+                    # the months of the year the zone is in force: 1
+                    "ActiveMonths": (
+                        None
+                        if months is None
+                        else "".join("1" if flag else "0" for flag in months)
+                    ),
+                    "Patches": " ".join(str(int(p)) for p in zone.patches),
+                    "CapacityBonus": float(zone.capacity_bonus),
+                    # excluded_fleets None: closed to every fleet
+                    "NoTake": zone.excluded_fleets is None,
                 }
             )
-            if zone.excluded_fleets is not None:
-                for fleet_idx in zone.excluded_fleets:
-                    fishery_rows.append(
-                        {
-                            "ScenarioID": sid,
-                            "MPAID": zone.mpa_id,
-                            "FleetID": fleet_idx + 1,  # 0-based -> 1-based
-                            "Excluded": True,
-                        }
-                    )
+            for fleet_idx in zone.excluded_fleets or []:
+                fishery_rows.append(
+                    {
+                        "ScenarioID": sid,
+                        "MPAID": zone.mpa_id,
+                        "FleetID": fleet_idx + 1,  # 0-based -> 1-based
+                        "Excluded": True,
+                    }
+                )
 
         self._tables["EcospaceScenarioMPA"] = pd.DataFrame(mpa_rows)
         if fishery_rows:
@@ -723,12 +767,24 @@ class CsvBundleWriter:
         )
 
     def write_mediation(self, collection) -> None:
-        """Write mediation shapes and link assignments.
+        """Write a mediation collection, for ``read_mediation`` to read back.
+
+        The tables have the names of EwE's mediation tables and columns of
+        PyPath's own; EwE does not read them. A shape is written as up to
+        nine values at even steps of the mediator's relative biomass from
+        0 to 2 (the shapes ``make_positive_shape`` and its kin make); a
+        group or a fleet is named by its place in the model, from 1.
 
         Parameters
         ----------
         collection : MediationCollection
             The mediation collection to write.
+
+        Raises
+        ------
+        ValueError
+            For a shape with more than nine points, or with points at other
+            values of the relative biomass: the tables cannot hold it.
         """
         if collection is None:
             return
@@ -736,12 +792,24 @@ class CsvBundleWriter:
         # Write shapes table
         shape_rows = []
         for shape in collection.shapes:
+            n_points = len(shape.y_points)
+            x = np.asarray(shape.x_points, dtype=float)
+            if n_points > 9 or not (
+                len(x) == n_points and np.allclose(x, np.linspace(0.0, 2.0, n_points))
+            ):
+                raise ValueError(
+                    f"Mediation shape {shape.shape_id} ({shape.name!r}) cannot "
+                    "be exported: a shape is written as up to nine values at "
+                    "even steps of the relative biomass from 0 to 2, and this "
+                    f"one has {n_points} points"
+                    + (f" from {x.min():g} to {x.max():g}" if len(x) else "")
+                )
             row = {
                 "ShapeID": shape.shape_id,
                 "Title": shape.name,
-                "nPoints": len(shape.y_points),
+                "nPoints": n_points,
             }
-            # Pad/truncate to 9 YY columns
+            # Fill the nine YY columns
             for i in range(9):
                 if i < len(shape.y_points):
                     row[f"YY{i + 1}"] = float(shape.y_points[i])
@@ -787,6 +855,7 @@ class CsvBundleWriter:
                     "ScenarioID": 1,
                     "ShapeID": link.shape_id,
                     "GroupID": link.mediator_idx + 1,
+                    "LandedGroupID": link.landing_group_idx + 1,
                     "FleetID": link.landing_fleet_idx + 1,
                     "AppliedWeight": link.weight,
                 }
@@ -898,6 +967,65 @@ class CsvBundleWriter:
 
 
 _EWE_NULL_VALUE = -9999.0  # cCore.NULL_VALUE: an input left for Ecopath
+_SHAPE_FISHING_EFFORT = 11  # eDataTypes.FishingEffort, as EcosimShape.ShapeType
+
+
+# The scenario's forcing an export does not write, with the value that means
+# "not forced" (ForcedBio has its own message above; the effort is written)
+_FORCING_NOT_EXPORTED = (
+    ("fishing", "ForcedFRate", 0.0),
+    ("fishing", "ForcedCatch", 0.0),
+    ("forcing", "ForcedPrey", 1.0),
+    ("forcing", "ForcedMort", 1.0),
+    ("forcing", "ForcedRecs", 1.0),
+    ("forcing", "ForcedSearch", 1.0),
+    ("forcing", "ForcedActresp", 1.0),
+    ("forcing", "ForcedMigrate", 0.0),
+    ("forcing", "ForcedSearchLink", 1.0),
+    ("forcing", "ForcedVulLink", 1.0),
+    ("forcing", "ForcedImmig", 1.0),
+)
+
+
+def _forcing_not_exported(scenario: Any) -> List[str]:
+    """The names of the scenario's forcing arrays that force something."""
+    names = []
+    for holder, name, idle in _FORCING_NOT_EXPORTED:
+        values = getattr(getattr(scenario, holder, None), name, None)
+        if values is None:
+            continue
+        values = np.asarray(values, dtype=float)
+        if values.size and not np.all(np.nan_to_num(values, nan=idle) == idle):
+            names.append(name)
+    return names
+
+
+def _forced_effort(scenario: Any, fleet: int):
+    """A fleet's monthly effort where the scenario forces it, else None.
+
+    ``ForcedEffort`` has a row per month and, after the "Outside" column 0,
+    a column per fleet. Effort that stays at 1 is no forcing: EwE makes that
+    shape itself when it loads the scenario.
+    """
+    effort = getattr(getattr(scenario, "fishing", None), "ForcedEffort", None)
+    if effort is None:
+        return None
+    effort = np.asarray(effort, dtype=float)
+    if effort.ndim != 2 or fleet >= effort.shape[1]:
+        return None
+    series = effort[:, fleet]
+    if np.all(np.abs(series - 1.0) <= 1e-9):
+        return None
+    return series
+
+
+def _group_type(value) -> "int | float":
+    """EcopathGroup.Type: 0, 1 or 2, or a mixotroph's share of primary
+    production in between (a real number in EwE's own database)."""
+    if pd.isna(value):
+        return 0
+    number = float(value)
+    return int(number) if number.is_integer() else number
 
 
 def _nan_to_none(value):

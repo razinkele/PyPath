@@ -10,6 +10,7 @@ Test markers:
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -22,7 +23,6 @@ from pypath.core.sampling import (
 )
 from pypath.io.ewemdb import (
     EwEDatabaseError,
-    list_ewemdb_tables,
     read_ewe_samples,
 )
 
@@ -295,6 +295,45 @@ class TestSampleContainerIntegration:
         assert len(container.catch_samples) == 2
 
 
+class TestOptionalSampleArrays:
+    """Discards and the accumulation rate come with a sample when it has them."""
+
+    def test_a_catch_sample_can_hold_discards(self):
+        sample = EcopathGroupCatchSample(
+            group_name="Cod",
+            fleet_name="Trawl",
+            catch_samples=np.array([1.0, 1.2]),
+            discard_samples=np.array([0.1, 0.2]),
+        )
+        assert list(sample.discard_samples) == [0.1, 0.2]
+        assert sample.n_replicates == 2
+
+    def test_discards_are_one_for_each_replicate(self):
+        with pytest.raises(ValueError, match="same length"):
+            EcopathGroupCatchSample(
+                group_name="Cod",
+                fleet_name="Trawl",
+                catch_samples=np.array([1.0, 1.2]),
+                discard_samples=np.array([0.1]),
+            )
+
+    def test_an_accumulation_rate_is_one_for_each_replicate(self):
+        two = np.array([1.0, 1.2])
+        sample = EcopathGroupSample("Cod", two, two, two, two, ba_rate_samples=two)
+        assert list(sample.ba_rate_samples) == [1.0, 1.2]
+        with pytest.raises(ValueError, match="same length"):
+            EcopathGroupSample("Cod", two, two, two, two, ba_rate_samples=two[:1])
+
+    def test_samples_without_them_hold_none(self):
+        two = np.array([1.0, 1.2])
+        assert EcopathGroupSample("Cod", two, two, two, two).ba_rate_samples is None
+        assert EcopathGroupCatchSample("Cod", "Trawl", two).discard_samples is None
+        assert SampleContainer(n_replicates=2).sample_ids is None
+
+
+LT2022 = Path(__file__).parents[3] / "Data" / "LT2022_calibrated.eweaccdb"
+
+
 @pytest.mark.integration
 class TestReadEweSamplesIntegration:
     """Integration tests for read_ewe_samples with real EwE files."""
@@ -304,33 +343,24 @@ class TestReadEweSamplesIntegration:
         with pytest.raises((FileNotFoundError, EwEDatabaseError)):
             read_ewe_samples("nonexistent_model.eweaccdb")
 
+    @pytest.mark.skipif(not LT2022.exists(), reason="LT2022 database not found")
     def test_read_ewe_samples_from_real_database(self):
-        """Test reading samples from a real EwE database."""
-        import glob
+        """The hundred samples EwE recorded come as one container."""
+        samples = read_ewe_samples(LT2022)
 
-        ewe_files = glob.glob("**/*.eweaccdb", recursive=True)
-
-        if not ewe_files:
-            pytest.skip("No EwE databases found")
-
-        found_sample_file = False
-        for ewe_file in ewe_files[:3]:  # Try first 3 files only
-            try:
-                tables = list_ewemdb_tables(ewe_file)
-                if "EcopathSample" in tables:
-                    logger.info(f"Reading samples from {ewe_file}...")
-                    result = read_ewe_samples(ewe_file)
-                    if isinstance(result, dict):
-                        logger.info(f"Found {len(result)} sample sets")
-                        if len(result) > 0:
-                            found_sample_file = True
-                            break
-            except Exception as e:
-                logger.debug(f"Could not read {ewe_file}: {e}")
-                continue
-
-        if not found_sample_file:
-            pytest.skip("No EwE databases with sample data found")
+        assert samples.n_replicates == 100
+        assert samples.sample_ids == list(range(1, 101))
+        assert len(samples.group_samples) == 24
+        assert len(samples.diet_samples) == 132
+        assert len(samples.catch_samples) == 12
+        for sample in samples.group_samples.values():
+            assert sample.n_replicates == 100
+            assert sample.ba_rate_samples is not None
+        # every sample of EwE lists every diet link of the model
+        for sample in samples.diet_samples.values():
+            assert sample.diet_fraction_samples.min() > 0
+        discards = [s.discard_samples for s in samples.catch_samples.values()]
+        assert sum(d.max() > 0 for d in discards) == 3
 
 
 if __name__ == "__main__":

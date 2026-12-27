@@ -340,17 +340,15 @@ class TestReadMediation:
         assert len(coll.shapes) == 1
         assert len(coll.links) == 0
 
-    def test_list_tables_exception_returns_empty(self):
-        """Exception from list_ewemdb_tables returns empty collection."""
+    def test_list_tables_exception_is_not_taken_for_no_mediation(self):
+        """A database that cannot be read is not one without mediation."""
         from pypath.io.ewemdb import read_mediation
 
         with patch(
             "pypath.io.ewemdb.list_ewemdb_tables", side_effect=Exception("DB not found")
         ):
-            coll = read_mediation("nonexistent.eweaccdb")
-
-        assert len(coll.shapes) == 0
-        assert len(coll.links) == 0
+            with pytest.raises(Exception, match="DB not found"):
+                read_mediation("nonexistent.eweaccdb")
 
 
 class TestMediationSchema:
@@ -383,6 +381,8 @@ class TestMediationSchema:
 
         tbl = EWE_TABLES["EcosimScenarioshapeMedWeightsLandings"]
         assert "FleetID" in tbl
+        # the group whose landings a link is about, apart from its mediator
+        assert "LandedGroupID" in tbl
 
     def test_all_mediation_tables_present(self):
         from pypath.io._ewe_schema import EWE_TABLES

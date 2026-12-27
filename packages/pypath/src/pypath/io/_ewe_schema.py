@@ -15,7 +15,7 @@ from collections import OrderedDict
 # ---------------------------------------------------------------------------
 # EWE_TABLES: {table_name: OrderedDict({column_name: sql_type, ...})}
 #
-# SQL types: "INTEGER", "DOUBLE", "TEXT", "YESNO"
+# SQL types: "INTEGER", "DOUBLE", "TEXT", "MEMO" (text of any length), "YESNO"
 # Column order matches the canonical EwE 6.6+ Access schema.
 # ---------------------------------------------------------------------------
 
@@ -50,7 +50,7 @@ EWE_TABLES = {
             ("GroupID", "INTEGER"),
             ("GroupName", "TEXT"),
             ("Sequence", "INTEGER"),
-            ("Type", "INTEGER"),
+            ("Type", "DOUBLE"),  # a mixotroph's is a fraction (Single in EwE)
             ("Biomass", "DOUBLE"),
             ("Area", "DOUBLE"),
             ("ProdBiom", "DOUBLE"),
@@ -232,7 +232,7 @@ EWE_TABLES = {
     "EcosimShapeFishRate": OrderedDict(
         [
             ("ShapeID", "INTEGER"),
-            ("zScale", "DOUBLE"),
+            ("zScale", "MEMO"),  # the monthly values, separated by spaces
             ("Title", "TEXT"),
         ]
     ),
@@ -454,13 +454,23 @@ EWE_TABLES = {
             ("HabitatMap", "LONGBINARY"),
         ]
     ),
+    # The columns PyPath writes for a zone (write_mpa, read_mpa_config): its
+    # patches, on a grid of PyPath's. EwE's table holds an area's cells in
+    # MPAMap and its open months in MPAmonth, and a row of its
+    # EcospaceScenarioMPAFishery lets a fleet fish; read_mpa_config reads
+    # those too.
     "EcospaceScenarioMPA": OrderedDict(
         [
             ("ScenarioID", "INTEGER"),
             ("MPAID", "INTEGER"),
             ("Sequence", "INTEGER"),
             ("MPAname", "TEXT"),
-            ("MPAmonth", "INTEGER"),
+            ("StartMonth", "INTEGER"),
+            ("EndMonth", "INTEGER"),
+            ("ActiveMonths", "TEXT"),
+            ("Patches", "MEMO"),
+            ("CapacityBonus", "DOUBLE"),
+            ("NoTake", "YESNO"),
         ]
     ),
     "EcospaceScenarioMPAFishery": OrderedDict(
@@ -580,7 +590,10 @@ EWE_TABLES = {
         ]
     ),
     # -----------------------------------------------------------------------
-    # Mediation tables
+    # Mediation tables. The names are EwE's; the columns are PyPath's own,
+    # for a MediationCollection (write_mediation, read_mediation). EwE's
+    # tables hold a shape's 1200 points in zScale and a mediator's weight in
+    # MedWeights; ecosim_scenario_from_ewemdb reads those.
     # -----------------------------------------------------------------------
     "EcosimShapeMediation": OrderedDict(
         [
@@ -622,6 +635,7 @@ EWE_TABLES = {
             ("ScenarioID", "INTEGER"),
             ("ShapeID", "INTEGER"),
             ("GroupID", "INTEGER"),
+            ("LandedGroupID", "INTEGER"),
             ("FleetID", "INTEGER"),
             ("AppliedWeight", "DOUBLE"),
         ]
@@ -692,27 +706,41 @@ EWE_TABLES = {
         ]
     ),
     # -------------------------------------------------------------------
-    # Fleet dynamics tables
+    # Fleet dynamics tables, as EwE 6.7 has them. A fleet's effort shape is
+    # FishRateShapeID; Epower and PCapBase shape EwE's response of effort
+    # to income. EcosimScenarioQuota holds a fleet's share of a group's
+    # quota and its F weight: EwE neither reads nor writes Quota.
     # -------------------------------------------------------------------
     "EcosimScenarioFleet": OrderedDict(
         [
             ("ScenarioID", "INTEGER"),
             ("EcopathFleetID", "INTEGER"),
+            ("FishRateShapeID", "INTEGER"),
+            ("MaxEffort", "DOUBLE"),
+            ("QuotaType", "INTEGER"),
+            ("Epower", "DOUBLE"),
+            ("PCapBase", "DOUBLE"),
             ("CapDepreciate", "DOUBLE"),
             ("CapBaseGrowth", "DOUBLE"),
-            ("EffPower", "DOUBLE"),
-            ("QmaxQbase", "DOUBLE"),
-            ("QchangeRate", "DOUBLE"),
-            ("CostOfEffort", "DOUBLE"),
+            ("CV", "DOUBLE"),
+            ("QIncrease", "DOUBLE"),
+            ("CatchRefLower", "DOUBLE"),
+            ("CatchRefUpper", "DOUBLE"),
+            ("EffortRefLower", "DOUBLE"),
+            ("EffortRefUpper", "DOUBLE"),
+            ("MSYEvaluateFleet", "YESNO"),
+            ("FleetID", "INTEGER"),
+            ("EffortConversionFactor", "DOUBLE"),
         ]
     ),
     "EcosimScenarioQuota": OrderedDict(
         [
             ("ScenarioID", "INTEGER"),
-            ("GroupID", "INTEGER"),
+            ("EcosimGroupID", "INTEGER"),
             ("FleetID", "INTEGER"),
+            ("Quota", "DOUBLE"),
+            ("Fweight", "DOUBLE"),
             ("QuotaShare", "DOUBLE"),
-            ("TAC", "DOUBLE"),
         ]
     ),
     # -------------------------------------------------------------------

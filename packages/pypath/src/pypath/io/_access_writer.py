@@ -12,6 +12,7 @@ import logging
 import os
 import shutil
 import tempfile
+import warnings
 from datetime import datetime
 from pathlib import Path
 
@@ -324,6 +325,7 @@ class AccessWriter:
             "INTEGER": "INTEGER",
             "DOUBLE": "DOUBLE",
             "TEXT": "TEXT(255)",
+            "MEMO": "MEMO",
             "YESNO": "BIT",
         }
 
@@ -575,6 +577,7 @@ class AccessWriter:
             "INTEGER": "INTEGER",
             "DOUBLE": "DOUBLE",
             "TEXT": "TEXT(255)",
+            "MEMO": "MEMO",
             "YESNO": "BIT",
         }
 
@@ -600,8 +603,9 @@ class AccessWriter:
                                 "Could not add column %s.%s: %s", table_name, col, e
                             )
             return
-        except Exception:
-            pass  # Table doesn't exist, create it
+        except Exception as error:
+            # The table is not there yet: it is created below.
+            logger.debug("No table %s to add columns to: %s", table_name, error)
 
         # Build column list from schema + any extra DataFrame columns
         all_columns: dict[str, str] = {}
@@ -765,10 +769,22 @@ class AccessWriter:
         self._build_tables_via_csv_writer("write_ecospace", ecospace=ecospace)
 
     def write_mpa(self, mpa_config=None) -> None:
-        """Write MPA tables to the Access database."""
-        if mpa_config is None:
+        """Leave protected areas out of the database, with a warning.
+
+        A zone of PyPath is patches of PyPath's grid, and the CSV bundle
+        writes it in columns of its own. In a database they would go into
+        EwE's ``EcospaceScenarioMPA``, as rows without the map of cells and
+        the months that EwE reads there.
+        """
+        if mpa_config is None or not getattr(mpa_config, "zones", None):
             return
-        self._build_tables_via_csv_writer("write_mpa", mpa_config=mpa_config)
+        warnings.warn(
+            "Protected areas are not written to an EwE database: a zone is "
+            "patches of PyPath's grid, which EwE's map of cells cannot hold. "
+            "Export a CSV bundle (backend='csv') to keep them; "
+            "read_mpa_config reads it back.",
+            stacklevel=3,
+        )
 
     def write_timeseries(self, timeseries=None) -> None:
         """Write time series tables to the Access database."""
@@ -777,10 +793,22 @@ class AccessWriter:
         self._build_tables_via_csv_writer("write_timeseries", timeseries=timeseries)
 
     def write_mediation(self, collection) -> None:
-        """Write mediation shapes and links via CSV bundle writer."""
+        """Leave a mediation collection out of the database, with a warning.
+
+        The CSV bundle writes a collection in columns of its own (a shape as
+        nine values, a link as one mediator). In a database they would go
+        into EwE's mediation tables, as functions without the points and
+        mediator weights that EwE reads there.
+        """
         if collection is None:
             return
-        self._build_tables_via_csv_writer("write_mediation", collection=collection)
+        warnings.warn(
+            "The mediation collection is not written to an EwE database: its "
+            "shapes and links are in a layout of PyPath's own, which EwE's "
+            "mediation tables cannot hold. Export a CSV bundle (backend='csv') "
+            "to keep it; read_mediation reads it back.",
+            stacklevel=3,
+        )
 
     def write_taxonomy(self, taxonomy=None) -> None:
         """Write taxonomy tables to the Access database."""

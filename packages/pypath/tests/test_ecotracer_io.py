@@ -100,6 +100,8 @@ class TestReadEcotracer:
         table_map = {
             "EcotracerScenario": sc_df,
             "EcotracerScenarioGroup": gp_df,
+            # a group row is placed by its id, which EcopathGroup resolves
+            "EcopathGroup": pd.DataFrame({"GroupID": [1, 2, 3], "Sequence": [1, 2, 3]}),
         }
         with patch(
             "pypath.io.ewemdb.list_ewemdb_tables", return_value=list(table_map.keys())
@@ -127,12 +129,15 @@ class TestReadEcotracer:
         np.testing.assert_array_equal(params.czero, 0.0)
         np.testing.assert_array_equal(params.cassim, 1.0)
 
-    def test_db_exception_returns_default(self):
+    def test_db_exception_is_not_taken_for_a_model_without_tracer(self):
+        """It returned the defaults: an unreadable database read as a model
+        with no tracer in it."""
+        import pytest
+
         from pypath.io.ewemdb import read_ecotracer
 
         with patch(
             "pypath.io.ewemdb.list_ewemdb_tables", side_effect=Exception("No driver")
         ):
-            params = read_ecotracer("fake.eweaccdb", 3)
-
-        assert params.czero.shape == (3,)
+            with pytest.raises(Exception, match="No driver"):
+                read_ecotracer("fake.eweaccdb", 3)

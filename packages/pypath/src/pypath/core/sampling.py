@@ -348,6 +348,9 @@ class SampleContainer:
     random_seed : Optional[int]
         Seed used for reproducible sampling (if applicable).
         None if samples were generated non-deterministically.
+    sample_ids : Optional[List[int]]
+        For samples read from an EwE database, the SampleID of each
+        replicate, in the replicates' order. None otherwise.
 
     Methods
     -------
@@ -396,6 +399,7 @@ class SampleContainer:
         default_factory=dict
     )
     random_seed: Optional[int] = None
+    sample_ids: Optional[List[int]] = None
 
     def add_group_sample(self, sample: EcopathGroupSample) -> None:
         """Add a group sample to the container.

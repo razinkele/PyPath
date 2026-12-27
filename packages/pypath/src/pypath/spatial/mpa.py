@@ -34,6 +34,10 @@ class MPAZone:
         0-based fleet indices excluded. None = all fleets (no-take).
     capacity_bonus : float
         Habitat capacity multiplier for patches (1.0 = no bonus).
+    active_months : sequence of 12 bool, or None
+        The months of the year in which the zone is in force, January
+        first; None = every month. A run's months count from 1, and month
+        1 is a January. EwE's protected areas are set this way.
     """
 
     mpa_id: int
@@ -43,6 +47,26 @@ class MPAZone:
     end_month: int | None = None
     excluded_fleets: list[int] | None = None
     capacity_bonus: float = 1.0
+    active_months: tuple[bool, ...] | None = None
+
+    def __post_init__(self) -> None:
+        if self.active_months is not None:
+            self.active_months = tuple(bool(flag) for flag in self.active_months)
+            if len(self.active_months) != 12:
+                raise ValueError(
+                    f"MPA '{self.name}': active_months needs twelve flags, one "
+                    f"for each month of the year; got {len(self.active_months)}"
+                )
+
+    def in_force(self, month: int) -> bool:
+        """Whether the zone is in force in a month of the run (from 1)."""
+        if month < self.start_month:
+            return False
+        if self.end_month is not None and month >= self.end_month:
+            return False
+        if self.active_months is None:
+            return True
+        return self.active_months[(max(int(month), 1) - 1) % 12]
 
 
 @dataclass
@@ -53,11 +77,7 @@ class MPAConfig:
 
     def get_active_zones(self, month: int) -> list[MPAZone]:
         """Return zones active at the given month."""
-        active = []
-        for z in self.zones:
-            if z.start_month <= month and (z.end_month is None or month < z.end_month):
-                active.append(z)
-        return active
+        return [z for z in self.zones if z.in_force(month)]
 
     def is_closed(self, patch: int, fleet: int, month: int) -> bool:
         """Check if a patch is closed to a fleet at a given month."""
