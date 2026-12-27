@@ -647,47 +647,51 @@ def rpath(
         if not flipped or it >= it_max:
             break
 
-    # After iterations, compute final A/b_vec once more for diagnostics
-    living_biomass = biomass[living_idx]
-    living_qb = qb[living_idx]
-    living_pb = pb[living_idx]
-    living_ee = ee[living_idx]
-    pred_unknown_mask = np.array(
-        [
-            original_no_b[pred_global] or np.isnan(biomass[pred_global])
-            for pred_global in living_idx
-        ],
-        dtype=bool,
-    )
-    A, b_vec = _build_balance_system(
-        nliving,
-        living_idx,
-        living_biomass,
-        living_pb,
-        living_ee,
-        living_qb,
-        living_catch,
-        living_bioacc,
-        nodetrdiet,
-        original_no_pb,
-        pred_unknown_mask,
-        living_migration=emigration[living_idx] - immigration[living_idx],
-        living_emig_rate=balance_rate[living_idx],
-    )
-
-    # Save final solve results in context for debug output
-    # (x and b_vec/A are available from the last iteration)
-    try:
-        if n <= 50:
-            x = _gauss_solve(A, b_vec)
-        else:
-            x = np.linalg.solve(A, b_vec)
-    except (ValueError, np.linalg.LinAlgError):
-        logger.warning("Final solver failed, falling back to least-squares")
+    # The system once more, as the balance leaves it, for the debug output
+    # only: the result above does not come from it. Every EE is known by
+    # now, so it is the system for the biomasses, and a group that nothing
+    # eats or catches (EE 0) has an empty row in it: singular in any model
+    # with a top predator, and solved by least squares then.
+    if debug:
+        living_biomass = biomass[living_idx]
+        living_qb = qb[living_idx]
+        living_pb = pb[living_idx]
+        living_ee = ee[living_idx]
+        pred_unknown_mask = np.array(
+            [
+                original_no_b[pred_global] or np.isnan(biomass[pred_global])
+                for pred_global in living_idx
+            ],
+            dtype=bool,
+        )
+        A, b_vec = _build_balance_system(
+            nliving,
+            living_idx,
+            living_biomass,
+            living_pb,
+            living_ee,
+            living_qb,
+            living_catch,
+            living_bioacc,
+            nodetrdiet,
+            original_no_pb,
+            pred_unknown_mask,
+            living_migration=emigration[living_idx] - immigration[living_idx],
+            living_emig_rate=balance_rate[living_idx],
+        )
         try:
-            x = np.linalg.lstsq(A, b_vec, rcond=1e-6)[0]
-        except (ValueError, np.linalg.LinAlgError) as e:
-            raise ValueError("Unable to solve linear system during balancing") from e
+            if n <= 50:
+                x = _gauss_solve(A, b_vec)
+            else:
+                x = np.linalg.solve(A, b_vec)
+        except (ValueError, np.linalg.LinAlgError):
+            logger.debug("debug output: the final system by least squares")
+            try:
+                x = np.linalg.lstsq(A, b_vec, rcond=1e-6)[0]
+            except (ValueError, np.linalg.LinAlgError) as e:
+                raise ValueError(
+                    "Unable to solve linear system during balancing"
+                ) from e
 
     # A rate group's biomass accumulation, BiomAccRate x the solved B
     bioacc = np.where(ba_rate != 0, ba_rate * np.nan_to_num(biomass), bioacc)
