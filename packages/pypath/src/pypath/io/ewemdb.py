@@ -59,6 +59,7 @@ _SAFE_SQL_IDENT = re.compile(r"^[a-zA-Z0-9_ ]+$")
 # File extensions of EwE / MS Access databases (defined once in core.constants)
 from pypath.core.constants import EWE_DB_SUFFIXES, EWE_MISSING  # noqa: E402
 from pypath.io import _csv_bundle_reader, ewe_sqlite  # noqa: E402
+from pypath.io._table_csv import read_table_csv  # noqa: E402
 
 # Shared month abbreviation → number map (English + common non-English).
 _MONTH_NAME_MAP = {
@@ -267,8 +268,6 @@ def _read_mdb_with_tools(filepath: str, table: str) -> pd.DataFrame:
     ValueError
         If inputs contain invalid characters
     """
-    import io
-
     filepath_obj = Path(filepath).resolve()
     if not filepath_obj.exists():
         raise EwEDatabaseError(f"Database file not found: {filepath}")
@@ -284,7 +283,7 @@ def _read_mdb_with_tools(filepath: str, table: str) -> pd.DataFrame:
         )
     if not result.stdout.strip():
         return pd.DataFrame()
-    return pd.read_csv(io.StringIO(result.stdout))
+    return read_table_csv(result.stdout)
 
 
 def _try_read_table_variants(

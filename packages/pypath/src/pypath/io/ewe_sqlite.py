@@ -37,6 +37,8 @@ from typing import List, Optional, Union
 
 import pandas as pd
 
+from pypath.io._table_csv import read_table_csv
+
 logger = logging.getLogger(__name__)
 
 PathLike = Union[str, Path]
@@ -304,8 +306,7 @@ def read_sqlite_table(path: PathLike, table: str) -> pd.DataFrame:
     writer.writerows(
         ["" if value is None else _text(value) for value in row] for row in rows
     )
-    buffer.seek(0)
-    return pd.read_csv(buffer)
+    return read_table_csv(buffer)
 
 
 def _text(value: object) -> str:

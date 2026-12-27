@@ -8,12 +8,13 @@ a file, so everything that reads an EwE database reads a bundle too.
 
 from __future__ import annotations
 
-import io
 import zipfile
 from pathlib import Path
 from typing import List, Union
 
 import pandas as pd
+
+from pypath.io._table_csv import read_table_csv
 
 PathLike = Union[str, Path]
 
@@ -76,7 +77,7 @@ def read_bundle_table(path: PathLike, table: str) -> pd.DataFrame:
     if not raw.strip():
         return pd.DataFrame()
     try:
-        return pd.read_csv(io.BytesIO(raw))
+        return read_table_csv(raw)
     except (ValueError, UnicodeDecodeError) as exc:
         raise CsvBundleError(
             f"Table '{table}' of the bundle {Path(path).name} is not a CSV table: {exc}"
