@@ -1,11 +1,11 @@
 {
-  "implemented": 32,
+  "implemented": 29,
   "matrix_total": 84,
   "mismatches": [],
   "missing": 0,
   "missing_tables": [],
   "ok": true,
-  "partial": 52,
+  "partial": 55,
   "target_total": 84,
   "unknown_tables": []
 }

@@ -112,3 +112,44 @@ def test_matrix_notes_name_every_registry_unread_column() -> None:
     for table, columns in UNREAD_RESULT_COLUMNS.items():
         for column in columns:
             assert column in notes[table], f"{table}: notes omit {column!r}"
+
+
+def _audit():
+    """The audit script, loaded from its file: it is not part of the package."""
+    import importlib.util
+
+    path = Path(__file__).resolve().parents[1] / "scripts" / "ewe_parity_audit.py"
+    spec = importlib.util.spec_from_file_location("ewe_parity_audit", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_audit_counts_a_table_as_its_matrix_row_does() -> None:
+    """The summary counted by the flags alone: four tables whose result
+    columns are not read were "implemented" in the report and "partial" in
+    the matrix."""
+    from collections import Counter
+
+    audit = _audit()
+    rows = audit.load_matrix(MATRIX_PATH)
+    report = audit.evaluate_matrix(rows)
+    in_matrix = Counter(row["overall_status"].strip() for row in rows)
+    assert report["ok"]
+    assert (report["implemented"], report["partial"], report["missing"]) == (
+        in_matrix["implemented"],
+        in_matrix["partial"],
+        in_matrix["missing"],
+    )
+
+
+def test_the_stored_report_is_the_audit_of_this_tree() -> None:
+    """docs/parity/ewe_parity_report.json is tracked, and nothing held it to
+    the code: it said 32 and 52 when the audit counted otherwise."""
+    import json
+
+    audit = _audit()
+    stored = json.loads(
+        (MATRIX_PATH.parent / "ewe_parity_report.json").read_text(encoding="utf-8")
+    )
+    assert stored == audit.evaluate_matrix(audit.load_matrix(MATRIX_PATH))

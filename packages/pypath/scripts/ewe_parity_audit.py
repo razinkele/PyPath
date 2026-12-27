@@ -12,6 +12,7 @@ from pypath.io._ewe_parity import (
     PARITY_MATRIX_COLUMNS,
     TARGET_EWE_TABLES,
     derive_table_support,
+    status_from_flags,
 )
 
 BOOL_COLUMNS = (
@@ -72,13 +73,12 @@ def evaluate_matrix(rows: list[dict[str, str]]) -> dict[str, Any]:
                     }
                 )
 
-    implemented = sum(1 for flags in derived.values() if all(flags.values()))
-    partial = sum(
-        1
-        for flags in derived.values()
-        if any(flags.values()) and not all(flags.values())
-    )
-    missing = len(derived) - implemented - partial
+    # as the matrix's overall_status column counts: a table with result
+    # columns that nothing reads is partial, whatever its flags say
+    statuses = [status_from_flags(flags, name) for name, flags in derived.items()]
+    implemented = statuses.count("implemented")
+    partial = statuses.count("partial")
+    missing = statuses.count("missing")
 
     return {
         "target_total": len(TARGET_EWE_TABLES),
