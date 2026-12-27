@@ -25,6 +25,13 @@ This directory contains reference data extracted from the Rpath R package.
   fishing effort x2 for every fleet (RK4 / Adams-Bashforth)
 - `biomass_zero_fishing.csv`, `biomass_zero_fishing_ab.csv`: 50 years, no
   fishing (RK4 / Adams-Bashforth)
+- `biomass_recruitment_gap.csv`, `biomass_recruitment_gap_ab.csv`: REco
+  with its stanzas, 10 years (120 monthly rows of `out_Biomass`, the living
+  groups and the detritus pools), the first roundfish stock without
+  recruits in months 1 to 36, longer than its juvenile stanza lasts (24):
+  the juveniles stand at Rpath's placeholder, 1e-30, in rows 24 to 37 and
+  come back (RK4 / Adams-Bashforth). Used by
+  `tests/test_rpath_recruitment_gap.py`
 
 - `suite_weights.csv`: Rpath's `PredPredWeight` and `PreyPreyWeight` per link
   (REco, mscramble 2, mhandle 1000, preyswitch 1; link 0 is the dummy row)
@@ -58,6 +65,15 @@ Fishing-scenario files (`biomass_*_fishing*.csv`):
 `ecosim/biomass_pooled_rk4.csv` (Rpath 1.1.0, R 4.6.2, 2026-11-15), run from
 the repository root:
 `Rscript -e 'library(Rpath); REco <- rpath(REco.params, eco.name = "R Ecosystem"); sim <- rsim.scenario(REco, REco.params, years = 1:10); sim$params <- rsim.params(REco, mscramble = 2, mhandle = 1000, preyswitch = 1, scrambleselfwt = 0.5, handleselfwt = 0.5); sim$fishing$ForcedEffort <- sim$fishing$ForcedEffort * 2; run <- rsim.run(sim, method = "RK4", years = 1:10); write.csv(as.data.frame(run$out_Biomass), "packages/pypath/tests/data/rpath_reference/ecosim/biomass_pooled_rk4.csv", row.names = FALSE)'`
+
+`ecosim/biomass_recruitment_gap.csv` and `ecosim/biomass_recruitment_gap_ab.csv`
+(Rpath 1.1.0, R 4.6.2, 2026-12-26):
+`Rscript scripts/extract_rpath_recruitment_gap.R packages/pypath/tests/data/rpath_reference`
+The script sets `forcing$ForcedRecs` of `AduRoundfish1` to 0 in rows 14 to
+49. Rpath 1.1.0 reads a stanza stock's recruitment forcing thirteen rows
+further down than the month it is in (`SplitUpdate` is called with the year
+counted from 1 and with month + 1), so those are the run's months 1 to 36.
+The script stops if a later Rpath reads the forcing in its own month.
 
 ## mti/
 
