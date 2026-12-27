@@ -10,6 +10,7 @@ predator. The mocks below follow that layout.
 """
 
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -244,7 +245,15 @@ class TestCheckEcosimStability:
 
     def test_uses_current_annual_output_attributes(self):
         """Should read annual_Biomass (not legacy out_Biomass_annual only)."""
-        scenario = MagicMock()
+        # what the check reads of a scenario: its length, and which of its
+        # groups have a biomass
+        scenario = SimpleNamespace(
+            start_year=1,
+            forcing=SimpleNamespace(ForcedPrey=np.ones((24, 3))),
+            params=SimpleNamespace(
+                NUM_LIVING=2, NUM_DEAD=0, spname=["Outside", "A", "B"]
+            ),
+        )
         output = MagicMock()
         output.annual_Biomass = np.array(
             [

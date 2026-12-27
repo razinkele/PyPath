@@ -77,7 +77,9 @@ class PestObservation:
     weight : float
         Observation weight (inverse of expected error variance)
     o_type : str
-        Observation type: "biomass", "catch", "catch_rate", etc.
+        Observation type. Only "biomass" can be fitted: the calibrator
+        compares every observation with the run's biomass and refuses the
+        other types.
     group_index : int
         0-based group index
     time_year : float
@@ -135,7 +137,19 @@ class PestCalibrator:
         self.logger.debug(f"Added parameter: {param.name}")
 
     def add_observation(self, obs):
-        """Add a PEST observation."""
+        """Add a PEST observation.
+
+        Raises
+        ------
+        ValueError
+            For an observation that is not a biomass: the calibrator has
+            only the run's biomass to compare it with.
+        """
+        if obs.o_type != "biomass":
+            raise ValueError(
+                f"Observation {obs.name!r} is of type {obs.o_type!r}: only "
+                "biomass observations can be fitted."
+            )
         self.pest_observations.append(obs)
         self.logger.debug(f"Added observation: {obs.name}")
 
@@ -245,9 +259,12 @@ class PestCalibrator:
 
             lamb = lambdas[iteration]
             try:
+                # residuals are data minus prediction and the Jacobian is
+                # of the prediction, so the step that shrinks them is
+                # (J'J + lambda I)^-1 J'r
                 hessian = jacobian.T @ jacobian
                 damped = hessian + lamb * np.eye(n_parms)
-                gradient = -jacobian.T @ residuals
+                gradient = jacobian.T @ residuals
                 delta_parm = np.linalg.solve(damped, gradient)
                 parmvec = self._apply_bounds(parmvec + delta_parm)
             except np.linalg.LinAlgError as e:
@@ -298,7 +315,13 @@ class PestCalibrator:
     def _evaluate_residuals_and_jacobian(
         self, scenario_factory, base_scenario, parmvec
     ):
-        """Evaluate residuals and Jacobian."""
+        """The misfit, its residuals and the Jacobian of the predictions.
+
+        A residual is the observation minus the prediction, times the root
+        of the observation's weight. Each row of the Jacobian carries the
+        same factor, so the two belong to one weighted least-squares
+        problem.
+        """
         n_obs = len(self.pest_observations)
         n_parms = len(self.pest_parameters)
         eps = 1e-6
@@ -319,8 +342,10 @@ class PestCalibrator:
                 pred_plus = self._extract_prediction(output_plus, obs)
                 pred_minus = self._extract_prediction(output_minus, obs)
                 if pred_plus is not None and pred_minus is not None:
-                    jacobian[j_obs, i_param] = (pred_plus - pred_minus) / (
-                        parmvec_plus[i_param] - parmvec_minus[i_param]
+                    jacobian[j_obs, i_param] = (
+                        np.sqrt(obs.weight)
+                        * (pred_plus - pred_minus)
+                        / (parmvec_plus[i_param] - parmvec_minus[i_param])
                     )
 
         scenario_best = scenario_factory(base_scenario, parmvec)
@@ -338,14 +363,21 @@ class PestCalibrator:
         return ssr, residuals, jacobian
 
     def _extract_prediction(self, output, obs):
-        """Extract predicted value from output."""
+        """The run's biomass of the observation's group at its time.
+
+        ``obs.group_index`` is the group's 0-based position in the model.
+        The run's columns are Ecosim numbers, which keep "Outside" at 0, so
+        the group is one column further on. None when the run does not
+        reach the time or has no such group.
+        """
         if not hasattr(output, "out_Biomass"):
             return None
         month_idx = int(obs.time_year * 12)
-        biomass_ts = output.out_Biomass[:, :-1]
-        if month_idx >= len(biomass_ts) or obs.group_index >= biomass_ts.shape[1]:
+        biomass = output.out_Biomass
+        column = obs.group_index + 1
+        if month_idx >= len(biomass) or not 0 < column < biomass.shape[1]:
             return None
-        return float(biomass_ts[month_idx, obs.group_index])
+        return float(biomass[month_idx, column])
 
     def _apply_bounds(self, parmvec):
         """Apply parameter bounds."""

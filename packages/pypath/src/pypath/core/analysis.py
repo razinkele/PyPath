@@ -488,18 +488,21 @@ def summarize_ecosim_output(
     Returns
     -------
     EcosimSummary
-        Summary statistics
+        Summary statistics. Every array, and ``group_names``, is numbered
+        as the output's columns are: entry 0 is "Outside", entry ``i`` the
+        group with Ecosim number ``i`` (fleets come last and have no
+        biomass).
     """
     biomass = _annual_biomass(output)
     catch = _annual_catch(output)
 
     n_years, n_groups = biomass.shape
 
-    # Get group names
+    # A name for every column, "Outside" (column 0) included
     if scenario is not None:
-        group_names = scenario.params.spname[1:n_groups]
+        group_names = scenario.params.spname[:n_groups]
     else:
-        group_names = [f"Group_{i}" for i in range(1, n_groups)]
+        group_names = ["Outside"] + [f"Group_{i}" for i in range(1, n_groups)]
 
     # Biomass statistics
     biomass_start = biomass[0, :]
@@ -715,67 +718,94 @@ def check_ecosim_stability(
 ) -> Dict[str, Any]:
     """Check Ecosim scenario stability.
 
-    Runs a short burn-in simulation to verify the model
-    reaches equilibrium.
+    Runs the scenario's first ``burn_years`` years, with the forcing and
+    fishing it has, and compares each group's biomass in the last of them
+    with the first.
 
     Parameters
     ----------
     scenario : RsimScenario
-        Scenario to check
+        Scenario to check; it is not changed
     burn_years : int
-        Years to run for stability check
+        Years to run for the check, at least 1. A scenario that covers
+        fewer years is checked over all of them, and a message says so.
 
     Returns
     -------
     dict
         Stability diagnostics including:
-        - is_stable: bool
-        - crashed_groups: list of groups that crashed
-        - unstable_groups: list of groups with > 50% change
+        - is_stable: bool, False when a group crashed
+        - crashed_groups: Ecosim numbers of the groups that crashed
+        - unstable_groups: Ecosim numbers of the groups with > 50% change
+        - years_run: the number of years the check ran
         - messages: list of diagnostic messages
+
+        Only groups with a biomass are checked (living groups and
+        detritus), not fleets. An Ecosim number is the group's column in
+        the run's output: 1 for the model's first group.
+
+    Raises
+    ------
+    ValueError
+        If ``burn_years`` is less than 1.
     """
-    # Run short simulation
-    # Create a modified scenario for burn-in
     import copy
 
     from pypath.core.ecosim import rsim_run
 
-    burn_scenario = copy.deepcopy(scenario)
+    if int(burn_years) < 1:
+        raise ValueError(f"burn_years must be at least 1, got {burn_years}")
 
-    # Run simulation
-    output = rsim_run(burn_scenario, method="RK4")
+    first_year = int(getattr(scenario, "start_year", 1))
+    scenario_years = int(scenario.forcing.ForcedPrey.shape[0]) // 12
+    years_run = min(int(burn_years), scenario_years)
+
+    output = rsim_run(
+        copy.deepcopy(scenario),
+        method="RK4",
+        years=range(first_year, first_year + years_run),
+    )
 
     results = {
         "is_stable": True,
         "crashed_groups": [],
         "unstable_groups": [],
+        "years_run": years_run,
         "messages": [],
     }
 
     biomass = _annual_biomass(output)
-    n_groups = biomass.shape[1]
+    params = scenario.params
+    names = list(params.spname)
+    n_bio = int(params.NUM_LIVING) + int(params.NUM_DEAD)
 
-    for i in range(1, n_groups):
+    for i in range(1, n_bio + 1):
         start_bio = biomass[0, i]
         end_bio = biomass[-1, i]
+        group = f"Group {i} ({names[i]})"
 
         if start_bio > 0:
             # Check for crash
             if end_bio < 1e-6:
                 results["crashed_groups"].append(i)
                 results["is_stable"] = False
-                results["messages"].append(f"Group {i}: Crashed to near zero")
+                results["messages"].append(f"{group}: Crashed to near zero")
 
             # Check for instability (> 50% change)
             change = abs(end_bio / start_bio - 1)
             if change > 0.5:
                 results["unstable_groups"].append(i)
                 results["messages"].append(
-                    f"Group {i}: {change * 100:.1f}% change during burn-in"
+                    f"{group}: {change * 100:.1f}% change during burn-in"
                 )
 
     if not results["messages"]:
         results["messages"].append("Model is stable at equilibrium")
+    if years_run < int(burn_years):
+        results["messages"].append(
+            f"The scenario covers {scenario_years} years: checked over "
+            f"{years_run}, not {int(burn_years)}"
+        )
 
     return results
 

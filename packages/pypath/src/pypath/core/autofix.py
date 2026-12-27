@@ -66,32 +66,43 @@ def diagnose_crash_causes(
     Returns
     -------
     dict
-        Diagnostic results with issues and recommendations
+        Diagnostic results with issues and recommendations. A ``group``,
+        ``prey`` or ``predator`` in them is an Ecosim number: 1 for the
+        model's first group, as in ``params`` and in a run's output.
     """
     issues = {"critical": [], "warnings": [], "recommendations": []}
 
+    # The balanced model's arrays start at 0 with the model's first group;
+    # the Ecosim arrays keep "Outside" there, so the same group is one
+    # further on. ``g`` is a position in the model, ``g + 1`` its number.
+    n_living = int(rpath.NUM_LIVING)
+
+    def _label(g: int) -> str:
+        return f"Group {g + 1} ({rpath.Group[g]})"
+
     # 1. Check for EE > 1 (overfishing/overconsumption)
-    for i in range(1, rpath.NUM_LIVING + 1):
-        if rpath.EE[i] > 1.0:
+    for g in range(n_living):
+        if rpath.EE[g] > 1.0:
             issues["critical"].append(
                 {
                     "type": "ee_too_high",
-                    "group": i,
-                    "value": rpath.EE[i],
-                    "message": f"Group {i} ({rpath.Group[i]}): EE = {rpath.EE[i]:.3f} > 1.0",
+                    "group": g + 1,
+                    "value": rpath.EE[g],
+                    "message": f"{_label(g)}: EE = {rpath.EE[g]:.3f} > 1.0",
                     "fix": "Reduce fishing mortality or consumption by predators",
                 }
             )
 
     # 2. Check for very low initial biomass
-    for i in range(1, rpath.NUM_LIVING + 1):
-        if params.B_BaseRef[i] < 0.001:
+    for g in range(n_living):
+        biomass = params.B_BaseRef[g + 1]
+        if biomass < 0.001:
             issues["warnings"].append(
                 {
                     "type": "low_biomass",
-                    "group": i,
-                    "value": params.B_BaseRef[i],
-                    "message": f"Group {i} ({rpath.Group[i]}): Very low biomass = {params.B_BaseRef[i]:.6f}",
+                    "group": g + 1,
+                    "value": biomass,
+                    "message": f"{_label(g)}: Very low biomass = {biomass:.6f}",
                     "fix": "Increase initial biomass or remove group",
                 }
             )
@@ -115,9 +126,8 @@ def diagnose_crash_causes(
         )
 
     # 4. Check for unrealistic QB/PB ratios - vectorized
-    living_indices = np.arange(1, rpath.NUM_LIVING + 1)
-    qb = np.array(rpath.QB[1 : rpath.NUM_LIVING + 1])
-    pb = np.array(rpath.PB[1 : rpath.NUM_LIVING + 1])
+    qb = np.array(rpath.QB[:n_living], dtype=float)
+    pb = np.array(rpath.PB[:n_living], dtype=float)
 
     # Only check where both QB and PB are positive
     valid_mask = (qb > 0) & (pb > 0)
@@ -127,18 +137,17 @@ def diagnose_crash_causes(
     unrealistic_mask = valid_mask & (
         (qb_pb_ratio < MIN_QB_PB_RATIO) | (qb_pb_ratio > MAX_QB_PB_RATIO)
     )
-    unrealistic_indices = living_indices[unrealistic_mask]
 
-    for idx, i in enumerate(unrealistic_indices):
-        ratio = qb_pb_ratio[i - 1]  # Adjust index for 0-based array
+    for g in np.flatnonzero(unrealistic_mask):
+        ratio = qb_pb_ratio[g]
         issues["warnings"].append(
             {
                 "type": "unrealistic_qb_pb",
-                "group": i,
-                "qb": rpath.QB[i],
-                "pb": rpath.PB[i],
+                "group": int(g) + 1,
+                "qb": rpath.QB[g],
+                "pb": rpath.PB[g],
                 "ratio": ratio,
-                "message": f"Group {i} ({rpath.Group[i]}): QB/PB = {ratio:.2f} (unusual)",
+                "message": f"{_label(g)}: QB/PB = {ratio:.2f} (unusual)",
                 "fix": "Check QB and PB values - GE should be 0.05-0.5",
             }
         )
@@ -159,23 +168,28 @@ def diagnose_crash_causes(
             }
         )
 
-    # 6. Check for missing prey (predator with no food) - vectorized
-    # Identify consumers (QB > 0)
-    consumer_mask = np.array([rpath.QB[i] > 0 for i in range(1, rpath.NUM_LIVING + 1)])
-    consumer_indices = np.arange(1, rpath.NUM_LIVING + 1)[consumer_mask]
+    # 6. Check for missing prey (predator with no food)
+    # A predator's diet is its column of the diet matrix: one row per prey
+    # (living groups and detritus), and the last row its import.
+    diet = np.asarray(rpath.DC, dtype=float)
+    group_type = np.asarray(getattr(rpath, "type", np.zeros(n_living)), dtype=float)
+    for g in range(n_living):
+        if not rpath.QB[g] > 0:  # not a consumer
+            continue
+        total_diet = float(diet[:, g].sum())
+        # a mixotroph feeds for the part of its production it does not make
+        mixotroph = 0.0 < group_type[g] < 1.0
+        needed = 1.0 - group_type[g] if mixotroph else 1.0
 
-    # Calculate diet totals for all consumers at once
-    for pred in consumer_indices:
-        # Sum diet proportions (only living groups can be prey in DC)
-        total_diet = np.sum(rpath.DC[pred, : rpath.NUM_LIVING])
-
-        if total_diet < DIET_SUM_THRESHOLD:  # Diet should sum to ~1
+        if total_diet < DIET_SUM_THRESHOLD * needed:
             issues["critical"].append(
                 {
                     "type": "incomplete_diet",
-                    "group": pred,
+                    "group": g + 1,
                     "diet_sum": total_diet,
-                    "message": f"Group {pred} ({rpath.Group[pred]}): Diet sums to {total_diet:.3f} < 1.0",
+                    "message": (
+                        f"{_label(g)}: Diet sums to {total_diet:.3f} < {needed:.3g}"
+                    ),
                     "fix": "Complete diet composition or add import",
                 }
             )
@@ -263,10 +277,11 @@ def autofix_parameters(
             )
 
     # Fix 5: Warn about EE > 1 (can't fix in Ecosim params)
-    for i in range(1, rpath.NUM_LIVING + 1):
-        if rpath.EE[i] > 1.0:
+    # (the balanced model's arrays start at 0 with the model's first group)
+    for g in range(int(rpath.NUM_LIVING)):
+        if rpath.EE[g] > 1.0:
             warnings.append(
-                f"Group {i} ({rpath.Group[i]}): EE = {rpath.EE[i]:.3f} > 1.0 "
+                f"Group {g + 1} ({rpath.Group[g]}): EE = {rpath.EE[g]:.3f} > 1.0 "
                 "(requires Ecopath rebalancing)"
             )
 
@@ -333,7 +348,11 @@ def validate_and_fix_scenario(
         if fix_result.fixes_applied:
             scenario.params = fixed_params
             report["fixes"] = fix_result.fixes_applied
-            report["valid"] = fix_result.success
+            # valid only if no critical issue is left: the fixes mend what
+            # they can, which is not everything the diagnosis finds
+            report["valid"] = not diagnose_crash_causes(rpath, scenario.params)[
+                "critical"
+            ]
 
             if verbose:
                 for fix in fix_result.fixes_applied:

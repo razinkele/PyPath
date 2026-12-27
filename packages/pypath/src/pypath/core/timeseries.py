@@ -47,7 +47,8 @@ class EweTimeSeries:
         DatType constant indicating the series type.
     group_idx : int or None
         **0-based** group index, or None for fleet-level series.
-        Note: this differs from EcosimOptimizer which uses 1-based indices.
+        ``EcosimOptimizer`` numbers groups from 1: see
+        ``EweTimeSeriesCollection.to_observed_dict(numbering="ecosim")``.
     fleet_idx : int or None
         **0-based** fleet index, or None for group-level series.
     values : np.ndarray
@@ -125,24 +126,41 @@ class EweTimeSeriesCollection:
         """Series with dat_type == 3 (effort)."""
         return [s for s in self.series if s.dat_type == DATTYPE_EFFORT]
 
-    def to_observed_dict(self, n_timesteps: int) -> dict[int, np.ndarray]:
-        """Convert observed biomass series to {group_idx: array} dict.
+    def to_observed_dict(
+        self, n_timesteps: int, numbering: str = "position"
+    ) -> dict[int, np.ndarray]:
+        """Convert observed biomass series to a ``{group: array}`` dict.
 
         Arrays are padded with NaN or truncated to ``n_timesteps``.
-        Compatible with EcosimOptimizer's observed_data format (note:
-        EcosimOptimizer uses 1-based group indices; this returns 0-based).
+
+        Parameters
+        ----------
+        n_timesteps : int
+            Length of every array.
+        numbering : {"position", "ecosim"}
+            What a key is. ``"position"``, the default, is the group's
+            0-based position in the model, as ``group_idx`` is.
+            ``"ecosim"`` is its Ecosim number, one higher: what
+            ``EcosimOptimizer`` takes as ``observed_data``, which with the
+            default keys would fit every series to its neighbour.
         """
+        offsets = {"position": 0, "ecosim": 1}
+        if numbering not in offsets:
+            raise ValueError(
+                f"numbering must be 'position' or 'ecosim', got {numbering!r}"
+            )
+        offset = offsets[numbering]
         result: dict[int, np.ndarray] = {}
         for s in self.observed_biomass:
             if s.group_idx is None:
                 continue
             vals = s.values
             if len(vals) >= n_timesteps:
-                result[s.group_idx] = vals[:n_timesteps].copy()
+                result[s.group_idx + offset] = vals[:n_timesteps].copy()
             else:
                 padded = np.full(n_timesteps, np.nan)
                 padded[: len(vals)] = vals
-                result[s.group_idx] = padded
+                result[s.group_idx + offset] = padded
         return result
 
     def to_dataframe(self) -> "pd.DataFrame":
