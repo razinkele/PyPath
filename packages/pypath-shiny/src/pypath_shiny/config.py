@@ -182,7 +182,10 @@ class ThresholdsConfig:
     vv_cap: float = 5.0  # Vulnerability cap for autofix
     qq_cap: float = 3.0  # Consumption cap for autofix
     min_biomass: float = 0.001  # Minimum viable biomass
-    crash_threshold: float = 0.0001  # Below this = crash
+    # A group has crashed below this fraction of its base biomass (the run's
+    # rule, pypath.core.ecosim.CRASH_FRACTION). The recovery check also
+    # falls back to it, as t/km2, for a group without a base biomass.
+    crash_threshold: float = 0.0001
     recovery_threshold: float = 0.01  # Above this = recovered
 
     # Diet proportions

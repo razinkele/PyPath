@@ -101,7 +101,9 @@ class RsimParams:
     UnassimRespFrac : np.ndarray
         Unassimilated fraction of consumption
     ActiveRespFrac : np.ndarray
-        Active respiration fraction
+        Active respiration fraction, 1 - P/Q - unassimilated, as Rpath
+        stores it. Kept for reference: a run takes a consumer's production
+        as its consumption times P/Q and does not read this array
     FtimeAdj : np.ndarray
         Foraging time adjustment rate
     FtimeQBOpt : np.ndarray
@@ -109,7 +111,9 @@ class RsimParams:
     PBopt : np.ndarray
         Base production/biomass
     NoIntegrate : np.ndarray
-        Fast equilibrium flag (0 = fast eq, else normal)
+        Fast equilibrium flag: 1 = solved at equilibrium each step, 0 =
+        integrated. The reverse of Rpath's own array of this name, where 0
+        marks the fast group and an integrated group holds its number
     HandleSelf : np.ndarray
         Prey-overlap weight of each predator's handling time, one value per
         group (length NUM_GROUPS + 1, as Rpath); every link of a predator
@@ -225,7 +229,12 @@ class RsimParams:
     # as landings
     FishDiscard: np.ndarray = None
 
-    # Integration parameters
+    # Integration parameters. Of Rpath's four, a run reads RK4_STEPS. The
+    # other three are stored under Rpath's names and not applied (a run
+    # that finds them changed says so, _notes_on_unread_parameters): Rpath
+    # ends a run whose biomass leaves base x SENSE_LIMIT during the first
+    # BURN_YEARS years, and with COUPLED = 0 runs each group as a
+    # production model of its own.
     BURN_YEARS: int = -1
     COUPLED: int = 1
     RK4_STEPS: int = 4
@@ -484,9 +493,27 @@ class RsimOutput:
     annual_Catch : np.ndarray
         Annual catch (n_years x n_groups+1)
     annual_QB : np.ndarray
-        Annual Q/B values
+        Not computed: an array of zeros in the shape of Rpath's (n_years x
+        n_groups+1). Rpath 1.1.0 fills it with each group's consumption over
+        its biomass in one month of the year (its MEASURE_MONTH).
     annual_Qlink : np.ndarray
-        Annual consumption by pred-prey pair
+        The flow on every diet link (per year), n_years x the number of
+        links (``pred`` and ``prey`` name them): the mean of the year's
+        twelve month-end values of Rpath's functional response. A diagnostic
+        table computed apart from the run's derivative. It has the
+        predator's feeding time, prey switching and Rpath's prey and search
+        forcing, and leaves out the rest of what the derivative applies: the
+        prey's feeding time, the overlap weights (``ScrambleSelf``,
+        ``HandleSelf``), ``HandleSwitch``, and under the EwE rule set its
+        handling time, its form of prey forcing, link forcing and mediation.
+        With none of those in play it equals the run's consumption on the
+        links between groups (measured on the three examples under the
+        'rpath' rule set); with a feeding-time adjustment of 0.5 a link is
+        tens of per cent off once the system moves. A link from Outside
+        holds a consumer's imported diet, and 0 for a producer, where Rpath
+        1.1.0 has its primary production. Ecotracer reads the same table.
+        Rpath reports the value of one month of the year (its
+        MEASURE_MONTH) instead of the mean.
     stanza_biomass : np.ndarray or None
         Monthly sum(N * W) of each multi-stanza group (n_months+1 x
         n_groups+1, zero for other groups); equals ``out_Biomass`` in those
@@ -507,9 +534,14 @@ class RsimOutput:
     end_state : RsimState
         Final state at end of simulation
     crash_year : int
-        Year of crash (-1 if no crash)
+        The year of the first month end at which a living group was below a
+        ten-thousandth of its base biomass (``CRASH_FRACTION``, the lower of
+        Rpath's SENSE_LIMIT); -1 when none was. The run goes on after it. A
+        group rarer than 1e-6 has crashed when it is at the 1e-10 at which
+        the run holds biomass.
     crashed_groups : set
-        Set of group indices that crashed (biomass < threshold)
+        The groups below that floor at that month end (Ecosim numbers, as
+        in ``params.spname``); later falls are not added.
     pred : np.ndarray
         Predator names for Qlink columns
     prey : np.ndarray
@@ -703,7 +735,10 @@ def rsim_params(
     mscramble : float
         Base vulnerability parameter (default 2.0 = mixed response)
     mhandle : float
-        Base handling time parameter (default 1000 = off)
+        Base handling time parameter (default 1000 = off). Read under the
+        'rpath' rule set only: the EwE rule set has no per-link handling
+        term (its handling time is a predator's QBmax/QBo, ``cm_co``), and a
+        run under it names a value set here as not applied.
     preyswitch : float
         Prey switching exponent (default 1.0 = off)
     scrambleselfwt : float
@@ -1639,6 +1674,47 @@ def _det_input_vector(rpath, ngroups: int) -> np.ndarray:
     return out
 
 
+#: The keys of ``rsim_scenario``'s ``scenario_overrides``; each is read there.
+SCENARIO_OVERRIDE_KEYS = (
+    "ftime_adjust",
+    "ftime_max",
+    "foraging_time_lower_limit",
+    "mo_pred",
+    "risk_time",
+    "vv_overrides",
+    "pb_maxs",
+    "switch_power",
+    "cm_co",
+    "padd_p",
+    "vbk",
+    "use_var_pq",
+    "nut_base_free_prop",
+    "nut_forcing",
+    "rate_forcing",
+)
+
+
+def _check_override_keys(scenario_overrides: Optional[dict]) -> None:
+    """Refuse a key ``rsim_scenario`` would not read.
+
+    An unknown key was dropped without a word, so a misspelt one left the
+    default in place.
+    """
+    unknown = [k for k in (scenario_overrides or {}) if k not in SCENARIO_OVERRIDE_KEYS]
+    if not unknown:
+        return
+    message = (
+        f"scenario_overrides: unknown key {', '.join(repr(k) for k in unknown)}. "
+        f"The keys are {', '.join(SCENARIO_OVERRIDE_KEYS)}."
+    )
+    if "forced_bio" in unknown:
+        message += (
+            " A biomass is forced through the scenario's forcing matrix: "
+            'adjust_forcing(scenario, "ForcedBio", ...).'
+        )
+    raise ValueError(message)
+
+
 def rsim_scenario(
     rpath: Rpath,
     rpath_params: RpathParams,
@@ -1665,17 +1741,32 @@ def rsim_scenario(
         - 2.0 = mixed control
         - Higher values = more bottom-up control
     scenario_overrides : dict, optional
-        EwE scenario-level parameter overrides. Keys:
-        - 'ftime_adjust': dict mapping 0-based group index -> FtimeAdjust value
+        EwE scenario-level settings, as the readers of EwE and EwE-F models
+        hand them over. A "group dict" maps a group's 0-based position in
+        the model to a value. Keys (:data:`SCENARIO_OVERRIDE_KEYS`; any
+        other key is refused):
+        - 'ftime_adjust': group dict of FtimeAdjust, the feeding time
+          adjustment rate
+        - 'ftime_max': group dict of the largest relative feeding time
+        - 'foraging_time_lower_limit': the smallest relative feeding time
+        - 'mo_pred': group dict of the predator effect on other mortality
+        - 'risk_time': group dict of the predator effect on feeding time
         - 'vv_overrides': dict mapping (prey_0based, pred_0based) -> VV value
-        - 'forced_bio': dict mapping 0-based group index -> array of annual biomass values
+        - 'pb_maxs': group dict of a producer's largest relative P/B
+        - 'switch_power': group dict of the prey switching power
+        - 'cm_co': group dict of QBmax/QB0 (handling time under the EwE rule)
+        - 'padd_p': group dict of the additive share of predation mortality
+        - 'vbk': group dict of the von Bertalanffy K
+        - 'use_var_pq': whether P/Q varies with mortality (EwE's UseVarPQ)
         - 'nut_base_free_prop': EwE's NutBaseFreeProp (EWE rule only)
         - 'nut_forcing': monthly factors on EwE's total nutrient, from the
           first simulated month; months past its end take 1
-        - 'cm_co': dict mapping 0-based group index -> QBmax/QB0 (handling)
         - 'rate_forcing': list of ``(code, prey, predator, monthly values)``
           with Ecosim (1-based) indices, applied by
           :func:`pypath.core.forcing.apply_rate_forcing`
+
+        A biomass is forced through the scenario's forcing matrix, not here:
+        ``adjust_forcing(scenario, "ForcedBio", ...)``.
     fast_group_rule : {"ewe", "rpath"}, optional
         Passed to :func:`rsim_params`. Default: by the model's origin
         (``compat``): ``'ewe'`` for EwE imports, ``'rpath'`` otherwise. The
@@ -1694,10 +1785,12 @@ def rsim_scenario(
         are not in block order: living groups (types 0 and 1), then
         detritus (2), then fleets (3); or a group is a mixotroph (0 < type
         < 1). Ecopath balances such models; Ecosim refuses them (see
-        :func:`rsim_params`).
+        :func:`rsim_params`). Also if ``scenario_overrides`` holds a key
+        that is not one of :data:`SCENARIO_OVERRIDE_KEYS`.
     """
     if len(years) < 2:
         raise ValueError("Years must be a range of at least 2 years")
+    _check_override_keys(scenario_overrides)
 
     if fast_group_rule is None:
         fast_group_rule = default_fast_group_rule(rpath, rpath_params)
@@ -1946,6 +2039,43 @@ def _check_run_years(scenario: RsimScenario, years) -> None:
         )
 
 
+#: The forcing matrices a run reads one row of in every month. The others
+#: (ForcedPrey, ForcedSearch, ForcedMort, the effort, the nutrient and link
+#: forcing) take their neutral value past their end.
+_READ_EVERY_MONTH = ("ForcedBio", "ForcedMigrate", "ForcedRecs", "ForcedActresp")
+
+
+def _check_run_length(scenario: RsimScenario, n_months: int) -> None:
+    """Refuse a run of more months than the scenario's forcing holds.
+
+    A scenario is built for a number of years and its matrices have one row
+    for each of their months. A longer run went on until one of them had no
+    row left and ended in a bare ``IndexError``.
+    """
+    rows = {
+        name: len(matrix)
+        for name in _READ_EVERY_MONTH
+        if (matrix := getattr(scenario.forcing, name, None)) is not None
+    }
+    if not rows or n_months <= min(rows.values()):
+        return
+    asked = n_months // 12
+    if len(set(rows.values())) == 1:
+        first = getattr(scenario, "start_year", 1)
+        held = min(rows.values()) // 12
+        raise ValueError(
+            f"the scenario holds {held} years of forcing and a run of {asked} "
+            "years was asked. A run cannot go past the scenario's end: build "
+            "the scenario for the longer period, "
+            f"rsim_scenario(..., years=range({first}, {first + asked}))."
+        )
+    short = ", ".join(f"{name} {n}" for name, n in rows.items() if n < n_months)
+    raise ValueError(
+        f"a run of {n_months} months reads one row of forcing a month, and "
+        f"the scenario's matrices hold fewer rows: {short}."
+    )
+
+
 def _warn_forced_fishing_on_pools(scenario: RsimScenario) -> None:
     """Warn (EwE rule) when ForcedFRate or ForcedCatch is set on a detritus
     pool: the EwE rule ignores fishing on a pool, as EwE6 does (R6). These
@@ -1980,6 +2110,31 @@ def _warn_forced_fishing_on_pools(scenario: RsimScenario) -> None:
         )
 
 
+#: A group has crashed when its biomass is below this fraction of its base
+#: biomass (the lower of Rpath's SENSE_LIMIT).
+CRASH_FRACTION = 1e-4
+
+
+def _crash_floor(base: np.ndarray) -> np.ndarray:
+    """The biomass below which each group counts as crashed.
+
+    ``base`` is the groups' base biomass (``B_BaseRef``; index 0 is
+    Outside). The result has its shape: a run sets ``crash_year`` to the
+    year of the first month end at which a living group is below its floor,
+    and ``crashed_groups`` to the groups below theirs at that month end.
+    Both month loops (Python and compiled) read this array.
+    """
+    # TODO(maintainer): the rule is yours to choose. This one is Rpath's
+    # lower sense limit, a ten-thousandth of the group's own base biomass.
+    base = np.asarray(base, dtype=float)
+    floor = CRASH_FRACTION * base
+    # The month loop holds biomass at EPSILON, so a group whose floor lies
+    # below that can never be seen under it: found at EPSILON it has crashed.
+    # A group that starts there has nowhere to fall and is never reported.
+    held_at = EPSILON * (1.0 + 1e-9)
+    return np.where(base > 10.0 * EPSILON, np.maximum(floor, held_at), 0.0)
+
+
 @dataclass
 class RunSetup:
     """The per-run inputs that ``rsim_run``'s paths share (``_run_setup``).
@@ -1993,6 +2148,8 @@ class RunSetup:
     off) and ``handling`` ``_ewe_handling_setup``'s ``(hden0, hden_start,
     cmco_qb)`` or None. ``params_dict["_hden"]`` is ``hden_start``, EwE's
     start value, before the run's start-of-run derivative advances it.
+    ``crash_floor`` is each group's biomass below which it has crashed
+    (``_crash_floor``).
     """
 
     params_dict: dict
@@ -2007,6 +2164,7 @@ class RunSetup:
     ftime: np.ndarray
     risk0: Optional[np.ndarray]
     handling: Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]]
+    crash_floor: np.ndarray
 
 
 def _without_stanza_forced_biomass(
@@ -2073,7 +2231,8 @@ def _notes_on_unapplied_options(scenario: RsimScenario) -> List[str]:
     no way into a run, and a recruitment model acts only through the
     recruitment multipliers it was written into
     (``apply_recruitment_to_forcing``). Each such option is named in a
-    warning, and the notes go with the run's output.
+    warning, and the notes go with the run's output. So are the parameters
+    of :func:`_notes_on_unread_parameters`.
     """
     notes = []
     ramps = getattr(scenario, "ramps", None)
@@ -2100,8 +2259,54 @@ def _notes_on_unapplied_options(scenario: RsimScenario) -> List[str]:
             "through the recruitment multipliers, which are all 1. Write "
             "them in with apply_recruitment_to_forcing, month by month"
         )
+    notes.extend(_notes_on_unread_parameters(scenario.params))
     for note in notes:
         warnings.warn(note, UserWarning, stacklevel=3)
+    return notes
+
+
+#: ``rsim_params``'s ``mhandle``: handling time off.
+_HANDLING_OFF = 1000.0
+
+
+def _notes_on_unread_parameters(params: RsimParams) -> List[str]:
+    """Notes on parameters that hold a value a run will not use.
+
+    Three of Rpath's run options are stored under their names and read by
+    nothing here, and the per-link handling time belongs to the Rpath rule
+    set only. Each is named when it holds something other than the value
+    that means "off", which is the only time it could have been expected
+    to act.
+    """
+    notes = []
+    burn = getattr(params, "BURN_YEARS", -1)
+    if burn is not None and burn > 0:
+        # without burn-in years Rpath does not read the limits either
+        limits = np.asarray(getattr(params, "SENSE_LIMIT", (1e-4, 1e4)), dtype=float)
+        notes.append(
+            f"BURN_YEARS ({burn}) and SENSE_LIMIT ({limits[0]:g}, {limits[-1]:g}) "
+            "are not applied: Rpath ends a run whose biomass leaves base x "
+            "SENSE_LIMIT during the burn-in years; this run has no such "
+            "check and goes on to its end (see crash_year for a collapse)"
+        )
+    coupled = getattr(params, "COUPLED", 1)
+    if coupled is not None and coupled != 1:
+        notes.append(
+            f"COUPLED = {coupled} is not applied: the run keeps predators "
+            "and prey coupled, where Rpath would run each group as a "
+            "production model of its own"
+        )
+    if not getattr(params, "LINK_HANDLING_TERM", True):
+        handling = np.asarray(params.DD, dtype=float)[1:]
+        n_set = int(np.sum(handling != _HANDLING_OFF))
+        if n_set:
+            notes.append(
+                f"The handling time set on {n_set} links (DD other than "
+                f"{_HANDLING_OFF:g}) is not applied: the EwE rule set has no "
+                "per-link handling term. It acts under "
+                'fast_group_rule="rpath"; under the EwE rule set handling '
+                "time is a predator's QBmax/QBo (the cm_co override)"
+            )
     return notes
 
 
@@ -2141,6 +2346,7 @@ def _run_setup(
         _check_run_years(scenario, years)
         n_years = len(years)
         n_months = n_years * 12
+    _check_run_length(scenario, n_months)
     _warn_forced_fishing_on_pools(scenario)
 
     n_groups = params.NUM_GROUPS + 1
@@ -2706,6 +2912,7 @@ def _run_setup(
         ftime=_ftime_current,
         risk0=_risk0,
         handling=_handling,
+        crash_floor=_crash_floor(np.asarray(params.B_BaseRef, dtype=float)),
     )
 
 
@@ -3213,7 +3420,7 @@ def rsim_run(
     _catch_log_mean = bool(getattr(params, "CATCH_LOG_MEAN", False))
     crash_year = -1
     crashed_groups = set()  # Track which groups have crashed
-    crash_threshold = 1e-4  # More reasonable threshold (0.0001 vs 0.000001)
+    crash_floor = setup.crash_floor[1 : params.NUM_LIVING + 1]
 
     # Initialize annual Qlink accumulator if links exist
     annual_qlink = (
@@ -4083,11 +4290,10 @@ def rsim_run(
             split_set_pred(stanzas_obj, stanza_state, state)
             stanza_biomass[month, stanza_idx] = state[stanza_idx]
 
-        # Check for crash (biomass < threshold)
-        # Use more reasonable threshold to avoid false alarms from numerical noise
+        # Check for crash: a living group below its floor (_crash_floor)
         if crash_year < 0:
             low_biomass_groups = np.where(
-                state[1 : params.NUM_LIVING + 1] < crash_threshold
+                state[1 : params.NUM_LIVING + 1] < crash_floor
             )[0]
             if len(low_biomass_groups) > 0:
                 # Record first crash year
@@ -4643,10 +4849,24 @@ def _ftime_update_rpath(
 def _compute_Q_matrix(
     params_dict: dict, state: np.ndarray, forcing: dict
 ) -> np.ndarray:
-    """Compute consumption matrix QQ for the current state and forcing.
+    """The consumption table of the link output, Ecotracer and the 'rpath'
+    rule's feeding-time update.
 
-    This mirrors the QQ calculation in `deriv_vector` and is used to
-    accumulate Qlink values for diagnostics.
+    Rpath's functional response on every link between groups at ``state``,
+    with the predator's feeding time, prey switching, Rpath's prey and
+    search forcing and a consumer's imported diet. It is not
+    ``deriv_vector``'s consumption: it has no prey feeding time, no overlap
+    weights (``ScrambleSelf``, ``HandleSelf``), no ``HandleSwitch``, no EwE
+    handling state, EwE prey forcing, link forcing or mediation, no floor on
+    the prey term and no link from Outside to a producer. The two agree on
+    the links between groups with none of those in play, away from the
+    biomass floor.
+
+    Taking the table from the derivative needs one more evaluation a month
+    (measured: 15-20 % of a run under the EwE rule set, which steps once a
+    month, and 2-5 % under the 'rpath' rule set, which steps four times) or
+    the integration's first stage handed through every integration path;
+    neither is done here.
     """
     NUM_GROUPS = params_dict["NUM_GROUPS"]
     NUM_LIVING = params_dict["NUM_LIVING"]

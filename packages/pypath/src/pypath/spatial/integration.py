@@ -1057,6 +1057,9 @@ def rsim_run_spatial(
         Simulation results
         - out_Biomass: Total biomass (summed over patches) for compatibility
         - out_Biomass_spatial: Spatial biomass [n_months, n_groups+1, n_patches] (if spatial)
+        - annual_Qlink and annual_QB: not computed on a grid (zeros)
+        - crash_year and crashed_groups: not checked on a grid (-1 and an
+          empty set)
         - Other outputs as per standard Ecosim
 
     Examples
@@ -1147,6 +1150,7 @@ def _run_spatial(
         DELTA_T,
         STEPS_PER_YEAR,
         RunCancelled,
+        _check_run_length,
         _check_run_years,
         rsim_run,
     )
@@ -1167,6 +1171,7 @@ def _run_spatial(
         n_years = len(years)
 
     n_months = n_years * STEPS_PER_YEAR
+    _check_run_length(scenario, n_months)
 
     # Setup spatial dimensions
     n_patches = ecospace.grid.n_patches

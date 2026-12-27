@@ -1860,7 +1860,8 @@ def ecosim_server(
                 ui.tags.ul(
                     ui.tags.li(
                         ui.tags.strong("Simulation completed successfully:"),
-                        f" No crashes detected. All groups maintained biomass above threshold ({THRESHOLDS.crash_threshold}).",
+                        " No crashes detected. Every living group stayed above "
+                        f"{THRESHOLDS.crash_threshold:g} of its base biomass.",
                     ),
                     ui.tags.li(
                         ui.tags.strong("Low biomass detected (groups recovered):"),
@@ -1875,9 +1876,10 @@ def ecosim_server(
                 ),
                 ui.h6("What is a 'Crash'?"),
                 ui.p(
-                    f"A crash is detected when any group's biomass falls below the absolute "
-                    f"threshold {THRESHOLDS.crash_threshold} t/km². "
-                    "This threshold filters out numerical noise while catching biologically meaningful crashes."
+                    "A crash is detected when a living group's biomass is below "
+                    f"{THRESHOLDS.crash_threshold:g} (a ten-thousandth) of its own base "
+                    "biomass at the end of a month. The floor follows the group, so "
+                    "a naturally rare group is not reported while it sits at its base."
                 ),
                 ui.tags.ul(
                     ui.tags.li(

@@ -117,3 +117,110 @@ def test_the_spatial_run_reports_it_too(scenario, simple_ecospace):
         output = rsim_run_spatial(scenario, years=range(1, 2), ecospace=ecospace)
 
     assert any("Fish.M2" in note for note in output.notes)
+
+
+# Options of Rpath's parameter list that a run stores and does not read
+# (review A5.7), and the handling time under the EwE rule set (A5.3).
+
+
+def test_burn_years_is_reported_and_changes_nothing(scenario):
+    """Rpath ends a run whose biomass leaves SENSE_LIMIT during the burn-in
+    years; this run has no such check."""
+    plain = _plain_run(scenario)
+    scenario.params.BURN_YEARS = 10
+
+    with pytest.warns(UserWarning, match="BURN_YEARS.*not applied"):
+        output = rsim_run(scenario, method="RK4")
+
+    (note,) = output.notes
+    assert "SENSE_LIMIT" in note
+    assert np.array_equal(output.out_Biomass, plain.out_Biomass)
+
+
+def test_the_note_gives_the_limits_the_burn_in_would_have_used(scenario):
+    scenario.params.BURN_YEARS = 3
+    scenario.params.SENSE_LIMIT = (0.5, 2.0)
+
+    with pytest.warns(UserWarning, match="BURN_YEARS.*not applied"):
+        output = rsim_run(scenario, method="RK4")
+
+    (note,) = output.notes
+    assert "BURN_YEARS (3)" in note and "SENSE_LIMIT (0.5, 2)" in note
+
+
+@pytest.mark.parametrize("burn_years", [-1, 0])
+def test_other_limits_without_burn_in_years_are_not_reported(scenario, burn_years):
+    """Rpath reads SENSE_LIMIT during the burn-in years only: with none,
+    it ignores the limits as this run does."""
+    scenario.params.BURN_YEARS = burn_years
+    scenario.params.SENSE_LIMIT = (0.5, 2.0)
+    assert _plain_run(scenario).notes == []
+
+
+def test_an_uncoupled_scenario_is_reported_and_changes_nothing(scenario):
+    """Rpath's COUPLED = 0 makes each group its own production model."""
+    plain = _plain_run(scenario)
+    scenario.params.COUPLED = 0
+
+    with pytest.warns(UserWarning, match="COUPLED.*not applied"):
+        output = rsim_run(scenario, method="RK4")
+
+    assert len(output.notes) == 1
+    assert np.array_equal(output.out_Biomass, plain.out_Biomass)
+
+
+@pytest.fixture(scope="module")
+def baltic():
+    import logging
+
+    from pypath.core.ecopath import rpath
+    from pypath.core.ecosim import rsim_scenario
+    from pypath.examples import load_example_model
+
+    logging.disable(logging.WARNING)
+    try:
+        params = load_example_model("Central_Baltic")
+        model = rpath(params)
+        return {
+            rule: rsim_scenario(model, params, years=range(1, 4), fast_group_rule=rule)
+            for rule in ("ewe", "rpath")
+        }
+    finally:
+        logging.disable(logging.NOTSET)
+
+
+def _quiet_run(scenario):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return rsim_run(copy.deepcopy(scenario), method="RK4")
+
+
+def test_handling_time_under_the_ewe_rule_set_is_reported(baltic):
+    plain = _quiet_run(baltic["ewe"])
+    handled = copy.deepcopy(baltic["ewe"])
+    handled.params.DD[1:] = 2.0
+    links = len(handled.params.DD) - 1
+
+    with pytest.warns(UserWarning, match="handling time.*not applied") as caught:
+        output = rsim_run(handled, method="RK4")
+
+    notes = [n for n in output.notes if "handling time" in n]
+    assert len(notes) == 1 and f"{links} links" in notes[0]
+    assert "fast_group_rule" in notes[0]
+    assert sum("handling time" in str(w.message) for w in caught) == 1
+    assert np.array_equal(output.out_Biomass, plain.out_Biomass)
+
+
+def test_handling_time_left_at_its_default_is_not_reported(baltic):
+    assert not any("handling time" in n for n in _quiet_run(baltic["ewe"]).notes)
+
+
+def test_handling_time_under_the_rpath_rule_set_is_applied_not_reported(baltic):
+    plain = _quiet_run(baltic["rpath"])
+    handled = copy.deepcopy(baltic["rpath"])
+    handled.params.DD[1:] = 2.0
+
+    output = _quiet_run(handled)
+
+    assert not any("handling time" in n for n in output.notes)
+    assert not np.array_equal(output.out_Biomass, plain.out_Biomass)
