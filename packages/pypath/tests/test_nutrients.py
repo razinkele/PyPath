@@ -259,38 +259,66 @@ class TestNutrientUptake:
         assert sample_nutrient_uptake.p_uptake_rate == 0.08
 
     def test_monod_kinetics_saturation(self, sample_nutrient_uptake):
-        """Test Monod kinetics at very high nutrient levels."""
+        """Far above the half-saturation constant the uptake nears Vmax."""
         vmax = 0.5
-        uptake_high = sample_nutrient_uptake.calculate_uptake(1000.0, vmax)
+        uptake_high = sample_nutrient_uptake.calculate_uptake(
+            1000.0, vmax, nutrient="N"
+        )
         assert uptake_high == pytest.approx(vmax, rel=0.01)
 
     def test_monod_kinetics_at_zero(self, sample_nutrient_uptake):
         """Test Monod kinetics at zero nutrient."""
-        uptake_zero = sample_nutrient_uptake.calculate_uptake(0.0, 0.5)
-        assert uptake_zero == 0.0
+        for nutrient in ("N", "P"):
+            assert (
+                sample_nutrient_uptake.calculate_uptake(0.0, 0.5, nutrient=nutrient)
+                == 0.0
+            )
 
-    def test_monod_kinetics_at_saturation(self):
-        """Test Monod kinetics at vmax level."""
+    @pytest.mark.parametrize(
+        "nutrient, half_saturation, vmax", [("N", 0.5, 1.0), ("P", 0.05, 0.1)]
+    )
+    def test_uptake_is_half_the_maximum_at_the_half_saturation_constant(
+        self, nutrient, half_saturation, vmax
+    ):
+        """What a half-saturation constant is. It was never read: the rate
+        stood in its place, so "half" came at a level equal to Vmax."""
         uptake = NutrientUptake("Test", 1.0, 0.1, 0.5, 0.05)
-        vmax = 1.0
-        nutrient_level = vmax
-        uptake_result = uptake.calculate_uptake(nutrient_level, vmax)
-        # v = (vmax * vmax) / (vmax + vmax) = vmax^2 / 2*vmax = vmax/2
-        assert uptake_result == pytest.approx(0.5, abs=0.01)
+        assert uptake.calculate_uptake(
+            half_saturation, nutrient=nutrient
+        ) == pytest.approx(vmax / 2)
 
-    def test_half_saturation_effect(self):
-        """Test uptake rate calculation at various nutrient levels."""
+    def test_each_nutrient_has_its_own_constant(self):
+        """v = Vmax * S / (Km + S), with the nutrient's own Km."""
         uptake = NutrientUptake("Test", 1.0, 0.1, 0.5, 0.05)
-        vmax = 1.0
-        nutrient_level = vmax
-        uptake_result = uptake.calculate_uptake(nutrient_level, vmax)
-        # At vmax nutrient level, uptake = vmax/2
-        assert uptake_result == pytest.approx(0.5, abs=0.01)
+        # N: 1.0 * 1.0 / (0.5 + 1.0); P: 0.1 * 1.0 / (0.05 + 1.0)
+        assert uptake.calculate_uptake(1.0, nutrient="N") == pytest.approx(2 / 3)
+        assert uptake.calculate_uptake(1.0, nutrient="P") == pytest.approx(0.1 / 1.05)
+
+    def test_a_rate_given_replaces_the_groups_maximum(self):
+        uptake = NutrientUptake("Test", 1.0, 0.1, 0.5, 0.05)
+        assert uptake.calculate_uptake(0.5, 4.0, nutrient="N") == pytest.approx(2.0)
+        assert uptake.calculate_uptake(0.5, rate=4.0, nutrient="n") == pytest.approx(
+            2.0
+        )
+
+    def test_the_nutrient_must_be_named(self):
+        """The call could not tell nitrogen from phosphorus before."""
+        uptake = NutrientUptake("Test", 1.0, 0.1, 0.5, 0.05)
+        with pytest.raises(TypeError, match="nutrient"):
+            uptake.calculate_uptake(1.0, 1.0)
+        with pytest.raises(ValueError, match="'N' or 'P'"):
+            uptake.calculate_uptake(1.0, 1.0, nutrient="Si")
 
     def test_uptake_zero_nutrient(self, sample_nutrient_uptake):
         """Test uptake when nutrient is zero."""
-        uptake = sample_nutrient_uptake.calculate_uptake(0.0, 1.0)
+        uptake = sample_nutrient_uptake.calculate_uptake(0.0, 1.0, nutrient="N")
         assert uptake == 0.0
+
+    def test_no_uptake_without_a_nutrient_whatever_the_constant(self):
+        """A zero constant and a zero level give 0, not a division by zero."""
+        uptake = NutrientUptake("Test", 1.0, 0.1, 0.0, 0.0)
+        assert uptake.calculate_uptake(0.0, nutrient="N") == 0.0
+        assert uptake.calculate_uptake(2.0, nutrient="N") == pytest.approx(1.0)
 
     def test_round_trip_serialization(self, sample_nutrient_uptake):
         """Test round-trip serialization."""
@@ -487,15 +515,17 @@ class TestEdgeCases:
     def test_very_low_half_saturation(self):
         """Test very low half-saturation constant."""
         uptake = NutrientUptake("Test", 1.0, 0.1, 0.001, 0.0001)
-        uptake_result = uptake.calculate_uptake(0.0001, 1.0)
-        assert uptake_result > 0.0
+        uptake_result = uptake.calculate_uptake(0.0001, 1.0, nutrient="N")
+        # 1.0 * 0.0001 / (0.001 + 0.0001)
+        assert uptake_result == pytest.approx(1 / 11)
 
     def test_very_high_half_saturation(self):
-        """Test uptake with high nutrient levels."""
+        """A high constant holds the uptake down at a moderate level."""
         uptake = NutrientUptake("Test", 1.0, 0.1, 100.0, 10.0)
-        uptake_result = uptake.calculate_uptake(10.0, 1.0)
-        # v = (1.0 * 10.0) / (1.0 + 10.0) = 10/11 ≈ 0.909
-        assert uptake_result > 0.5
+        uptake_result = uptake.calculate_uptake(10.0, 1.0, nutrient="N")
+        # v = (1.0 * 10.0) / (100.0 + 10.0) = 1/11; the rate in the
+        # constant's place gave 10/11
+        assert uptake_result == pytest.approx(1 / 11)
 
     def test_multiple_producer_groups(self):
         """Test cycle with multiple primary producers."""

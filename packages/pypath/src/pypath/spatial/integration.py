@@ -1075,9 +1075,13 @@ def rsim_run_spatial(
     context = mp_context_for(mp_context)  # refuses an unknown method
     # biomass forcing of stanza groups cannot hold: dropped, with a warning
     # (as rsim_run)
-    from pypath.core.ecosim import _without_stanza_forced_biomass
+    from pypath.core.ecosim import (
+        _notes_on_unapplied_options,
+        _without_stanza_forced_biomass,
+    )
 
     scenario, run_notes = _without_stanza_forced_biomass(scenario)
+    run_notes = run_notes + _notes_on_unapplied_options(scenario)
     run = dict(
         scenario=scenario,
         method=method,

@@ -72,6 +72,42 @@ def _group_labels(rpath, n_total: int) -> List[str]:
     return [f"G{i}" for i in range(n_total)]
 
 
+def _foodweb_graph(rpath: Rpath):
+    """The food web as a graph, and its largest flow.
+
+    A node for every living group and detritus pool, picked by type so that
+    any group order gives the same web; a node's id is the group's position
+    in the model. An edge runs from prey to predator and carries ``diet``
+    (the prey's share of the predator's diet) and ``flow`` (that share of
+    what the predator eats in a year). ``rpath.DC`` has a row per group and
+    a column per living group, both in model order, so a predator's column
+    is its rank among the living groups, not its position.
+    """
+    types = np.asarray(rpath.type, dtype=float)
+    living = np.flatnonzero(types < 2)
+    internal = np.flatnonzero(types < 3)
+
+    graph = nx.DiGraph()
+    for i in internal:
+        graph.add_node(
+            int(i),
+            tl=rpath.TL[i],
+            biomass=rpath.Biomass[i],
+            is_detritus=bool(types[i] == 2),
+        )
+
+    max_flow = 0
+    for column, pred in enumerate(living):
+        for prey in internal:
+            if rpath.DC[prey, column] > 0:
+                flow = rpath.DC[prey, column] * rpath.QB[pred] * rpath.Biomass[pred]
+                max_flow = max(max_flow, flow)
+                graph.add_edge(
+                    int(prey), int(pred), flow=flow, diet=rpath.DC[prey, column]
+                )
+    return graph, max_flow
+
+
 def plot_foodweb(
     rpath: Rpath,
     title: str = "Food Web",
@@ -119,30 +155,9 @@ def plot_foodweb(
             "networkx is required for food web plots. Install with: pip install networkx"
         )
 
-    n_living = rpath.NUM_LIVING
-    n_dead = rpath.NUM_DEAD
-    n_total = n_living + n_dead
-
-    # Create directed graph
-    G = nx.DiGraph()
-
-    # Add nodes
-    # Rpath arrays are 0-based over NUM_GROUPS; groups 0..n_living-1 are
-    # living and n_living..n_total-1 are detritus. DC is (NUM_GROUPS + 1,
-    # NUM_LIVING), so its columns are predators and its rows are prey.
-    for i in range(n_total):
-        G.add_node(
-            i, tl=rpath.TL[i], biomass=rpath.Biomass[i], is_detritus=i >= n_living
-        )
-
-    # Add edges (from prey to predator)
-    max_flow = 0
-    for pred in range(n_living):
-        for prey in range(n_total):
-            if rpath.DC[prey, pred] > 0:
-                flow = rpath.DC[prey, pred] * rpath.QB[pred] * rpath.Biomass[pred]
-                max_flow = max(max_flow, flow)
-                G.add_edge(prey, pred, flow=flow, diet=rpath.DC[prey, pred])
+    # Nodes are the living groups and detritus pools, edges run from prey
+    # to predator
+    G, max_flow = _foodweb_graph(rpath)
 
     # Filter small flows
     edges_to_remove = []
@@ -176,7 +191,7 @@ def plot_foodweb(
 
     # Calculate node sizes
     if node_size_by == "biomass":
-        max_bio = max(rpath.Biomass[:n_total])
+        max_bio = max(rpath.Biomass[i] for i in G.nodes())
         node_sizes = [500 + 2000 * (rpath.Biomass[i] / max_bio) for i in G.nodes()]
     elif node_size_by == "production":
         prods = [rpath.PB[i] * rpath.Biomass[i] for i in G.nodes()]
@@ -229,7 +244,7 @@ def plot_foodweb(
     )
 
     if show_labels:
-        names = _group_labels(rpath, n_total)
+        names = _group_labels(rpath, max(G.nodes(), default=-1) + 1)
         labels = {i: names[i] for i in G.nodes()}
         nx.draw_networkx_labels(G, pos, labels, font_size=8, ax=ax)
 
@@ -492,20 +507,20 @@ def plot_trophic_spectrum(
     -------
     matplotlib.Figure
     """
-    n_living = rpath.NUM_LIVING
-
     # Get values and trophic levels
-    # Living groups occupy indices 0..n_living-1 of the 0-based Rpath arrays.
-    tl = rpath.TL[:n_living]
+    # The living groups, picked by type: a model need not list them first.
+    living = np.flatnonzero(np.asarray(rpath.type, dtype=float) < 2)
+    tl = np.asarray(rpath.TL)[living]
+    biomass = np.asarray(rpath.Biomass)[living]
 
     if by == "biomass":
-        values = rpath.Biomass[:n_living]
+        values = biomass
         ylabel = "Biomass"
     elif by == "production":
-        values = rpath.PB[:n_living] * rpath.Biomass[:n_living]
+        values = np.asarray(rpath.PB)[living] * biomass
         ylabel = "Production"
     elif by == "consumption":
-        values = rpath.QB[:n_living] * rpath.Biomass[:n_living]
+        values = np.asarray(rpath.QB)[living] * biomass
         ylabel = "Consumption"
     else:
         raise ValueError(f"Unknown 'by' value: {by}")
@@ -711,24 +726,13 @@ def plot_foodweb_interactive(
             "networkx is required for food web plots. Install with: pip install networkx"
         )
 
-    n_living = rpath.NUM_LIVING
-    n_dead = rpath.NUM_DEAD
-    n_total = n_living + n_dead
-
-    # Build graph for layout
-    G = nx.DiGraph()
-    for i in range(n_total):
-        G.add_node(i, tl=rpath.TL[i], biomass=rpath.Biomass[i])
-
-    max_flow = 0
-    edges = []
-    for pred in range(n_living):
-        for prey in range(n_total):
-            if rpath.DC[prey, pred] > 0:
-                flow = rpath.DC[prey, pred] * rpath.QB[pred] * rpath.Biomass[pred]
-                max_flow = max(max_flow, flow)
-                G.add_edge(prey, pred)
-                edges.append((prey, pred, flow))
+    # Build graph for layout: the living groups and detritus pools, edges
+    # from prey to predator, drawn predator by predator
+    G, max_flow = _foodweb_graph(rpath)
+    rank = {node: k for k, node in enumerate(G.nodes())}
+    edges = sorted(
+        G.edges(data="flow"), key=lambda edge: (rank[edge[1]], rank[edge[0]])
+    )
 
     # Layout
     pos = {}
@@ -748,14 +752,13 @@ def plot_foodweb_interactive(
     # Node trace
     node_x = [pos[node][0] for node in G.nodes()]
     node_y = [pos[node][1] for node in G.nodes()]
-    labels = _group_labels(rpath, n_total)
+    labels = _group_labels(rpath, max(G.nodes(), default=-1) + 1)
     node_text = [
         f"{labels[n]}<br>TL: {rpath.TL[n]:.2f}<br>B: {rpath.Biomass[n]:.4f}"
         for n in G.nodes()
     ]
-    node_size = [
-        10 + 30 * rpath.Biomass[n] / max(rpath.Biomass[:n_total]) for n in G.nodes()
-    ]
+    largest_biomass = max((rpath.Biomass[n] for n in G.nodes()), default=1.0)
+    node_size = [10 + 30 * rpath.Biomass[n] / largest_biomass for n in G.nodes()]
 
     node_trace = go.Scatter(
         x=node_x,

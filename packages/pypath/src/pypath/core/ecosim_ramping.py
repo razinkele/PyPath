@@ -1,6 +1,11 @@
-"""Ramping support for Ecosim scenarios.
+"""Ramps registered on an Ecosim scenario.
 
-Extends RsimScenario with time-varying parameter capabilities.
+Adds to ``RsimScenario`` a place to keep ramps by group and parameter name
+and methods to evaluate them. A run does not apply a registered ramp: it
+reads the scenario's forcing and fishing matrices only, and names the ramps
+it left out in a warning and in ``RsimOutput.notes``. For a ramp to act,
+write its values into those matrices, for example with ``adjust_forcing``
+or ``adjust_fishing`` and ``get_ramp_trajectory``.
 """
 
 from __future__ import annotations
@@ -26,16 +31,22 @@ def add_ramping_support() -> None:
     def set_parameter_ramp(
         self, group_name: str, parameter: str, ramp: "RampingFunction"
     ) -> None:
-        """Set ramping function for parameter.
+        """Keep a ramp for a group's parameter on the scenario.
+
+        The ramp is stored and can be evaluated (``get_parameter_value``,
+        ``get_ramp_trajectory``). A run does not apply it: see the module
+        docstring.
 
         Parameters
         ----------
         group_name : str
             Name of ecological group
         parameter : str
-            Parameter name (e.g., 'M2', 'K', 'q')
+            A label of your choice for what the ramp describes (e.g.,
+            'M2', 'K', 'q'). It is not matched against the model's
+            parameters.
         ramp : RampingFunction
-            Ramping function to apply
+            The ramp to keep
         """
         self.__init_ramping__()
         if group_name not in self.params.spname:

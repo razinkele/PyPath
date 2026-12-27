@@ -156,6 +156,7 @@ class TestPlotTrophicSpectrum:
         """Should return matplotlib Figure."""
         rpath = MagicMock()
         rpath.NUM_LIVING = 4
+        rpath.type = np.array([1, 0, 0, 0])
         rpath.TL = np.array([1.0, 2.0, 2.5, 3.5])
         rpath.Biomass = np.array([100, 50, 20, 5])
         rpath.PB = np.array([2.0, 1.0, 0.5, 0.2])
@@ -170,6 +171,7 @@ class TestPlotTrophicSpectrum:
         """Should aggregate by production when specified."""
         rpath = MagicMock()
         rpath.NUM_LIVING = 3
+        rpath.type = np.array([1, 0, 0])
         rpath.TL = np.array([1.0, 2.0, 3.0])
         rpath.Biomass = np.array([100, 50, 10])
         rpath.PB = np.array([2.0, 1.0, 0.5])
@@ -184,6 +186,7 @@ class TestPlotTrophicSpectrum:
         """Should aggregate by consumption when specified."""
         rpath = MagicMock()
         rpath.NUM_LIVING = 3
+        rpath.type = np.array([1, 0, 0])
         rpath.TL = np.array([1.0, 2.0, 3.0])
         rpath.Biomass = np.array([100, 50, 10])
         rpath.PB = np.array([2.0, 1.0, 0.5])
@@ -198,6 +201,7 @@ class TestPlotTrophicSpectrum:
         """Should raise ValueError for invalid 'by' parameter."""
         rpath = MagicMock()
         rpath.NUM_LIVING = 2
+        rpath.type = np.array([1, 0])
         rpath.TL = np.array([1.0, 2.0])
         rpath.Biomass = np.array([100, 50])
         rpath.PB = np.array([2.0, 1.0])
@@ -248,6 +252,7 @@ class TestPlotFoodweb:
         rpath = MagicMock()
         rpath.NUM_LIVING = 3
         rpath.NUM_DEAD = 1
+        rpath.type = np.array([1, 0, 0, 2])
         rpath.NUM_GROUPS = 4
         rpath.TL = np.array([1.0, 2.0, 3.0, 1.0])
         rpath.Biomass = np.array([100, 50, 10, 20])
@@ -269,6 +274,7 @@ class TestPlotFoodweb:
         rpath = MagicMock()
         rpath.NUM_LIVING = 3
         rpath.NUM_DEAD = 0
+        rpath.type = np.array([1, 0, 0])
         rpath.NUM_GROUPS = 3
         rpath.TL = np.array([1.0, 2.0, 3.0])
         rpath.Biomass = np.array([100, 50, 10])
@@ -288,6 +294,7 @@ class TestPlotFoodweb:
         rpath = MagicMock()
         rpath.NUM_LIVING = 3
         rpath.NUM_DEAD = 0
+        rpath.type = np.array([1, 0, 0])
         rpath.NUM_GROUPS = 3
         rpath.TL = np.array([1.0, 2.0, 3.0])
         rpath.Biomass = np.array([100, 50, 10])
@@ -306,6 +313,7 @@ class TestPlotFoodweb:
         rpath = MagicMock()
         rpath.NUM_LIVING = 2
         rpath.NUM_DEAD = 0
+        rpath.type = np.array([1, 0])
         rpath.NUM_GROUPS = 2
         rpath.TL = np.array([1.0, 2.0])
         rpath.Biomass = np.array([100, 50])
@@ -411,6 +419,7 @@ class TestInteractivePlots:
         rpath = MagicMock()
         rpath.NUM_LIVING = 3
         rpath.NUM_DEAD = 0
+        rpath.type = np.array([1, 0, 0])
         rpath.TL = np.array([0, 1.0, 2.0, 3.0])
         rpath.Biomass = np.array([0, 100, 50, 10])
         rpath.DC = np.zeros((4, 4))
@@ -452,27 +461,18 @@ class TestRealModel:
 
     @pytest.mark.skipif(not HAS_NETWORKX, reason="networkx not installed")
     def test_foodweb_graph_covers_every_group_once(self, model):
-        import networkx as nx
-
-        from pypath.core.plotting import _group_labels
+        from pypath.core.plotting import _foodweb_graph, _group_labels
 
         n_living, n_dead = model.NUM_LIVING, model.NUM_DEAD
         n_total = n_living + n_dead
 
-        # Rebuild the graph the way plot_foodweb does, so node identity is
-        # assertable without reaching into the figure.
-        G = nx.DiGraph()
-        for i in range(n_total):
-            G.add_node(i, tl=model.TL[i], is_detritus=i >= n_living)
-        for pred in range(n_living):
-            for prey in range(n_total):
-                if model.DC[prey, pred] > 0:
-                    G.add_edge(prey, pred)
+        # The graph both food web plots draw
+        G, max_flow = _foodweb_graph(model)
 
         assert G.number_of_nodes() == n_total
         assert 0 in G.nodes()  # group 0 is a real group, not padding
         assert sum(G.nodes[i]["is_detritus"] for i in G.nodes()) == n_dead
-        assert G.number_of_edges() > 0
+        assert G.number_of_edges() > 0 and max_flow > 0
         assert all(np.isfinite(G.nodes[i]["tl"]) for i in G.nodes())
         assert _group_labels(model, n_total) == [str(g) for g in model.Group[:n_total]]
 

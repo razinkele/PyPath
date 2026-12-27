@@ -46,7 +46,8 @@ class MCConfig:
     n_samples : int
         Number of parameter samples.
     method : str
-        Sampling method: "lhs" (Latin hypercube) or "random".
+        Sampling method: "lhs" (Latin hypercube) or "random", in any case.
+        Any other name is refused before a sample is drawn.
     seed : int, optional
         Seed for drawing the samples; None draws fresh ones.
     ecopath_only : bool
@@ -150,7 +151,8 @@ def _run_single_ecopath(sampled_params, eco_area):
         with warnings.catch_warnings(), np.errstate(**_NUMPY_DEFAULT_ERRSTATE):
             warnings.simplefilter("ignore")
             return rpath(sampled_params, eco_area=eco_area)
-    except Exception:
+    except Exception as exc:
+        logger.debug("A sample's Ecopath balance raised %r", exc)
         return None
 
 
@@ -169,7 +171,8 @@ def _run_single_ecosim(rpath_result, sampled_params, config):
                 scenario, method=config.ecosim_method, mediation=config.mediation
             )
             return result.out_Biomass
-    except Exception:
+    except Exception as exc:
+        logger.debug("A sample's Ecosim run raised %r", exc)
         return None
 
 
@@ -227,7 +230,8 @@ def run_montecarlo(
     config : MCConfig, optional
         MC configuration. Defaults to MCConfig().
     pedigree_config : PedigreeConfig, optional
-        EwE pedigree mapping.
+        Not used: ``params.pedigree`` holds CVs already (see
+        ``build_distributions``).
     progress_callback : callable, optional
         Called with (current_sample, total_samples) after each run, in sample
         order, in this process (also when ``config.n_jobs`` runs workers).

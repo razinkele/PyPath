@@ -319,3 +319,129 @@ def test_montecarlo_runs_a_mixotroph_through_ecopath_only():
         run_montecarlo(_with_mixotroph(), config)
     config.ecopath_only = True
     assert run_montecarlo(_with_mixotroph(), config).n_feasible > 0
+
+
+# --- the static indicators and the plots pick groups by type too -----------
+
+
+@pytest.mark.parametrize("order", [DETRITUS_FIRST, FLEET_FIRST, FLEET_MID])
+def test_ecosystem_indicators_do_not_depend_on_group_order(order):
+    from dataclasses import asdict
+
+    from pypath.core.indicators import ecosystem_indicators
+
+    reference = asdict(ecosystem_indicators(_balance(_build(CANONICAL))))
+    shuffled = asdict(ecosystem_indicators(_balance(_build(order))))
+
+    # Fish is the catch: 0.3 at trophic level 3, of 17 living biomass
+    assert reference["mtl_catch"] == pytest.approx(3.0)
+    assert reference["catch_biomass_ratio"] == pytest.approx(0.3 / 17.0)
+    assert reference["gross_efficiency"] == pytest.approx(0.3 / 500.0)
+    for name, value in reference.items():
+        np.testing.assert_allclose(
+            shuffled[name], value, rtol=1e-12, equal_nan=True, err_msg=name
+        )
+
+
+def test_a_mixotroph_counts_among_the_living_in_the_indicators():
+    from pypath.core.indicators import ecosystem_indicators
+
+    plain = ecosystem_indicators(_balance(_build(CANONICAL)))
+    mixed = ecosystem_indicators(_balance(_with_mixotroph()))
+
+    # The same three biomasses, so the same diversity
+    assert mixed.shannon_diversity == pytest.approx(plain.shannon_diversity, rel=1e-12)
+    # Net primary production as EwE's statistics count it: P/B x B x the
+    # produced share, here all of Phyto's and half of Zoo's
+    produced = 50.0 * 10.0 + 0.5 * 10.0 * 5.0
+    assert mixed.gross_efficiency == pytest.approx(0.3 / produced, rel=1e-12)
+
+
+def _spectrum(model, by):
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from pypath.core.plotting import plot_trophic_spectrum
+
+    fig = plot_trophic_spectrum(model, by=by)
+    bars = [(bar.get_x(), bar.get_height()) for bar in fig.axes[0].patches]
+    plt.close(fig)
+    return np.array(bars)
+
+
+@pytest.mark.parametrize("by", ["biomass", "production", "consumption"])
+@pytest.mark.parametrize("order", [DETRITUS_FIRST, FLEET_FIRST, FLEET_MID])
+def test_the_trophic_spectrum_does_not_depend_on_group_order(order, by):
+    reference = _spectrum(_balance(_build(CANONICAL)), by)
+    shuffled = _spectrum(_balance(_build(order)), by)
+
+    assert reference[:, 1].sum() > 0
+    np.testing.assert_allclose(shuffled, reference, rtol=1e-12)
+
+
+def _web(model):
+    """The food web a plot draws: its groups, and prey -> predator flows."""
+    from pypath.core.plotting import _foodweb_graph
+
+    graph, largest = _foodweb_graph(model)
+    names = [str(g) for g in model.Group]
+    groups = {
+        names[node]: (float(data["tl"]), float(data["biomass"]), data["is_detritus"])
+        for node, data in graph.nodes(data=True)
+    }
+    flows = {
+        (names[prey], names[predator]): (float(data["flow"]), float(data["diet"]))
+        for prey, predator, data in graph.edges(data=True)
+    }
+    return groups, flows, largest
+
+
+@pytest.mark.parametrize("order", [CANONICAL, DETRITUS_FIRST, FLEET_FIRST, FLEET_MID])
+def test_the_food_web_links_the_groups_that_eat_each_other(order):
+    pytest.importorskip("networkx")
+    groups, flows, largest = _web(_balance(_build(order)))
+
+    assert sorted(groups) == ["Detritus", "Fish", "Phyto", "Zoo"]  # no fleet
+    assert {name for name, group in groups.items() if group[2]} == {"Detritus"}
+    assert groups["Fish"][1] == 2.0 and groups["Detritus"][1] == 100.0
+    # Zoo eats 150 a year, 80 % of it Phyto; Fish eats 10, all of it Zoo
+    assert flows == {
+        ("Phyto", "Zoo"): (pytest.approx(120.0), pytest.approx(0.8)),
+        ("Detritus", "Zoo"): (pytest.approx(30.0), pytest.approx(0.2)),
+        ("Zoo", "Fish"): (pytest.approx(10.0), pytest.approx(1.0)),
+    }
+    assert largest == pytest.approx(120.0)
+
+
+@pytest.mark.parametrize("order", [DETRITUS_FIRST, FLEET_FIRST, FLEET_MID])
+def test_the_food_web_plots_draw_a_model_in_any_order(order):
+    pytest.importorskip("networkx")
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from pypath.core.plotting import plot_foodweb
+
+    model = _balance(_build(order))
+    fig = plot_foodweb(model)
+    drawn = {text.get_text() for text in fig.axes[0].texts}
+    plt.close(fig)
+    assert {"Phyto", "Zoo", "Fish", "Detritus"} <= drawn
+    assert "Fleet" not in drawn
+
+
+@pytest.mark.parametrize("order", [CANONICAL, DETRITUS_FIRST, FLEET_FIRST, FLEET_MID])
+def test_the_interactive_food_web_names_each_group_once(order):
+    pytest.importorskip("networkx")
+    pytest.importorskip("plotly")
+    from pypath.core.plotting import plot_foodweb_interactive
+
+    fig = plot_foodweb_interactive(_balance(_build(order)))
+    nodes = [trace for trace in fig.data if trace.mode == "markers+text"][0]
+    assert sorted(nodes.text) == ["Detritus", "Fish", "Phyto", "Zoo"]
+    hover = dict(zip(nodes.text, nodes.hovertext))
+    assert "B: 2.0000" in hover["Fish"] and "TL: 3.00" in hover["Fish"]
+    assert "B: 100.0000" in hover["Detritus"]

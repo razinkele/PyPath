@@ -294,7 +294,8 @@ def run_sensitivity(
     config : SensitivityConfig, optional
         Sensitivity configuration.
     pedigree_config : PedigreeConfig, optional
-        EwE pedigree mapping.
+        Not used: ``params.pedigree`` holds CVs already (see
+        ``build_distributions``).
     progress_callback : callable, optional
         Called with (current, total) after each model evaluation, in order,
         in this process (also when ``config.n_jobs`` runs workers).

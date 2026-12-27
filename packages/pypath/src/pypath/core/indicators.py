@@ -894,9 +894,12 @@ class EcosystemIndicators:
     catch_biomass_ratio : float
         Total catch / total living biomass.
     gross_efficiency : float
-        Total catch / net primary production.
+        Total catch / net primary production. The production is P/B x B
+        of the producers plus the produced share of a mixotroph's, as
+        EwE's Ecopath statistics count it.
     shannon_diversity : float
-        Shannon H' of biomass (living groups), natural log.
+        Shannon H' of biomass (living groups, mixotrophs included),
+        natural log.
     kempton_q : float
         Biomass evenness in TL 3-4 range.
     """
@@ -912,6 +915,9 @@ class EcosystemIndicators:
 def ecosystem_indicators(rpath: Rpath) -> EcosystemIndicators:
     """Compute ecosystem summary indicators from a balanced Ecopath model.
 
+    Works in any group order: the living groups and the detritus pools are
+    picked by type, not as the model's first positions.
+
     Parameters
     ----------
     rpath : Rpath
@@ -922,18 +928,18 @@ def ecosystem_indicators(rpath: Rpath) -> EcosystemIndicators:
     EcosystemIndicators
         Static ecosystem summary metrics.
     """
-    n_living = rpath.NUM_LIVING
-    n_dead = rpath.NUM_DEAD
-    n_internal = n_living + n_dead
+    types = np.asarray(rpath.type, dtype=float)
+    living = np.flatnonzero(types < 2)
+    internal = np.flatnonzero(types < 3)
 
     # Compute catch per group
     # Landings/Discards are (NUM_GROUPS, NUM_GEARS), 0-based: sum all gears.
-    catch = np.zeros(n_internal)
-    for i in range(n_internal):
-        catch[i] = np.sum(rpath.Landings[i, :]) + np.sum(rpath.Discards[i, :])
+    catch = np.zeros(internal.size)
+    for k, i in enumerate(internal):
+        catch[k] = np.sum(rpath.Landings[i, :]) + np.sum(rpath.Discards[i, :])
 
     total_catch = np.sum(catch)
-    tl_internal = rpath.TL[:n_internal]
+    tl_internal = np.asarray(rpath.TL)[internal]
 
     # --- MTL catch ---
     if total_catch > 0:
@@ -951,20 +957,22 @@ def ecosystem_indicators(rpath: Rpath) -> EcosystemIndicators:
         marine_trophic_index = np.nan
 
     # --- Catch/Biomass ratio (living groups only) ---
-    living_biomass = np.sum(rpath.Biomass[:n_living])
+    living_biomass = np.sum(np.asarray(rpath.Biomass)[living])
     catch_biomass_ratio = total_catch / living_biomass if living_biomass > 0 else np.nan
 
     # --- Gross efficiency (catch / NPP) ---
+    # EwE's calculated primary production: PB x B x the produced share,
+    # which is 1 for a producer and the type of a mixotroph
     npp = 0.0
-    for i in range(n_living):
-        if rpath.type[i] == 1:  # producer
-            npp += rpath.PB[i] * rpath.Biomass[i]
+    for i in living:
+        if types[i] > 0:
+            npp += rpath.PB[i] * rpath.Biomass[i] * types[i]
     gross_efficiency = total_catch / npp if npp > 0 else np.nan
 
     # --- Shannon diversity (living groups with B > 0) ---
     living_b = []
-    for i in range(n_living):
-        if rpath.type[i] in (0, 1) and rpath.Biomass[i] > 0:
+    for i in living:
+        if rpath.Biomass[i] > 0:
             living_b.append(rpath.Biomass[i])
 
     if len(living_b) > 0:
@@ -977,8 +985,8 @@ def ecosystem_indicators(rpath: Rpath) -> EcosystemIndicators:
 
     # --- Kempton Q (TL in [3, 4)) ---
     q_biomasses = []
-    for i in range(n_living):
-        if rpath.type[i] in (0, 1) and 3.0 <= rpath.TL[i] < 4.0:
+    for i in living:
+        if 3.0 <= rpath.TL[i] < 4.0:
             q_biomasses.append(rpath.Biomass[i])
 
     if len(q_biomasses) >= 4:

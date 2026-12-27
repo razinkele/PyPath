@@ -2,6 +2,13 @@
 
 Monkey-patches ``RsimScenario`` with recruitment model registration,
 trajectory helpers, and optional larval connectivity application.
+
+A registered model does not act on a run by itself. A run reads the
+recruitment multipliers of the scenario's forcing
+(``scenario.forcing.ForcedRecs``): ``apply_recruitment_to_forcing`` writes
+a month's multipliers there from the registered models and the spawning
+stock given to it. A run of a scenario whose models were never written in
+says so in a warning and in ``RsimOutput.notes``.
 """
 
 from __future__ import annotations
@@ -30,6 +37,11 @@ def add_recruitment_support() -> None:
     def set_recruitment_model(
         self: RsimScenario, group_name: str, model: RecruitmentModel
     ) -> None:
+        """Keep a recruitment model for a group on the scenario.
+
+        It acts on a run only once ``apply_recruitment_to_forcing`` has
+        written its multipliers into the forcing: see the module docstring.
+        """
         from pypath.core.recruitment import RecruitmentModel
 
         _init_recruitment(self)
