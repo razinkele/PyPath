@@ -14,6 +14,8 @@ import hashlib
 import io as _io
 import json
 import logging
+import os
+import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
@@ -50,10 +52,20 @@ class MarineDataCache:
         return None
 
     def put(self, key: str, data: bytes) -> None:
-        """Store data in cache."""
+        """Store data in cache.
+
+        The entry is written beside its place and moved into it, so a
+        reader finds the whole entry or none: two sessions of an app may
+        ask for the same area at the same time.
+        """
         self._cache_dir.mkdir(parents=True, exist_ok=True)
         path = self._cache_dir / key
-        path.write_bytes(data)
+        part = self._cache_dir / f"{key}.{uuid.uuid4().hex}.part"
+        try:
+            part.write_bytes(data)
+            os.replace(part, path)
+        finally:
+            part.unlink(missing_ok=True)  # gone already once it was moved
         logger.debug("Cached: %s (%d bytes)", key, len(data))
 
     @staticmethod
@@ -62,6 +74,20 @@ class MarineDataCache:
         parts = {"bbox": list(bbox), "layer": layer, **kwargs}
         raw = json.dumps(parts, sort_keys=True)
         return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _keep(cache: MarineDataCache, key: str, data: bytes) -> None:
+    """Cache a download, and carry on without the entry if it cannot be kept.
+
+    The download succeeded and its caller is waiting for it. A full disk, a
+    folder that may not be written, or on Windows an entry that another
+    session is reading at this moment costs the next caller a second
+    download, not this one its answer.
+    """
+    try:
+        cache.put(key, data)
+    except OSError as error:
+        logger.warning("Could not cache the download %s: %s", key, error)
 
 
 _EMODNET_HABITATS_WFS = (
@@ -144,7 +170,7 @@ class EMODnetHabitatsClient:
                     logger.error("EMODnet failed after %d attempts", max_retries)
                     raise
 
-        self._cache.put(cache_key, resp.content)
+        _keep(self._cache, cache_key, resp.content)
         gdf = gpd.read_file(_io.BytesIO(resp.content))
         logger.info("Downloaded %d habitat features", len(gdf))
         return gdf
@@ -279,7 +305,7 @@ class EMODnetBathymetryClient:
         resp = requests.get(_EMODNET_BATHYMETRY_WCS, params=params, timeout=120)
         resp.raise_for_status()
 
-        self._cache.put(cache_key, resp.content)
+        _keep(self._cache, cache_key, resp.content)
         return self._read_geotiff_bytes(resp.content)
 
     @staticmethod
