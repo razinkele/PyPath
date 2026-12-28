@@ -1,0 +1,105 @@
+name: Browser tests of the app (weekly)
+
+# The tests in packages/pypath-shiny/tests/ui drive the app in a headless
+# Chromium: runs in the background and their Cancel, loading models, the grid
+# wizard's map, uploads, the dark theme. Each starts its own server on a free
+# port. Until this workflow they ran nowhere, and one of them went stale
+# without anyone seeing it.
+#
+# It does not gate merges: it runs on a schedule, by hand, and on a pull
+# request only when that request changes this file or the tests themselves.
+# The smoke workflow stays the gate. These tests take about ten minutes and
+# time what a page does, so a busy runner can fail one for a reason that is
+# not ours; a red run is a signal to look.
+#
+# A skipped test fails the job. The tests skip themselves when Chromium does
+# not start or a map gets no WebGL, and a run that skipped them would be green
+# and would have checked nothing.
+
+on:
+  schedule:
+    - cron: "0 5 * * 1" # Mondays at 05:00 UTC, an hour after the integration job
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/shiny-browser-tests.yml"
+      - "packages/pypath-shiny/tests/ui/**"
+
+permissions:
+  contents: read
+
+# One group per trigger and ref: a newer push to a pull request replaces its
+# older run, and a pull request cannot cancel the weekly run on main.
+concurrency:
+  group: shiny-browser-tests-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # Login shell, so every step runs inside the micromamba environment
+    defaults:
+      run:
+        shell: bash -el {0}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # The same environment as the smoke workflow: shiny-deckgl comes from
+      # the razinka conda channel (PyPI lags behind), the rest from pip.
+      - name: Set up Python (micromamba, razinka + conda-forge)
+        uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: shiny-browser-tests
+          create-args: >-
+            python=3.11
+            pip
+            shiny-deckgl>=1.16.1
+            -c razinka
+            -c conda-forge
+          cache-environment: true
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e 'packages/pypath[interactive,spatial]'
+          pip install -e 'packages/pypath-shiny[network]'
+          pip install pytest playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Show the versions under test
+        run: |
+          python -c "import importlib.metadata as m; print({p: m.version(p) for p in ('shiny', 'shiny-deckgl', 'playwright', 'pypath-ewe', 'pypath-shiny')})"
+
+      - name: Run the browser tests
+        run: |
+          python -m pytest packages/pypath-shiny/tests/ui -q --disable-warnings \
+            --durations=10 -rs --junitxml=browser-tests.xml \
+            --basetemp="${RUNNER_TEMP}/browser-tests"
+
+      # The report is pytest's own, written by the step before this one.
+      - name: Fail when a test was skipped
+        run: |
+          python - <<'EOF'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse("browser-tests.xml").getroot()
+          suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+          tests = sum(int(s.get("tests", 0)) for s in suites)
+          skipped = sum(int(s.get("skipped", 0)) for s in suites)
+          print(f"{tests} tests, {skipped} skipped")
+          sys.exit(0 if tests and not skipped else 1)
+          EOF
+
+      # Each test's server writes its log into the test's own folder.
+      - name: Upload the servers' logs after a failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-server-logs
+          path: ${{ runner.temp }}/browser-tests/**/server.log
+          if-no-files-found: ignore

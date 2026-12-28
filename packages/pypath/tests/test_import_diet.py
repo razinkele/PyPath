@@ -5,7 +5,9 @@ These tests verify that diet composition data is correctly parsed
 and loaded into RpathParams.
 """
 
+import io
 import logging
+import urllib.error
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -17,13 +19,163 @@ from pypath.io.ecobase import (
     get_ecobase_model,
 )
 
+try:  # optional: without it the client downloads with urllib
+    import requests
+except ImportError:
+    requests = None
+
 logger = logging.getLogger(__name__)
 
 
 # The EcoBase tests below download model 403 from the live EcoBase server
 # (sirs.agrocampus-ouest.fr). They carry the ``integration`` marker, which the
 # CI test job deselects: a slow or unreachable server must not fail a build
-# (it did, on a release commit, with a 60 s read timeout).
+# (it did, on a release commit, with a 60 s read timeout). The weekly run
+# takes them, and there they skip while the server gives no answer at all.
+
+# What a download raises when EcoBase gives no answer: it could not be
+# reached, or it did not answer in time.
+_NO_ANSWER = (urllib.error.URLError, TimeoutError, ConnectionError)
+if requests is not None:
+    _NO_ANSWER += (requests.exceptions.ConnectionError, requests.exceptions.Timeout)
+
+# The first missing answer of a run. The tests after it skip at once: each
+# would wait a minute for the same silence.
+_DOWN = []
+
+
+def _no_answer(cause):
+    """Whether a download failed because EcoBase gave no answer at all."""
+    # TODO(maintainer): this rule is a judgement. An answer with an error
+    # status (404, 500, 503) keeps a test red, because a request of ours that
+    # has gone wrong earns one as well as a broken server does.
+    if isinstance(cause, urllib.error.HTTPError):  # an answer, though a URLError
+        return False
+    return isinstance(cause, _NO_ANSWER)
+
+
+def _ecobase_model(model_id, down=None):
+    """A model from the live server; the test skips if it gives no answer.
+
+    The client reports every failed download as a ``ConnectionError``, so the
+    error it caught decides: only a request that got no answer skips.
+    """
+    down = _DOWN if down is None else down
+    if down:
+        pytest.skip(down[0])
+    try:
+        return get_ecobase_model(model_id)
+    except ConnectionError as err:
+        if not _no_answer(err.__context__):
+            raise
+        down.append(f"EcoBase gave no answer ({type(err.__context__).__name__})")
+        pytest.skip(down[0])
+
+
+def _unskipped(model_id, down):
+    """The helper's model or error, with a skip turned into a failure.
+
+    A skip raised inside a test skips that test: a helper that skipped too
+    much would turn its own guards into skips, where they must fail.
+    """
+    try:
+        return _ecobase_model(model_id, down)
+    except pytest.skip.Exception as skipped:
+        raise AssertionError(f"skipped: {skipped}") from None
+
+
+def _answering(with_what):
+    """A stand-in for the client's download: it returns a text or raises."""
+
+    def fetch_url(url, **kwargs):
+        if isinstance(with_what, BaseException):
+            raise with_what
+        return with_what
+
+    return fetch_url
+
+
+_SILENCE = [
+    pytest.param(urllib.error.URLError("timed out"), id="urllib cannot connect"),
+    pytest.param(TimeoutError("timed out"), id="urllib read times out"),
+]
+_ERROR_ANSWERS = [
+    pytest.param(
+        urllib.error.HTTPError(
+            "https://ecobase", 500, "Server Error", {}, io.BytesIO()
+        ),
+        id="urllib status 500",
+    ),
+    pytest.param(AttributeError("a fault of ours"), id="fault in the download"),
+]
+if requests is not None:
+    _SILENCE += [
+        pytest.param(
+            requests.exceptions.ConnectTimeout("no route"), id="cannot connect"
+        ),
+        pytest.param(requests.exceptions.ReadTimeout("no reply"), id="read times out"),
+        pytest.param(requests.exceptions.ConnectionError("refused"), id="is refused"),
+    ]
+    _ERROR_ANSWERS += [
+        pytest.param(requests.exceptions.HTTPError("503 Error"), id="status 503"),
+    ]
+
+
+@pytest.mark.parametrize("silence", _SILENCE)
+def test_no_answer_from_ecobase_skips(monkeypatch, silence):
+    """The server could not be reached or did not answer in time."""
+    monkeypatch.setattr("pypath.io.ecobase.fetch_url", _answering(silence))
+    down = []
+
+    with pytest.raises(pytest.skip.Exception, match="EcoBase gave no answer"):
+        _ecobase_model(403, down)
+    assert down == [f"EcoBase gave no answer ({type(silence).__name__})"]
+
+
+@pytest.mark.parametrize("error", _ERROR_ANSWERS)
+def test_an_error_from_ecobase_is_not_skipped(monkeypatch, error):
+    """An error status is an answer, and a fault in the download is ours."""
+    monkeypatch.setattr("pypath.io.ecobase.fetch_url", _answering(error))
+    down = []
+
+    with pytest.raises(ConnectionError, match="Failed to download model 403"):
+        _unskipped(403, down)
+    assert down == []
+
+
+def test_an_answer_that_is_no_model_is_not_skipped(monkeypatch):
+    """EcoBase once answered with a page that said it had moved."""
+    monkeypatch.setattr("pypath.io.ecobase.fetch_url", _answering("Moved <"))
+    down = []
+
+    with pytest.raises(ValueError, match="Failed to parse model data"):
+        _unskipped(403, down)
+    assert down == []
+
+
+def test_after_one_missing_answer_the_rest_do_not_wait(monkeypatch):
+    """Each would wait a minute for the same silence."""
+    asked = []
+
+    def fetch_url(url, **kwargs):
+        asked.append(url)
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr("pypath.io.ecobase.fetch_url", fetch_url)
+    down = []
+
+    for _ in range(3):
+        with pytest.raises(pytest.skip.Exception, match="EcoBase gave no answer"):
+            _ecobase_model(403, down)
+    assert len(asked) == 1
+
+
+def test_an_answer_is_passed_on(monkeypatch):
+    monkeypatch.setattr("pypath.io.ecobase.fetch_url", _answering("<model/>"))
+    down = []
+
+    assert _unskipped(403, down)["raw_xml"] == "<model/>"
+    assert down == []
 
 
 @pytest.mark.integration
@@ -34,7 +186,7 @@ class TestEcoBaseDietParsing:
     def sample_model_data(self):
         """Download a sample model for testing."""
         # Model 403 is Western Channel, a well-documented model
-        return get_ecobase_model(403)
+        return _ecobase_model(403)
 
     def test_model_download(self, sample_model_data):
         """Test that model data can be downloaded."""
@@ -169,7 +321,7 @@ class TestEcoBaseXMLStructure:
 
     def test_find_diet_in_xml(self):
         """Thoroughly search for diet data in EcoBase XML."""
-        model_data = get_ecobase_model(403)
+        model_data = _ecobase_model(403)
         root = ET.fromstring(model_data["raw_xml"])
 
         tag_counts = {}
@@ -195,7 +347,7 @@ class TestEcoBaseXMLStructure:
 
     def test_raw_xml_snippet(self):
         """Print raw XML snippet to see actual structure."""
-        model_data = get_ecobase_model(403)
+        model_data = _ecobase_model(403)
         xml = model_data["raw_xml"]
 
         logger.debug("Raw XML (first 5000 chars): %s", xml[:5000])
@@ -268,7 +420,7 @@ class TestEwemdbDietParsing:
     def test_full_ecobase_import(self):
         """Test complete EcoBase import pipeline."""
         # Download model
-        model_data = get_ecobase_model(403)
+        model_data = _ecobase_model(403)
         logger.debug("Downloaded model with %d groups", len(model_data["groups"]))
         logger.debug("Diet entries in model_data: %d", len(model_data["diet"]))
 

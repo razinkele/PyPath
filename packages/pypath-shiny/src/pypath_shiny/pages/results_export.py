@@ -1,6 +1,7 @@
 """Results export and formatting utilities for PyPath Shiny app."""
 
 import json
+import logging
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -8,6 +9,8 @@ import numpy as np
 import pandas as pd
 
 from pypath_shiny.pages.utils import living_biomass_sum
+
+logger = logging.getLogger(__name__)
 
 
 def format_model_summary(params, include_diet: bool = True) -> pd.DataFrame:
@@ -168,8 +171,10 @@ def prepare_csv_export_tables(
 
             summary = get_timeseries_summary(simulation_output)
             tables["summary"] = summary
-        except Exception:
-            pass
+        except Exception as error:
+            logger.warning(
+                "The simulation's time series were left out of the export: %r", error
+            )
 
     return tables
 
