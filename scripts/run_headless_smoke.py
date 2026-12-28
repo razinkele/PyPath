@@ -1,3 +1,12 @@
+"""Browser smoke test of a running app.
+
+Opens the Pre-Balance page, asks for the Rpath diagnostics and waits for the
+verification output. Prints ``SMOKE_OK`` and exits 0, or prints ``SMOKE_FAIL``,
+saves a screenshot and the page, and exits 2.
+
+``SMOKE_URL`` is the app's address (default http://127.0.0.1:8000).
+"""
+
 import os
 import sys
 import time
@@ -6,10 +15,18 @@ from datetime import datetime
 
 from playwright.sync_api import sync_playwright
 
-URL = "http://127.0.0.1:8000"
+URL = os.environ.get("SMOKE_URL", "http://127.0.0.1:8000")
 POLL_TIMEOUT = int(os.environ.get("SMOKE_POLL_TIMEOUT", "20"))
 POLL_INTERVAL = float(os.environ.get("SMOKE_POLL_INTERVAL", "0.5"))
 HEADLESS = os.environ.get("SMOKE_HEADLESS", "1") != "0"
+
+# What the script clicks, by id and value and not by visible text: a heading
+# or a tutorial that repeats a page's name must not be taken for its link.
+# packages/pypath-shiny/tests/test_smoke_workflow.py checks that the built
+# page still has all three.
+NAV_ID = "main_nav"
+NAV_VALUE = "Pre-Balance"
+INFO_BUTTON = "btn_rpath_diag_info"
 
 
 def now():
@@ -49,15 +66,16 @@ try:
             print(now(), 'SMOKE: navigating to', URL)
             page.goto(URL, timeout=20000)
 
-            print(now(), 'SMOKE: waiting for Pre-Balance tab')
-            page.wait_for_selector("text=Pre-Balance Diagnostics", timeout=10000)
-            print(now(), 'SMOKE: clicking Pre-Balance nav')
-            page.click("text=Pre-Balance Diagnostics")
+            nav_link = f"#{NAV_ID} a[data-value='{NAV_VALUE}']"
+            print(now(), 'SMOKE: waiting for the', NAV_VALUE, 'link')
+            page.wait_for_selector(nav_link, timeout=10000)
+            print(now(), 'SMOKE: opening the', NAV_VALUE, 'page')
+            page.click(nav_link)
 
             print(now(), 'SMOKE: waiting for info button')
-            page.wait_for_selector("#btn_rpath_diag_info", timeout=10000)
+            page.wait_for_selector(f"#{INFO_BUTTON}", timeout=10000)
             print(now(), 'SMOKE: clicking info button')
-            page.click("#btn_rpath_diag_info")
+            page.click(f"#{INFO_BUTTON}")
 
             print(now(), 'SMOKE: waiting for verification output (up to 60s)')
             # Verification can invoke a subprocess; allow up to 60s for output
