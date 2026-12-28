@@ -59,7 +59,7 @@ _SAFE_SQL_IDENT = re.compile(r"^[a-zA-Z0-9_ ]+$")
 # File extensions of EwE / MS Access databases (defined once in core.constants)
 from pypath.core.constants import EWE_DB_SUFFIXES, EWE_MISSING  # noqa: E402
 from pypath.io import _csv_bundle_reader, ewe_sqlite  # noqa: E402
-from pypath.io._table_csv import read_table_csv  # noqa: E402
+from pypath.io._table_csv import number_columns, read_table_csv  # noqa: E402
 
 # Shared month abbreviation → number map (English + common non-English).
 _MONTH_NAME_MAP = {
@@ -1349,6 +1349,11 @@ def read_ewemdb(
             diet_groups = params.diet["Group"].tolist()
             first_col = diet_df.columns[0]
             if first_col.lower() in ["group", "prey", "preyname", "groupname", "name"]:
+                # an eater's column holds numbers, whatever the eater is called
+                diet_df = number_columns(
+                    diet_df,
+                    [col for col in diet_df.columns[1:] if col in params.diet.columns],
+                )
                 for col in diet_df.columns[1:]:
                     if col in params.diet.columns:
                         for idx, row in diet_df.iterrows():
@@ -2395,8 +2400,11 @@ def _parse_ecosim_forcing(
         return parsed
 
     # Default: treat numeric columns as series
+    keys = ("ScenarioID", time_col, "Year", "Month")
+    # a series holds numbers, whatever it is called
+    df = number_columns(df, [col for col in df.columns if col not in keys])
     for col in df.columns:
-        if col in ("ScenarioID", time_col, "Year", "Month"):
+        if col in keys:
             continue
         if pd.api.types.is_numeric_dtype(df[col]):
             series = df.groupby(time_col)[col].mean()
@@ -2502,16 +2510,20 @@ def _parse_ecosim_fishing(
     parsed: Dict[str, Any] = {"_times": times}
 
     if gear_col is not None:
+        keys = (
+            "ScenarioID",
+            time_col,
+            gear_col,
+            "Year",
+            "Month",
+            "MonthCol",
+            "Value",
+        )
+        # the other columns hold numbers, whatever they are called; the one
+        # that names the gears is not among them
+        df = number_columns(df, [col for col in df.columns if col not in keys])
         for col in df.columns:
-            if col in (
-                "ScenarioID",
-                time_col,
-                gear_col,
-                "Year",
-                "Month",
-                "MonthCol",
-                "Value",
-            ):
+            if col in keys:
                 continue
             if pd.api.types.is_numeric_dtype(df[col]):
                 pivot = df.pivot_table(
@@ -2551,8 +2563,11 @@ def _parse_ecosim_fishing(
             pivot = pivot.reindex(times).fillna(0.0)
             parsed["Effort"] = pivot
     else:
+        keys = ("ScenarioID", time_col, "Year", "Month", "MonthCol")
+        # a series holds numbers, whatever it is called
+        df = number_columns(df, [col for col in df.columns if col not in keys])
         for col in df.columns:
-            if col in ("ScenarioID", time_col, "Year", "Month", "MonthCol"):
+            if col in keys:
                 continue
             if pd.api.types.is_numeric_dtype(df[col]):
                 series = df.groupby(time_col)[col].mean()
@@ -3005,6 +3020,10 @@ def _parse_annual_fishing(
                 (c for c in ["Year", "Time"] if c in frate_df.columns), None
             )
             if time_col is not None:
+                # a group's column holds numbers, whatever the group is called
+                frate_df = number_columns(
+                    frate_df, [g for g in group_names if g in frate_df.columns]
+                )
                 for g in group_names:
                     if g in frate_df.columns:
                         # match rows by year
@@ -3024,6 +3043,9 @@ def _parse_annual_fishing(
                 (c for c in ["Year", "Time"] if c in catch_df.columns), None
             )
             if time_col is not None:
+                catch_df = number_columns(
+                    catch_df, [g for g in group_names if g in catch_df.columns]
+                )
                 for g in group_names:
                     if g in catch_df.columns:
                         for _, r in catch_df.iterrows():

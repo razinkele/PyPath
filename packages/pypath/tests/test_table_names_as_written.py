@@ -9,6 +9,10 @@ its name, and with it its place in every diet.
 Only that is mended: a cell of a name column that pandas read as missing gets
 the text that was written in it. Whatever pandas read as a value stays as it
 read it, so a name that is a number is still read as a number, as before.
+
+A heading of names may also be the name of a group or a fleet over a column
+of numbers. The reader of a table that has such columns takes them as numbers
+(number_columns), and they are read as before the rule.
 """
 
 import io
@@ -374,41 +378,22 @@ def test_a_group_named_like_a_missing_value_keeps_its_place_on_the_map(
     assert ecospace.dispersal_rate[ITS_COLUMN] == pytest.approx(300.0)
 
 
-# --- what the list of headings costs -------------------------------------------
+# --- a column of numbers under a heading of names ------------------------------
 #
-# Every heading on the list is also a name a group may have. A diet with a
-# column for each eater is headed by the eaters' names, and a number left out
-# of it may be written "NA": under a heading of the list that cell becomes
-# the text "NA", and the model is not read. Kept here so that a change of the
-# list shows.
+# Every heading on the list is also a name a group or a fleet may have, and a
+# table may have a column of numbers for each of them, headed by its name: a
+# diet with a column for each eater, a forcing or a fishing table with one for
+# each series, a yearly rate or catch with one for each group. A number left
+# out of such a column may be written "NA", as R writes it, and the rule of
+# the headings puts that text back. The reader of such a table knows that the
+# column holds numbers and reads it as numbers, whatever it is headed: these
+# tables are read as they were before the rule.
 
-_TAKEN_FOR_NAMES = "its column of numbers is taken for a column of names"
+HEADED_LIKE_NAMES = ["Name", "Fleet", "Group"]
 
 
-@pytest.mark.parametrize(
-    "its_name, first_column, why_not",
-    [
-        ("Zoo", "Group", None),
-        # read before this rule, and not read with it
-        ("Name", "Group", _TAKEN_FOR_NAMES),
-        ("Fleet", "Group", _TAKEN_FOR_NAMES),
-        # not a loss: before, such a model was read with an empty diet, and
-        # without a word, however the numbers left out were written
-        (
-            "Group",
-            "PreyName",
-            _TAKEN_FOR_NAMES + "; before, its diet was read as empty",
-        ),
-    ],
-)
-def test_a_group_may_be_called_what_a_column_of_names_is_headed(
-    its_name, first_column, why_not, tmp_path, request
-):
-    # a diet with a column for each eater, and "NA" for a number left out
-    if why_not:
-        request.applymarker(
-            pytest.mark.xfail(strict=True, raises=TypeError, reason=why_not)
-        )
+def _diet_by_columns(its_name, first_column, tmp_path):
+    """A diet with a column for each eater, and "NA" for a number left out."""
     path = _bundle_of(
         {
             "EcopathGroup": GROUPS.format(consumer=its_name),
@@ -419,10 +404,138 @@ def test_a_group_may_be_called_what_a_column_of_names_is_headed(
         },
         tmp_path,
     )
+    return _read(path).diet.set_index("Group")
+
+
+@pytest.mark.parametrize("its_name", ["Zoo", "Name", "Fleet"])
+def test_a_group_may_be_called_what_a_column_of_names_is_headed(its_name, tmp_path):
+    diet = _diet_by_columns(its_name, "Group", tmp_path)
+
+    assert diet.loc["Algae", its_name] == pytest.approx(1.0)
+    # and what was left out of its column is left out
+    assert diet[its_name].drop("Algae").isna().all()
+
+
+@pytest.mark.parametrize("first_column", ["Group", "PreyName", "Name"])
+def test_the_rows_of_a_diet_by_columns_keep_a_name_that_looks_missing(
+    first_column, tmp_path
+):
+    # the column that names the rows is one of names, and stays one
+    path = _bundle_of(
+        {
+            "EcopathGroup": GROUPS.format(consumer="NA"),
+            "EcopathDietComp": (
+                f"{first_column},Algae,NA,Det\nAlgae,,0.75,\nNA,,0.25,\nDet,,,\n"
+            ),
+        },
+        tmp_path,
+    )
 
     diet = _read(path).diet.set_index("Group")
 
-    assert diet.loc["Algae", its_name] == pytest.approx(1.0)
+    assert diet.loc["Algae", "NA"] == pytest.approx(0.75)
+    assert diet.loc["NA", "NA"] == pytest.approx(0.25)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=KeyError,
+    reason=(
+        "a group called Group has no column of its own in a table of diets, "
+        "whose rows are named under that heading: its diet is not read, and "
+        "without a word, with this rule as before it"
+    ),
+)
+def test_a_group_called_group_keeps_its_diet(tmp_path):
+    diet = _diet_by_columns("Group", "PreyName", tmp_path)
+
+    assert diet.loc["Algae", "Group"] == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("heading", HEADED_LIKE_NAMES)
+def test_a_forcing_series_may_be_headed_like_a_column_of_names(heading, tmp_path):
+    forcing = (
+        f"ScenarioID,Time,ForcedPrey,{heading}\n1,0,0.9,0.5\n1,1,0.8,NA\n1,2,0.7,0.6\n"
+    )
+
+    _, scenario = _model_and_scenario(
+        _ecosim_tables("Zoo", EcosimForcing=forcing), tmp_path
+    )
+
+    stored = scenario["forcing_ts"]
+    assert heading in stored
+    np.testing.assert_array_equal(stored[heading], [0.5, np.nan, 0.6])
+    np.testing.assert_array_equal(stored["ForcedPrey"], [0.9, 0.8, 0.7])
+
+
+@pytest.mark.parametrize("fleet", ["Name", "Group"])
+def test_a_fishing_series_may_be_headed_like_a_column_of_names(fleet, tmp_path):
+    # not "Fleet": a table with a column so headed is taken for one in rows
+    # that names a fleet in it, with this rule as before it
+    fishing = f"ScenarioID,Time,Trawl,{fleet}\n1,0,0.9,0.5\n1,1,0.8,NA\n1,2,0.7,0.6\n"
+
+    _, scenario = _model_and_scenario(
+        _ecosim_tables("Zoo", EcosimFishing=fishing), tmp_path
+    )
+
+    stored = scenario["fishing_ts"]
+    assert fleet in stored
+    np.testing.assert_array_equal(stored[fleet], [0.5, 0.0, 0.6])
+    np.testing.assert_array_equal(stored["Trawl"], [0.9, 0.8, 0.7])
+
+
+@pytest.mark.parametrize("heading", HEADED_LIKE_NAMES)
+def test_a_column_beside_the_gears_may_be_headed_like_one_of_names(heading, tmp_path):
+    # in rows by gear, with a column of numbers beside the effort
+    fishing = (
+        f"ScenarioID,Time,Gear,Effort,{heading}\n"
+        "1,0,Trawl,0.9,0.5\n1,1,Trawl,0.8,NA\n1,2,Trawl,0.7,0.6\n"
+    )
+
+    _, scenario = _model_and_scenario(
+        _ecosim_tables("Zoo", EcosimFishing=fishing), tmp_path
+    )
+
+    stored = scenario["fishing_ts"]
+    assert heading in stored
+    assert stored[heading]["Trawl"].tolist() == [0.5, 0.0, 0.6]
+    assert stored["Effort"]["Trawl"].tolist() == [0.9, 0.8, 0.7]
+
+
+def test_a_fleet_named_like_a_missing_value_keeps_its_fishing_in_rows(tmp_path):
+    # the column that names the fleets is one of names, and stays one
+    fishing = (
+        "ScenarioID,Time,Fleet,Effort\n"
+        "1,0,Trawl,0.9\n1,1,Trawl,0.8\n1,0,NA,0.5\n1,1,NA,0.6\n"
+    )
+
+    _, scenario = _model_and_scenario(
+        _ecosim_tables("Zoo", EcosimFishing=fishing), tmp_path
+    )
+
+    effort = scenario["fishing_ts"]["Effort"]
+    assert sorted(effort.columns) == ["NA", "Trawl"]
+    assert effort["NA"].tolist() == pytest.approx([0.5, 0.6])
+
+
+@pytest.mark.parametrize("its_name", HEADED_LIKE_NAMES)
+@pytest.mark.parametrize(
+    "table, kept_as",
+    [("EcosimFRate", "ForcedFRate"), ("EcosimCatch", "ForcedCatch")],
+)
+def test_a_yearly_table_may_have_a_column_headed_like_one_of_names(
+    table, kept_as, its_name, tmp_path
+):
+    yearly = f"ScenarioID,Year,Algae,{its_name}\n1,2000,0.1,0.4\n1,2001,0.2,NA\n"
+
+    _, scenario = _model_and_scenario(
+        _ecosim_tables(its_name, **{table: yearly}), tmp_path
+    )
+
+    # the scenario has its fishing, and what was left out is no number in it
+    by_year = getattr(scenario["rsim_fishing"], kept_as)
+    np.testing.assert_array_equal(by_year[:, 1], [0.1, 0.2])
+    np.testing.assert_array_equal(by_year[:, ITS_COLUMN], [0.4, np.nan])
 
 
 # --- an Access database, as mdb-export prints it -----------------------------
@@ -766,6 +879,135 @@ def test_two_columns_of_one_name_do_not_stop_the_read():
     assert table.iloc[:, 0].tolist() == [1, 2]
     assert table.iloc[:, 1].tolist() == ["NA", "Cod"]
     pd.testing.assert_series_equal(table.iloc[:, 2], _plain(text).iloc[:, 2])
+
+
+# --- the rule the three share: a column of numbers, whatever it is headed ------
+
+
+def _column_of(cells, heading="Fleet"):
+    """The table of one such column, as text, and the column as it is read."""
+    text = f"Time,{heading}\n" + "".join(
+        f"{row},{cell}\n" for row, cell in enumerate(cells)
+    )
+    return text, _table_csv.read_table_csv(text)[heading]
+
+
+def _is_as_pandas_reads(numbers, text, heading="Fleet"):
+    """The column is, cell for cell, what pandas reads where no name is kept."""
+    pd.testing.assert_series_equal(numbers, _plain(text)[heading], check_exact=True)
+
+
+def test_a_column_of_numbers_is_read_as_numbers_whatever_it_is_headed():
+    text, column = _column_of(["0.5", "NA", "0.6"])
+    assert column.tolist() == [0.5, "NA", 0.6]
+
+    numbers = _table_csv.number_column(column)
+
+    _is_as_pandas_reads(numbers, text)
+    assert numbers.dtype == float
+    assert np.isnan(numbers.tolist()[1])
+
+
+@pytest.mark.parametrize("spelling", EVERY_SPELLING)
+def test_every_spelling_of_a_number_left_out_is_a_missing_number_again(spelling):
+    text, column = _column_of(["0.5", spelling, "0.6"])
+
+    _is_as_pandas_reads(_table_csv.number_column(column), text)
+
+
+@pytest.mark.parametrize(
+    "cells",
+    [
+        ["NA", "None", "null"],  # nothing but numbers left out
+        ["7", "N/A", "12"],  # whole numbers
+        ["0.5", "", "NA"],  # an empty cell beside one
+        ['"NA"', "1.5", '"2"'],  # in quotes, as mdb-export prints a text
+        ["True", "NA", "False"],
+        ["abc", "NA", "0.6"],  # what is no number stays the text it was read as
+        ["0.5", "NAN", " NA", "na"],  # what pandas does not take for missing
+        # numbers that are not written as they are kept
+        ["0.41093048735583115", "NA", "0.30000000000000004", "1e-320", "1e400"],
+    ],
+)
+def test_a_number_column_is_what_pandas_reads_where_no_name_is_kept(cells):
+    text, column = _column_of(cells)
+
+    _is_as_pandas_reads(_table_csv.number_column(column), text)
+
+
+def test_what_is_no_number_is_not_made_one():
+    # a text that is no spelling of a missing value: the column stays text,
+    # and its reader fails or passes it over as it did before
+    _, column = _column_of(["0.5", "abc", "NA"])
+
+    numbers = _table_csv.number_column(column)
+
+    assert numbers.tolist()[:2] == ["0.5", "abc"]
+    assert pd.isna(numbers.tolist()[2])
+
+
+@pytest.mark.parametrize(
+    "text, heading",
+    [
+        ("Time,Notes\n0,abc\n1,NA\n", "Notes"),  # not headed like names
+        ("Time,Fleet\n0,0.5\n1,\n", "Fleet"),  # numbers, and nothing put back
+        ("GroupID,GroupName\n1,Cod\n2,Eel\n", "GroupName"),  # names, none lost
+        ("Time,Fleet\n0,1\n1,2\n", "Fleet"),  # whole numbers
+    ],
+)
+def test_a_column_in_which_no_text_was_put_back_is_returned_as_it_is(text, heading):
+    column = _table_csv.read_table_csv(text)[heading]
+
+    assert _table_csv.number_column(column) is column
+
+
+def test_a_column_not_headed_like_names_is_left_alone_whatever_it_holds():
+    # no reader gives such a column: the rule puts no text back under it
+    column = pd.Series([0.5, "NA", 0.6], name="Zoo")
+
+    assert _table_csv.number_column(column) is column
+
+
+def test_the_table_keeps_what_it_holds_when_a_column_is_read_as_numbers():
+    table = _table_csv.read_table_csv("GroupName,Fleet\nNA,0.5\nCod,NA\n")
+
+    _table_csv.number_column(table["Fleet"])
+
+    assert table["GroupName"].tolist() == ["NA", "Cod"]
+    assert table["Fleet"].tolist() == [0.5, "NA"]
+
+
+def test_only_the_columns_asked_for_are_read_as_numbers():
+    text = "Group,Name,Fleet\nNA,0.5,NA\nCod,NA,0.25\n"
+    table = _table_csv.read_table_csv(text)
+
+    numbers = _table_csv.number_columns(table, ["Name"])
+
+    assert numbers["Group"].tolist() == ["NA", "Cod"]
+    _is_as_pandas_reads(numbers["Name"], text, "Name")
+    assert numbers["Fleet"].tolist() == ["NA", 0.25]
+    assert list(numbers.columns) == ["Group", "Name", "Fleet"]
+    # and the table given is as it was
+    assert table["Name"].tolist() == [0.5, "NA"]
+
+
+def test_a_table_with_no_such_column_is_returned_as_it_is():
+    table = _table_csv.read_table_csv("Group,Zoo,Name\nNA,0.5,0.1\nCod,NA,\n")
+
+    assert _table_csv.number_columns(table, ["Zoo", "Name"]) is table
+
+
+def test_columns_of_one_heading_are_each_read_as_numbers():
+    # pandas renames a second column of a heading; a table put together
+    # afterwards may still have two
+    table = pd.DataFrame([[0.5, "NA"], ["NA", 0.25]], columns=["Name", "Name"])
+
+    numbers = _table_csv.number_columns(table, ["Name"])
+
+    assert numbers.iloc[:, 0].tolist()[0] == 0.5
+    assert np.isnan(numbers.iloc[:, 0].tolist()[1])
+    assert np.isnan(numbers.iloc[:, 1].tolist()[0])
+    assert numbers.iloc[:, 1].tolist()[1] == 0.25
 
 
 # --- the readers' own tables ---------------------------------------------------

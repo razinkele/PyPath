@@ -10,13 +10,21 @@ called "NA" lost its name, and with it its place in every diet. In a column
 of names, a cell that pandas read as missing gets the text that was written
 in it, and only a cell with nothing in it stays missing. Every other cell of
 the table is what pandas read: a name that is a number is still a number.
+
+Which columns hold names is told by their headings, and a heading may also be
+the name of a group or a fleet over a column of numbers. The reader of a table
+that has such columns takes them with :func:`number_columns`, and has them as
+pandas read them.
 """
 
 from __future__ import annotations
 
+import csv
+import functools
 import io
-from typing import IO, Union
+from typing import IO, Iterable, Union
 
+import numpy as np
 import pandas as pd
 
 from pypath.io._ewe_schema import EWE_TABLES
@@ -76,15 +84,21 @@ def is_name_column(column: str) -> bool:
     #   a fleet is named in its own table and in a catch are listed, and
     #   "Group", under which the reader takes a group's name in a catch, a
     #   yearly table, a forcing series and the tables of a map.
-    # - Every listed heading is also a name that a group may have. In a
-    #   table with a column of numbers for each group (a diet, a forcing
-    #   series), a missing number written as "NA" under such a heading
-    #   becomes the text "NA", and the model is then not read (TypeError).
-    #   That holds for a group called "Name" or "Fleet", which was read
-    #   before, and for one called "Group", whose diet was read as empty
-    #   before. It would hold for "Prey" and "Predator" if those were
-    #   listed, and a group so called is read today. It is why the list is
+    # - Every listed heading is also a name that a group or a fleet may
+    #   have, and a table may have a column of numbers for each of them,
+    #   headed by its name: a diet by columns, a forcing series, a monthly
+    #   fishing table, a yearly rate or catch. A number left out of such a
+    #   column and written "NA" is put back as the text "NA". The model
+    #   reader takes those columns with number_columns() and has the
+    #   numbers as before; a table read by itself (read_ewemdb_table) has
+    #   the text, and so would a reader that took such a column without
+    #   it. That is the cost of each heading added, and why the list is
     #   closed: "Shrimp Suriname" ends in "name" too.
+    # - Two tables are misread for a group or a fleet called what a column
+    #   is headed, with this rule as before it: a group called "Group" has
+    #   no column of its own in a table of diets, whose rows are named
+    #   under that heading, and a monthly fishing table by columns with a
+    #   fleet called "Fleet" is taken for one that names a fleet in rows.
     #
     # Unlisted, and as it was before: a group called "NA" is lost where a
     # diet names it under Prey or Predator and a habitat table under
@@ -142,3 +156,89 @@ def read_table_csv(source: Union[str, bytes, IO]) -> pd.DataFrame:
             names = read.astype(object).where(~lost, text)
             frame.isetitem(position, names.infer_objects())
     return frame
+
+
+@functools.lru_cache(maxsize=4096)
+def _reads_as_missing(text: str) -> bool:
+    """Whether pandas reads a cell that holds this text as a missing value.
+
+    pandas is asked, with a table of that one cell, so that no list of its
+    spellings is kept here. The cell is read as text: no number is read.
+    """
+    cell = io.StringIO()
+    csv.writer(cell, quoting=csv.QUOTE_ALL).writerow([text])
+    cell.seek(0)
+    read = pd.read_csv(cell, header=None, dtype=object, skip_blank_lines=False)
+    return read.shape == (1, 1) and bool(read.isna().iat[0, 0])
+
+
+def number_column(column: pd.Series) -> pd.Series:
+    """A column of numbers as pandas read it, whatever it is headed.
+
+    A heading that :func:`is_name_column` takes for one of names may be the
+    name of a group or a fleet over a column of numbers, and a number left
+    out of it, written "NA", was then put back as that text
+    (:func:`read_table_csv`). Here it is a missing number again.
+
+    Parameters
+    ----------
+    column : pd.Series
+        A column of a table that :func:`read_table_csv` gave, named by its
+        heading.
+
+    Returns
+    -------
+    pd.Series
+        The column as ``pandas.read_csv`` reads it where no name is kept: a
+        text that pandas reads as a missing value is missing, and every
+        other cell is the one given, a number not read again and a text that
+        is no number still that text. The column itself, and no copy, when
+        its heading is not one of names or no such text is in it.
+    """
+    if not is_name_column(str(column.name)) or pd.api.types.is_numeric_dtype(column):
+        return column
+    put_back = column.map(
+        lambda cell: isinstance(cell, str) and _reads_as_missing(cell)
+    ).astype(bool)
+    if not put_back.any():
+        return column
+    return column.astype(object).mask(put_back, np.nan).infer_objects()
+
+
+def number_columns(table: pd.DataFrame, headings: Iterable) -> pd.DataFrame:
+    """A table whose columns under these headings are read as numbers.
+
+    For the reader of a table that has a column of numbers for each group,
+    fleet or series, headed by its name: the reader knows which columns
+    those are, and the rule of the headings does not.
+
+    Parameters
+    ----------
+    table : pd.DataFrame
+        A table that :func:`read_table_csv` gave. It is not changed.
+    headings : iterable
+        The headings of its columns of numbers. Never the heading of a
+        column that the reader takes for names: a name put back there would
+        be lost.
+
+    Returns
+    -------
+    pd.DataFrame
+        The table itself when :func:`number_column` changes none of those
+        columns, as for every table without a column of numbers headed like
+        one of names. A copy with those columns changed otherwise.
+    """
+    wanted = set(headings)
+    changed = {}
+    for position, heading in enumerate(table.columns):
+        if heading in wanted:
+            column = table.iloc[:, position]
+            numbers = number_column(column)
+            if numbers is not column:
+                changed[position] = numbers
+    if not changed:
+        return table
+    table = table.copy()
+    for position, numbers in changed.items():
+        table.isetitem(position, numbers)
+    return table
