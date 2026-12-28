@@ -27,6 +27,7 @@ except ImportError:  # pragma: no cover
 # Configuration imports
 from pypath_shiny.components import download_icon
 from pypath_shiny.config import DEFAULTS, THRESHOLDS, UI
+from pypath_shiny.services.balanced_source import record_balance
 from pypath_shiny.services.cell_tables import (
     cell_tips_data,
     remarks_by_row,
@@ -677,6 +678,7 @@ def ecopath_server(
     model_data: reactive.Value,
     rebalance_mark: reactive.Value | None = None,
     balance_request: reactive.Value | None = None,
+    balanced_from: reactive.Value | None = None,
 ):
     """Ecopath model page server logic.
 
@@ -684,6 +686,10 @@ def ecopath_server(
     opened and wants balanced in one step (the Ecosim page's example
     picker): this page adopts it as its parameters and balances it as its
     Balance button does, publishing the balanced model as a new model.
+
+    ``balanced_from``, when given, receives at each balance the model and
+    the stanza tables of the parameters it was solved from (see
+    :mod:`pypath_shiny.services.balanced_source`).
     """
 
     # Reactive values for this page
@@ -1643,6 +1649,10 @@ def ecopath_server(
             # Balance the model
             model = rpath(p, eco_name=input.eco_name())
             balanced_model.set(model)
+            # Before the model is published: a page that reacts to it must
+            # already find the stanza tables it was solved with.
+            if balanced_from is not None:
+                balanced_from.set(record_balance(model, p))
             if rebalance_mark is not None and not params_status["new_since_balance"]:
                 rebalance_mark.set(True)
             model_data.set(model)

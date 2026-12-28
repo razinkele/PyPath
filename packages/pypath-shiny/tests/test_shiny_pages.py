@@ -110,8 +110,9 @@ class TestEcopathPage:
             params = list(sig.parameters.keys())
 
             # input, output, session, model_data, rebalance_mark,
-            # balance_request (a model another page opened to be balanced)
-            assert len(params) == 6
+            # balance_request (a model another page opened to be balanced),
+            # balanced_from (the stanza tables of each balance)
+            assert len(params) == 7
             assert "model_data" in params
         except ImportError:
             pytest.skip("Ecopath page module not available")
@@ -142,8 +143,9 @@ class TestEcosimPage:
 
             # input, output, session, model_data, sim_results, sim_scenario,
             # ewe_source (the imported EwE database), rebalance_mark,
-            # balance_request (the page's example picker)
-            assert len(params) == 9
+            # balance_request (the page's example picker), balanced_from
+            # (the stanza tables of the balanced model)
+            assert len(params) == 10
             assert any(p.lstrip("_") == "model_data" for p in params)
             assert any(p.lstrip("_") == "sim_results" for p in params)
             assert any(p.lstrip("_") == "sim_scenario" for p in params)

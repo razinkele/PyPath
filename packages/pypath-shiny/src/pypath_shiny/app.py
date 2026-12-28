@@ -478,6 +478,10 @@ def server(input: Inputs, output: Outputs, session: Session):
     # RpathParams another page opened for the Ecopath page to adopt and
     # balance in one step (the Ecosim page's example picker)
     balance_request = reactive.Value(None)
+    # BalancedFrom: the balanced model and the stanza tables of the parameters
+    # it was solved from. The balanced model holds none, and a scenario built
+    # from it alone loses the multi-stanza age structure
+    balanced_from = reactive.Value(None)
 
     # Create shared data object for pages that need structured access
     class SharedData:
@@ -543,6 +547,7 @@ def server(input: Inputs, output: Outputs, session: Session):
                 model_data,
                 rebalance_mark=rebalance_mark,
                 balance_request=balance_request,
+                balanced_from=balanced_from,
             ),
         ),
         (
@@ -561,6 +566,7 @@ def server(input: Inputs, output: Outputs, session: Session):
                 ewe_source=ewe_source,
                 rebalance_mark=rebalance_mark,
                 balance_request=balance_request,
+                balanced_from=balanced_from,
             ),
         ),
         (

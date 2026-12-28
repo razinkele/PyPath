@@ -9,7 +9,6 @@ from collections.abc import Mapping
 from typing import NamedTuple
 
 import numpy as np
-import pandas as pd
 
 # pypath imports (path setup handled by app/__init__.py)
 from pypath.core.autofix import validate_and_fix_scenario
@@ -45,7 +44,15 @@ from pypath_shiny.pages.ewe_scenario import (
 )
 from pypath_shiny.pages.home import example_choices, publish_example_model
 from pypath_shiny.pages.utils import is_balanced_model, is_rpath_params
+from pypath_shiny.services.autofix_help import autofix_help_body, autofix_tip
+from pypath_shiny.services.balanced_source import (
+    age_structure_lost,
+    age_structure_note,
+    stanza_tables_for,
+)
+from pypath_shiny.services.catch_table import EVERY_YEAR_UP_TO, annual_catch_frame
 from pypath_shiny.services.cell_tables import as_cell_table, info_tip
+from pypath_shiny.services.crash_report import crash_message, crash_verdict
 from pypath_shiny.services.ecosim_controls import (
     apply_fishing_management_control,
     apply_metabolism_control,
@@ -407,7 +414,7 @@ def origin_fast_group_rule(model) -> str:
 
 
 def scenario_from_balanced_model(
-    model, groups, types, years, vulnerability, fast_group_rule=None
+    model, groups, types, years, vulnerability, fast_group_rule=None, stanzas=None
 ) -> RsimScenario:
     """Ecosim scenario from the app's balanced model.
 
@@ -415,6 +422,11 @@ def scenario_from_balanced_model(
     fast-group rule ('ewe' or 'rpath'). Without a rule, ``rsim_scenario``
     takes the model's origin (``compat``): 'ewe' for EwE imports, 'rpath'
     otherwise.
+
+    ``stanzas`` are the stanza tables of the parameters the model was
+    balanced from. The balanced model holds none, so without them the
+    scenario has no multi-stanza age structure: juveniles and adults run as
+    unlinked ordinary groups.
     """
     # rsim_scenario needs a params object next to the balanced model
     from pypath.core.params import create_rpath_params
@@ -422,6 +434,8 @@ def scenario_from_balanced_model(
     orig_params = create_rpath_params(groups, types)
     # The params' compat decides the default rule: keep the model's origin.
     orig_params.compat = getattr(model, "compat", "rpath")
+    if stanzas is not None:
+        orig_params.stanzas = stanzas
 
     # Fill in the balanced parameter values
     orig_params.model["Biomass"] = model.Biomass
@@ -433,8 +447,8 @@ def scenario_from_balanced_model(
     orig_params.model["Type"] = types
 
     # Note: the diet matrix is not copied back into orig_params -
-    # rsim_scenario rebuilds it from rpath.DC via rsim_params and only
-    # reads the 'model' attribute of the params object.
+    # rsim_scenario rebuilds it from rpath.DC via rsim_params and reads
+    # only the 'model' and 'stanzas' attributes of the params object.
 
     return rsim_scenario(
         model,
@@ -772,9 +786,7 @@ def ecosim_ui() -> ui.Tag:
                     "enable_autofix",
                     ui.span(
                         "Auto-fix parameters ",
-                        info_tip(
-                            f"Automatically caps VV ≤ {THRESHOLDS.vv_cap}, QQ ≤ {THRESHOLDS.qq_cap}, ensures minimum biomass ≥ {THRESHOLDS.min_biomass}, and normalizes DD to 1-2. Can stop crashes caused by extreme parameter values, but QQ and DD are derived from the balanced model, so changing them moves the run off its starting equilibrium. Off by default."
-                        ),
+                        info_tip(autofix_tip()),
                     ),
                     # Off by default: capping the derived QQ/DD made balanced
                     # models drift (example Seals 0.025 -> 0.0106 in 10 years).
@@ -1162,6 +1174,7 @@ def ecosim_server(
     ewe_source: reactive.Value = None,
     rebalance_mark: reactive.Value | None = None,
     balance_request: reactive.Value | None = None,
+    balanced_from: reactive.Value | None = None,
 ) -> None:
     """Ecosim simulation page server logic.
 
@@ -1188,6 +1201,11 @@ def ecosim_server(
         Set by the Ecopath page's re-balance just before it publishes its
         model; a model change that finds it set keeps the prey-switching
         overrides, any other clears them.
+    balanced_from : reactive.Value, optional
+        Set by the Ecopath page at each balance: the balanced model and the
+        stanza tables of its parameters (see
+        :mod:`pypath_shiny.services.balanced_source`). A scenario built from
+        the balanced model takes its age structure from there.
 
     Returns
     -------
@@ -1385,6 +1403,10 @@ def ecosim_server(
             "selected under Scenario Source: click Create Scenario.",
             duration=8,
         )
+
+    def _balanced_from():
+        """What the Ecopath page recorded at its last balance, if anything."""
+        return None if balanced_from is None else balanced_from.get()
 
     def _matching_ewe_source():
         """The imported EwE database, when the current model has its groups."""
@@ -1604,85 +1626,8 @@ def ecosim_server(
     def _toggle_autofix_help():
         ui.modal_show(
             ui.modal(
-                ui.h4("Automatic Parameter Calibration (Autofix)"),
-                ui.tags.hr(),
-                ui.div(
-                    ui.h5("What does autofix do?"),
-                    ui.p(
-                        "The autofix module automatically adjusts simulation parameters to prevent crashes "
-                        "and improve stability. It's enabled by default and highly recommended for all simulations."
-                    ),
-                    ui.h5("Parameters that get fixed:"),
-                    ui.tags.ul(
-                        ui.tags.li(
-                            ui.tags.strong("VV (Vulnerability):"),
-                            f" Capped at ≤ {THRESHOLDS.vv_cap} (prevents rapid prey depletion)",
-                        ),
-                        ui.tags.li(
-                            ui.tags.strong("QQ (Density Dependence):"),
-                            f" Capped at ≤ {THRESHOLDS.qq_cap} (reduces oscillations)",
-                        ),
-                        ui.tags.li(
-                            ui.tags.strong("Minimum Biomass:"),
-                            f" Raised to ≥ {THRESHOLDS.min_biomass} (prevents instant extinction)",
-                        ),
-                        ui.tags.li(
-                            ui.tags.strong("DD (handling time):"),
-                            " Normalized to 1-2 range (stabilizes predation)",
-                        ),
-                    ),
-                    ui.h5("Why is this needed?"),
-                    ui.p(
-                        "Ecosim is sensitive to extreme parameter values. Small numerical errors or unrealistic "
-                        "values can cause groups to crash (biomass → 0). Autofix prevents most of these issues "
-                        "by constraining parameters to ecologically reasonable ranges."
-                    ),
-                    ui.h5("What problems does it NOT fix?"),
-                    ui.tags.ul(
-                        ui.tags.li(
-                            ui.tags.strong("EE > 1:"),
-                            " Overconsumption requires rebalancing the Ecopath model",
-                        ),
-                        ui.tags.li(
-                            ui.tags.strong("Fundamental model issues:"),
-                            " Incomplete diets, missing groups, etc.",
-                        ),
-                    ),
-                    ui.h5("Example results:"),
-                    ui.div(
-                        ui.tags.table(
-                            ui.tags.tr(
-                                ui.tags.th("Metric"),
-                                ui.tags.th("Without Autofix"),
-                                ui.tags.th("With Autofix"),
-                            ),
-                            ui.tags.tr(
-                                ui.tags.td("Crashed groups"),
-                                ui.tags.td("4"),
-                                ui.tags.td("1"),
-                            ),
-                            ui.tags.tr(
-                                ui.tags.td("Fixes applied"),
-                                ui.tags.td("0"),
-                                ui.tags.td("164"),
-                            ),
-                            ui.tags.tr(
-                                ui.tags.td("Improvement"),
-                                ui.tags.td("-"),
-                                ui.tags.td("75% reduction"),
-                            ),
-                            class_="table table-bordered table-sm mt-2",
-                        ),
-                        class_="mb-3",
-                    ),
-                    ui.h5("When to disable autofix:"),
-                    ui.p(
-                        "Only disable if you're specifically testing extreme parameter values or "
-                        "debugging model behavior. For normal use, keep it enabled."
-                    ),
-                    class_="p-3",
-                ),
-                title="Autofix Help",
+                autofix_help_body(),
+                title="Auto-fix parameters",
                 easy_close=True,
                 footer=ui.modal_button("Close"),
             )
@@ -1721,11 +1666,15 @@ def ecosim_server(
                         ),
                         ui.tags.li("Vulnerability (functional response type)"),
                         ui.tags.li("Fishing scenario"),
-                        ui.tags.li("Enable/disable autofix (keep enabled)"),
+                        ui.tags.li(
+                            "Auto-fix parameters (off by default: read its "
+                            "help before ticking it)"
+                        ),
                     ),
                     ui.tags.li(
                         ui.tags.strong("Click 'Create Scenario'"),
-                        " - this validates parameters and applies fixes",
+                        " - this builds the scenario (and applies Auto-fix "
+                        "when that box is ticked)",
                     ),
                     ui.tags.li(
                         ui.tags.strong("Review"),
@@ -1827,9 +1776,14 @@ def ecosim_server(
                 ),
                 ui.h6("Tips"),
                 ui.tags.ul(
-                    ui.tags.li("Always enable autofix for first runs"),
                     ui.tags.li(
-                        "Check how many fixes are applied - many fixes suggest model issues"
+                        "Leave Auto-fix off for a first run: with fishing "
+                        "unchanged, a balanced model should stay close to its "
+                        "starting biomass"
+                    ),
+                    ui.tags.li(
+                        "If you tick Auto-fix, compare with the run without "
+                        "it: it changes flows taken from the balance"
                     ),
                     ui.tags.li("Preview effort trajectory before running"),
                     ui.tags.li(
@@ -1864,13 +1818,14 @@ def ecosim_server(
                         f"{THRESHOLDS.crash_threshold:g} of its base biomass.",
                     ),
                     ui.tags.li(
-                        ui.tags.strong("Low biomass detected (groups recovered):"),
-                        " Some groups briefly dipped below threshold but bounced back. This is often okay - "
+                        ui.tags.strong("Low biomass detected (recovered):"),
+                        " Some groups dipped below the threshold and every one of them came back. This is often okay - "
                         "it's a transient adjustment rather than a real crash. Check biomass plots to confirm recovery.",
                     ),
                     ui.tags.li(
-                        ui.tags.strong("Population crash (groups did not recover):"),
-                        " Groups went to near-zero biomass and stayed there. This indicates a real problem - "
+                        ui.tags.strong("Population crash:"),
+                        " At least one group went to near-zero biomass and stayed there; the message counts "
+                        "those that came back. This indicates a real problem - "
                         "check your model parameters and Ecopath balance.",
                     ),
                 ),
@@ -1892,7 +1847,8 @@ def ecosim_server(
                     ),
                     ui.tags.li(
                         ui.tags.strong("Recovery:"),
-                        f" Whether groups bounced back (final biomass > {THRESHOLDS.recovery_threshold})",
+                        " Whether each of those groups ended the run above "
+                        f"{THRESHOLDS.recovery_threshold:.0%} of its baseline biomass",
                     ),
                 ),
                 ui.h6("Solver diagnostics"),
@@ -1961,9 +1917,10 @@ def ecosim_server(
                     ),
                     ui.tags.li(ui.tags.strong("If not recovered:"), " Check:"),
                     ui.tags.ul(
-                        ui.tags.li("Was autofix enabled? (Should be checked)"),
                         ui.tags.li(
-                            "How many fixes were applied? (Many fixes suggest model problems)"
+                            "Was Auto-fix ticked? It changes flows taken from "
+                            "the balance and can cause the drift itself: run "
+                            "again without it"
                         ),
                         ui.tags.li(
                             "Are any EE values > 1 in Ecopath? (Requires rebalancing)"
@@ -2102,7 +2059,11 @@ def ecosim_server(
                     ),
                 ),
                 ui.h6("Interpreting the Table"),
-                ui.p("The table shows catch by group for every 5 years. Use this to:"),
+                ui.p(
+                    "The table shows catch by group: every year of a run of up "
+                    f"to {EVERY_YEAR_UP_TO} years; of a longer run the first "
+                    "year, every fifth and the last. Use this to:"
+                ),
                 ui.tags.ul(
                     ui.tags.li("Identify which groups contribute most to total catch"),
                     ui.tags.li("See how catch composition changes over time"),
@@ -2442,6 +2403,9 @@ def ecosim_server(
             # The source key, computed once, also picks the route: an EwE key
             # only when the "ewe" source is selected and matches the model.
             switching_key = _current_switching_key()
+            # Only the balanced-model route needs them: a stored scenario is
+            # built from its source's own parameters.
+            stanza_tables = None
             if switching_key != BALANCED_SOURCE:
                 source = _matching_ewe_source()
                 # The database's own scenario, as EwE6 runs it: its Ecopath
@@ -2454,6 +2418,7 @@ def ecosim_server(
                 )
                 built_years = new_scenario.fishing.ForcedEffort.shape[0] // 12
             else:
+                stanza_tables = stanza_tables_for(model, _balanced_from())
                 new_scenario = scenario_from_balanced_model(
                     model,
                     groups,
@@ -2461,8 +2426,16 @@ def ecosim_server(
                     years=range(1, input.sim_years() + 1),
                     vulnerability=input.vulnerability(),
                     fast_group_rule=rule,
+                    stanzas=stanza_tables,
                 )
                 built_years = input.sim_years()
+            if age_structure_lost(stanza_tables, new_scenario):
+                notify_warning(
+                    "The multi-stanza age structure could not be set up: "
+                    "juveniles and adults run as separate groups in this "
+                    "scenario. The server log has the reason.",
+                    duration=12,
+                )
 
             # Prey switching: on the EwE route, record the source's own values
             # before any edit is applied; then write the edits. Untouched, the
@@ -2590,7 +2563,9 @@ def ecosim_server(
             ui.update_select("recruitment_group", choices=group_names)
 
             scenario_years.set(built_years)
-            notify_success("Scenario created successfully!")
+            notify_success(
+                f"Scenario created successfully!{age_structure_note(new_scenario)}"
+            )
 
         except Exception as e:
             logger.exception("Scenario creation failed")
@@ -2790,6 +2765,10 @@ def ecosim_server(
                     "prey_switching": output.switching_used,
                 }
             setattr(output, "applied_controls_metadata", controls_metadata)
+            # The verdict on a crash is made here, once, from the scenario
+            # that ran; the status card shows the same one.
+            verdict = crash_verdict(output, scen.params)
+            output.crash_verdict = verdict
 
             sim_output.set(output)
             sim_results.set(output)
@@ -2797,45 +2776,9 @@ def ecosim_server(
             for note in getattr(output, "notes", None) or []:
                 notify_warning(note, duration=12)
 
-            # Build informative crash message
-            if output.crash_year > 0:
-                # Get crashed group names
-                crashed_names = [scen.params.spname[i] for i in output.crashed_groups]
-
-                # Format group list
-                if len(crashed_names) <= 3:
-                    groups_str = ", ".join(crashed_names)
-                else:
-                    groups_str = f"{', '.join(crashed_names[:3])}, +{len(crashed_names) - 3} more"
-
-                # Check if groups recovered, relative to their baseline biomass:
-                # an absolute floor would exclude naturally small groups.
-                base = getattr(scen.params, "B_BaseRef", None)
-
-                def _recovered(i):
-                    end = output.end_state.Biomass[i]
-                    if base is not None and len(base) > i and base[i] > 0:
-                        return end > THRESHOLDS.recovery_threshold * base[i]
-                    return end > THRESHOLDS.crash_threshold
-
-                recovered = [
-                    name
-                    for i, name in zip(output.crashed_groups, crashed_names)
-                    if _recovered(i)
-                ]
-
-                if recovered:
-                    msg = f"Low biomass detected in year {output.crash_year} ({groups_str}). "
-                    msg += "Groups recovered - check plots for details."
-                    msg_type = "info"
-                else:
-                    msg = (
-                        f"Population crash at year {output.crash_year}: {groups_str}. "
-                    )
-                    msg += "Groups did not recover."
-                    msg_type = "warning"
-
-                if msg_type == "warning":
+            if verdict is not None:
+                level, msg = crash_message(verdict)
+                if level == "warning":
                     notify_warning(msg, duration=10)
                 else:
                     notify_info(msg, duration=10)
@@ -2971,42 +2914,19 @@ def ecosim_server(
             alert_class, icon_class, msg = build_task_status_alert(task_state)
             return ui.div(ui.tags.i(class_=icon_class), msg, class_=alert_class)
 
-        if output.crash_year > 0:
-            # Get crashed group names
-            crashed_names = (
-                [scen.params.spname[i] for i in output.crashed_groups]
-                if scen is not None
-                else []
-            )
-
-            # Format group list
-            if len(crashed_names) <= 3:
-                groups_str = ", ".join(crashed_names)
-            else:
-                groups_str = (
-                    f"{', '.join(crashed_names[:3])}, +{len(crashed_names) - 3} more"
-                )
-
-            # Check if groups recovered
-            recovered = [
-                name
-                for i, name in zip(output.crashed_groups, crashed_names)
-                if output.end_state.Biomass[i] > THRESHOLDS.recovery_threshold
-            ]
-
-            if recovered:
-                msg = f"Low biomass detected in year {output.crash_year} for: {groups_str}. "
-                msg += f"{len(recovered)}/{len(crashed_names)} group(s) recovered."
-                alert_class = "alert alert-info"
-                icon_class = "bi bi-info-circle me-2"
-            else:
-                msg = (
-                    f"Population crash at year {output.crash_year} for: {groups_str}. "
-                )
-                msg += "Groups did not recover."
+        # The verdict the run landed with; an output that did not come
+        # through _land_result is judged by the same rule.
+        verdict = getattr(output, "crash_verdict", None)
+        if verdict is None and scen is not None:
+            verdict = crash_verdict(output, scen.params)
+        if verdict is not None:
+            level, msg = crash_message(verdict)
+            if level == "warning":
                 alert_class = "alert alert-warning"
                 icon_class = "bi bi-exclamation-triangle me-2"
-
+            else:
+                alert_class = "alert alert-info"
+                icon_class = "bi bi-info-circle me-2"
             return ui.div(ui.tags.i(class_=icon_class), msg, class_=alert_class)
 
         return ui.div(
@@ -3241,17 +3161,9 @@ def ecosim_server(
 
         if output is None or scen is None:
             return None
-
-        # Create summary table
-        group_names = scen.params.spname[1 : scen.params.NUM_LIVING + 1]
-
-        catch_df = pd.DataFrame(
-            output.annual_Catch[:, 1 : scen.params.NUM_LIVING + 1], columns=group_names
+        return annual_catch_frame(
+            output.annual_Catch, scen.params.spname, scen.params.NUM_LIVING
         )
-        catch_df.insert(0, "Year", range(1, len(catch_df) + 1))
-
-        # Show every 5 years
-        return catch_df[catch_df["Year"] % 5 == 0]
 
     @render.ui
     def summary_cards():
