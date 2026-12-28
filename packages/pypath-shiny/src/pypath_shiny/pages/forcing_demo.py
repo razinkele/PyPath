@@ -27,6 +27,7 @@ from pypath_shiny.services.notifications import (
     notify_success,
     notify_warning,
 )
+from pypath_shiny.services.numeric_inputs import NumberField, first_problem
 from pypath_shiny.services.page_theme import apply_page_theme, page_is_dark
 
 
@@ -40,6 +41,29 @@ def _notify_legacy(message: str, type: str = "default", duration: int | None = N
         notify_success(message, duration=duration)
     else:
         notify_info(message, duration=duration)
+
+
+def forcing_inputs_problem(
+    pattern_type, *, amplitude, baseline, start, end, strength, group_idx
+) -> str | None:
+    """Why a forcing series cannot be generated from these field values, or None.
+
+    Only the fields of the chosen pattern count; the others are hidden.
+    """
+    fields = [NumberField("Group Index", group_idx, at_least=0, whole=True)]
+    if pattern_type == "seasonal":
+        fields += [
+            NumberField("Amplitude", amplitude),
+            NumberField("Baseline Value", baseline, above=0),
+        ]
+    elif pattern_type == "trend":
+        fields += [
+            NumberField("Start Value", start, above=0),
+            NumberField("End Value", end, above=0),
+        ]
+    elif pattern_type == "pulse":
+        fields.append(NumberField("Pulse Strength", strength))
+    return first_problem(fields)
 
 
 def forcing_demo_ui():
@@ -438,11 +462,24 @@ def forcing_demo_server(input: Inputs, output: Outputs, session: Session):
     @reactive.event(input.generate_forcing)
     def generate_forcing():
         """Generate forcing time series based on selected pattern."""
+        pattern_type = input.pattern_type()
+
+        # A cleared field gives None; an error here would end the session
+        problem = forcing_inputs_problem(
+            pattern_type,
+            amplitude=input.seasonal_amplitude(),
+            baseline=input.seasonal_baseline(),
+            start=input.trend_start(),
+            end=input.trend_end(),
+            strength=input.pulse_strength(),
+            group_idx=input.group_idx(),
+        )
+        if problem:
+            _notify_legacy(problem, type="warning", duration=6)
+            return
+
         # Generate years
         years = np.linspace(2000, 2020, 241)  # Monthly for 20 years
-
-        # Generate pattern
-        pattern_type = input.pattern_type()
 
         if pattern_type == "seasonal":
             amplitude = input.seasonal_amplitude()
@@ -477,7 +514,7 @@ def forcing_demo_server(input: Inputs, output: Outputs, session: Session):
         # Create forcing object
         forcing_type = input.forcing_type()
         mode = input.forcing_mode()
-        group_idx = input.group_idx()
+        group_idx = int(input.group_idx())
 
         if forcing_type == "biomass":
             forcing = create_biomass_forcing(

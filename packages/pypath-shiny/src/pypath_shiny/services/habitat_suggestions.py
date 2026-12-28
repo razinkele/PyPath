@@ -1,0 +1,47 @@
+"""What the Ecospace wizard says about its automatic habitat preferences."""
+
+import numpy as np
+
+# The value a preference has before anything is suggested or entered.
+DEFAULT_PREFERENCE = 0.5
+
+
+# The habitat types a suggestion is made for: sublittoral sediment and the
+# deep-sea bed (EUNIS). Depths say nothing about the others.
+SUGGESTED_HABITATS = ("A5", "A6")
+
+
+def auto_preference_note(prefs, habitat_types=None) -> str:
+    """One or two sentences on what "Auto-suggest" found.
+
+    A group it finds no depths for keeps the default, which is also what
+    "Manual" starts from: the table alone cannot tell the two apart. With
+    the area's ``habitat_types`` given, an area that has none of the types
+    a suggestion is made for is named as the reason nothing was suggested.
+    """
+    prefs = np.asarray(prefs, dtype=float)
+    n_groups = len(prefs)
+    suggested = int(np.any(prefs != DEFAULT_PREFERENCE, axis=1).sum())
+    if (
+        suggested == 0
+        and habitat_types is not None
+        and not any(str(h).startswith(SUGGESTED_HABITATS) for h in habitat_types)
+    ):
+        return (
+            "A suggestion is made for sublittoral sediment (EUNIS A5) and the "
+            "deep-sea bed (A6) only, and this area has neither, so every value "
+            f"is the default {DEFAULT_PREFERENCE}."
+        )
+    if suggested == 0:
+        return (
+            f"No suggestion could be made for any of the {n_groups} groups, so "
+            f"every value is the default {DEFAULT_PREFERENCE}. A suggestion needs "
+            "a group named as a species name the online lookup knows, and the "
+            "species-data libraries (pyworms, pyobis) installed."
+        )
+    note = f"Suggested for {suggested} of {n_groups} groups from their depth records"
+    rest = n_groups - suggested
+    if rest:
+        keeps = "keeps" if rest == 1 else "keep"
+        note += f"; the other {rest} {keeps} the default {DEFAULT_PREFERENCE}"
+    return note + "."

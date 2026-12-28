@@ -89,6 +89,8 @@ from .utils import (
     value_shading_styles,
 )
 from .validation import (
+    diet_sum_problems,
+    parse_group_types,
     validate_biomass,
     validate_ee,
     validate_model_parameters,
@@ -162,6 +164,59 @@ def ecopath_balance_task_alert(task_state: TaskState) -> tuple[str, str, str]:
             task_state.message or "Model balanced successfully!",
         )
     return ("", "", "")
+
+
+STALE_BALANCE_NOTE = (
+    "The results shown, and the model the other pages use, are from the last "
+    "successful balance."
+)
+
+
+def keeps_its_balance(loaded, attempt_for) -> bool:
+    """True when the last balance attempt was made for this very model.
+
+    The page holds one set of parameters at a time; a balance, or a failed
+    attempt, belongs to the parameters object it was made for.
+    """
+    return loaded is not None and loaded is attempt_for
+
+
+def balance_status_alert(model, task_state: TaskState) -> tuple[str, str, str]:
+    """Alert class, icon and message of the balance status card.
+
+    The last attempt comes first: a balance that failed is shown as failed
+    even when an earlier one succeeded, and the card then says that the
+    results on the page are the earlier ones.
+    """
+    if model is None:
+        alert_class, icon_class, message = ecopath_balance_task_alert(task_state)
+        if message:
+            return alert_class, icon_class, message
+        return (
+            "alert alert-info",
+            "bi bi-exclamation-circle me-2",
+            "Model not yet balanced. Enter parameters and click 'Balance Model'.",
+        )
+
+    if task_state.status is TaskStatus.ERROR:
+        alert_class, icon_class, message = ecopath_balance_task_alert(task_state)
+        return alert_class, icon_class, f"{message} {STALE_BALANCE_NOTE}"
+
+    # Check for issues - convert to int for display
+    ee_issues = int(np.sum((model.EE > 1) | (model.EE < 0)))
+    if ee_issues > 0:
+        return (
+            "alert alert-warning",
+            "bi bi-exclamation-triangle me-2",
+            f"Model balanced with warnings: {ee_issues} groups have EE outside [0,1]",
+        )
+
+    model_name = model.eco_name if model.eco_name else "Ecopath"
+    return (
+        "alert alert-success",
+        "bi bi-check-circle me-2",
+        f"Model '{model_name}' balanced successfully!",
+    )
 
 
 def living_and_dead_groups(model) -> tuple[List[str], np.ndarray]:
@@ -408,23 +463,19 @@ def collect_ecopath_validation_issues(
             )
 
     if hasattr(params_obj, "diet") and params_obj.diet is not None:
-        diet = params_obj.diet
-        if "Group" in diet.columns and len(diet.columns) > 1:
-            predator_cols = [c for c in diet.columns if c != "Group"]
-            sums = diet[predator_cols].fillna(0.0).sum(axis=0)
-            off = [c for c, s in sums.items() if abs(float(s) - 1.0) > 0.05]
-            if off:
-                issues.append(
-                    ValidationIssue(
-                        field="diet",
-                        message=(
-                            "Diet columns should sum near 1.0; check "
-                            + ", ".join(str(c) for c in off[:5])
-                        ),
-                        severity=ValidationSeverity.WARNING,
-                        section="Diet",
-                    )
+        off = diet_sum_problems(model_df, params_obj.diet)
+        if off:
+            issues.append(
+                ValidationIssue(
+                    field="diet",
+                    message=(
+                        "Diet columns do not sum to what their group's type "
+                        "calls for; check " + ", ".join(off[:5])
+                    ),
+                    severity=ValidationSeverity.WARNING,
+                    section="Diet",
                 )
+            )
 
     if not issues:
         issues.append(
@@ -483,7 +534,9 @@ def ecopath_ui():
                         ),
                         ui.input_text_area(
                             "group_types",
-                            "Group Types (one per line: 1=producer, 0=consumer, 2=detritus, 3=fleet)",
+                            "Group Types (one per line: 1=producer, 0=consumer, "
+                            "2=detritus, 3=fleet; between 0 and 1 = mixotroph, "
+                            "the share of its production that is primary)",
                             value="1\n0\n0\n0\n2\n3",
                             rows=6,
                         ),
@@ -747,6 +800,26 @@ def ecopath_server(
                 )
 
     @reactive.effect
+    def _forget_the_balance_of_another_model():
+        """A model that replaces a balanced one has no balance yet.
+
+        Without this the card went on saying that the earlier model "balanced
+        successfully", above that model's results. The balance stays when
+        the parameters now held are the ones the last attempt was made for
+        (a balance another page asked for sets both in one step).
+        """
+        if keeps_its_balance(params.get(), params_status.get("attempt_for")):
+            return
+        with reactive.isolate():
+            untouched = (
+                balanced_model.get() is None
+                and balance_task_state.get().status is TaskStatus.IDLE
+            )
+        if not untouched:
+            balanced_model.set(None)
+            balance_task_state.set(TaskState(run_id="ecopath-balance-idle"))
+
+    @reactive.effect
     @reactive.event(input.btn_create_params)
     def _create_params():
         """Create parameter template from group definitions."""
@@ -764,7 +837,7 @@ def ecopath_server(
                 )
                 return
 
-            types = [int(t) for t in types_str]
+            types = parse_group_types(types_str)
 
             # Create parameters
             new_params = create_rpath_params(names, types)
@@ -1573,6 +1646,7 @@ def ecopath_server(
 
     def _balance(p, run_id: str) -> None:
         """Balance ``p`` and publish the balanced model."""
+        params_status["attempt_for"] = p
         balance_task_state.set(new_running_task(run_id, "Validating model inputs"))
 
         try:
@@ -1767,40 +1841,10 @@ def ecopath_server(
     @render.ui
     def balance_status():
         """Show balance status."""
-        model = balanced_model.get()
-        task_state = balance_task_state.get()
-
-        if model is None:
-            alert_class, icon_class, message = ecopath_balance_task_alert(task_state)
-            if message:
-                return ui.div(
-                    ui.tags.i(class_=icon_class),
-                    message,
-                    class_=alert_class,
-                )
-            return ui.div(
-                ui.tags.i(class_="bi bi-exclamation-circle me-2"),
-                "Model not yet balanced. Enter parameters and click 'Balance Model'.",
-                class_="alert alert-info",
-            )
-
-        # Check for issues - convert to int for display
-        ee_issues = int(np.sum((model.EE > 1) | (model.EE < 0)))
-
-        if ee_issues > 0:
-            return ui.div(
-                ui.tags.i(class_="bi bi-exclamation-triangle me-2"),
-                f"Model balanced with warnings: {ee_issues} groups have EE outside [0,1]",
-                class_="alert alert-warning",
-            )
-
-        # Use model name or default
-        model_name = model.eco_name if model.eco_name else "Ecopath"
-        return ui.div(
-            ui.tags.i(class_="bi bi-check-circle me-2"),
-            f"Model '{model_name}' balanced successfully!",
-            class_="alert alert-success",
+        alert_class, icon_class, message = balance_status_alert(
+            balanced_model.get(), balance_task_state.get()
         )
+        return ui.div(ui.tags.i(class_=icon_class), message, class_=alert_class)
 
     @render.ui
     def model_results_table():

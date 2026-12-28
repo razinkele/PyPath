@@ -31,6 +31,11 @@ from pypath_shiny.components import empty_state  # noqa: E402
 from pypath_shiny.config import PARAM_RANGES, UI  # noqa: E402
 
 # Configuration imports
+from pypath_shiny.services.biodata_biomass import (  # noqa: E402
+    biomass_fields,
+    collect_biomass,
+    missing_biomass_note,
+)
 from pypath_shiny.services.cell_tables import (  # noqa: E402
     remarks_by_row,
     with_cell_tips,
@@ -1303,15 +1308,11 @@ Phytoplankton"""
             )
         )
 
-        for idx, row in df.iterrows():
-            sp_name = row["common_name"]
-            # Create safe input ID
-            input_id = f"biomass_{sp_name.replace(' ', '_').replace('-', '_').lower()}"
-
+        for input_id, label in biomass_fields(df):
             inputs.append(
                 ui.input_numeric(
                     input_id,
-                    sp_name,
+                    label,
                     value=1.0,
                     min=PARAM_RANGES.biomass_input_min,
                     step=PARAM_RANGES.biomass_input_step,
@@ -1344,26 +1345,11 @@ Phytoplankton"""
             return
 
         try:
-            # Collect biomass estimates from inputs
-            biomass_estimates = {}
-            for idx, row in df.iterrows():
-                sp_name = row["common_name"]
-                input_id = (
-                    f"biomass_{sp_name.replace(' ', '_').replace('-', '_').lower()}"
-                )
-                # biodata_to_rpath names groups by scientific_name by default,
-                # so biomass estimates must be keyed the same way.
-                group_key = row.get("scientific_name") or sp_name
-
-                # Get the input value
-                try:
-                    biomass_val = input[input_id]()
-                    if biomass_val is not None and biomass_val > 0:
-                        biomass_estimates[group_key] = biomass_val
-                except Exception as e:
-                    # If input doesn't exist or error, use default
-                    logger.debug("Failed to read biomass input for %s: %s", sp_name, e)
-                    biomass_estimates[group_key] = 1.0
+            # Biomass as entered, keyed by the group names biodata_to_rpath
+            # uses; a species with nothing usable is reported below.
+            biomass_estimates, missing = collect_biomass(
+                df, lambda input_id: input[input_id]()
+            )
 
             # A cleared numeric input yields None
             area_km2 = input.biodata_area()
@@ -1392,6 +1378,9 @@ Phytoplankton"""
                 type="message",
                 duration=3,
             )
+            note = missing_biomass_note(missing)
+            if note:
+                _notify_legacy(note, type="warning", duration=10)
 
         except Exception as e:
             _notify_legacy(f"Error creating model: {str(e)}", type="error", duration=5)

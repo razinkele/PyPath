@@ -41,7 +41,7 @@ def validate_group_types(
     True
     """
     types_array = np.array(types)
-    invalid_types = [t for t in types_array if t not in VALIDATION.valid_group_types]
+    invalid_types = [t for t in types_array if not _is_group_type(t)]
 
     if invalid_types:
         unique_invalid = list(set(invalid_types))
@@ -50,6 +50,8 @@ def validate_group_types(
             f"Valid group types are:\n"
             f"  0 = Consumer (fish, invertebrates)\n"
             f"  1 = Producer (phytoplankton, plants)\n"
+            f"  between 0 and 1 = Mixotroph (the share of its production "
+            f"that is primary)\n"
             f"  2 = Detritus (organic matter)\n"
             f"  3 = Fleet (fishing gear)\n\n"
             f"Please check your model definition."
@@ -57,6 +59,80 @@ def validate_group_types(
         return False, error_msg
 
     return True, None
+
+
+def _is_group_type(value) -> bool:
+    """A whole-number type code, or a mixotroph's share between 0 and 1.
+
+    Ecopath balances a mixotroph, and an EcoBase import produces such types.
+    """
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return False
+    return number in VALIDATION.valid_group_types or 0.0 < number < 1.0
+
+
+def parse_group_types(lines) -> list:
+    """Group types as typed, one per line: whole codes as int, a share as float.
+
+    Raises ValueError naming the first line that is neither a type code nor
+    a mixotroph's share between 0 and 1.
+    """
+    types = []
+    for number, text in enumerate(lines, start=1):
+        if not _is_group_type(text):
+            raise ValueError(
+                f"Group type on line {number} ({str(text)!r}) is not valid: use "
+                "0 (consumer), 1 (producer), 2 (detritus), 3 (fleet), or a "
+                "share between 0 and 1 for a mixotroph."
+            )
+        value = float(text)
+        types.append(int(value) if value == int(value) else value)
+    return types
+
+
+def _is_mixotroph(group_type) -> bool:
+    try:
+        return 0.0 < float(group_type) < 1.0
+    except (TypeError, ValueError):
+        return False
+
+
+def diet_sum_problems(
+    model_df: pd.DataFrame, diet: pd.DataFrame, tolerance: float = 0.05
+) -> List[str]:
+    """Predators whose diet column does not sum to what their type calls for.
+
+    A consumer's diet (import included) sums to 1 and a producer's to 0. A
+    mixotroph may give its whole diet (1: Ecopath scales it by the consumer
+    share) or the consumed share itself (1 - type). A column with no living
+    group behind it is not judged. Each entry reads ``name (sum, expected
+    ...)``.
+    """
+    if diet is None or "Group" not in diet.columns or len(diet.columns) < 2:
+        return []
+    if not {"Group", "Type"} <= set(model_df.columns):
+        return []
+    types = dict(zip(model_df["Group"].astype(str), model_df["Type"]))
+    problems = []
+    for column in diet.columns:
+        if column == "Group" or str(column) not in types:
+            continue
+        group_type = types[str(column)]
+        if _is_mixotroph(group_type):
+            expected = [1.0, 1.0 - float(group_type)]
+        elif group_type == 0:
+            expected = [1.0]
+        elif group_type == 1:
+            expected = [0.0]
+        else:
+            continue
+        total = float(pd.to_numeric(diet[column], errors="coerce").fillna(0.0).sum())
+        if all(abs(total - e) > tolerance for e in expected):
+            wanted = " or ".join(f"{e:g}" for e in expected)
+            problems.append(f"{column} ({total:.2f}, expected {wanted})")
+    return problems
 
 
 def validate_biomass(
@@ -151,9 +227,12 @@ def validate_pb(
         )
         return False, error_msg
 
-    # Use type-specific threshold: producers can have higher P/B
+    # Use type-specific threshold: producers can have higher P/B, and so can
+    # a mixotroph, part of whose production is primary
     max_pb_threshold = (
-        VALIDATION.max_pb_producer if group_type == 1 else VALIDATION.max_pb
+        VALIDATION.max_pb_producer
+        if group_type == 1 or _is_mixotroph(group_type)
+        else VALIDATION.max_pb
     )
 
     if np.any(pb_array > max_pb_threshold):
@@ -335,9 +414,15 @@ def get_quick_fix_for_issue(issue_message: str) -> str:
     elif "p/b" in msg_lower and ("negative" in msg_lower or "high" in msg_lower):
         return "Quick fix: Verify P/B time units. If per day, multiply by 365 to convert to per year"
     elif "invalid group types" in msg_lower:
-        return "Quick fix: Ensure Type column values are 0 (consumer), 1 (producer), 2 (detritus), or 3 (fleet)"
+        return (
+            "Quick fix: Ensure Type column values are 0 (consumer), 1 (producer), "
+            "2 (detritus), 3 (fleet), or a share between 0 and 1 (mixotroph)"
+        )
     elif "diet" in msg_lower:
-        return "Quick fix: Diet fractions should sum to 1.0 for each predator. Check spreadsheet totals"
+        return (
+            "Quick fix: A consumer's diet fractions should sum to 1.0 and a "
+            "producer's to 0. Check spreadsheet totals"
+        )
 
     return ""
 

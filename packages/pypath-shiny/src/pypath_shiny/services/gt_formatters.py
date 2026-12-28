@@ -20,8 +20,18 @@ logger = logging.getLogger(__name__)
 
 # Numeric columns that hold category codes, not measurements: the Ecopath group
 # type (0 consumer, 1 producer, 2 detritus, 3 fleet) is stored as a float, but
-# "1.000" in a table reads as a quantity.
+# "1.000" in a table reads as a quantity. A mixotroph's type is the share of
+# its production that is primary (0.5): that one is shown as it is, since
+# rounded to a whole number it would read as a consumer or a producer.
 _CODE_COLUMNS = ("Type",)
+
+
+def _code_text(value) -> str:
+    """A category code as text: "1" for 1.0, "0.5" for a share, "" if missing."""
+    if value is None or pd.isna(value):
+        return ""
+    number = float(value)
+    return str(int(number)) if number == int(number) else f"{number:g}"
 
 
 def _numeric_cols(df: pd.DataFrame, include=("float64", "float32")) -> list:
@@ -31,14 +41,14 @@ def _numeric_cols(df: pd.DataFrame, include=("float64", "float32")) -> list:
 
 
 def _fmt_codes(gt: GT, df: pd.DataFrame) -> GT:
-    """Show numeric category-code columns as whole numbers."""
+    """Show numeric category-code columns as codes, not as measurements."""
     codes = [
         c
         for c in _CODE_COLUMNS
         if c in df.columns and pd.api.types.is_numeric_dtype(df[c])
     ]
     if codes:
-        gt = gt.fmt_integer(columns=codes)
+        gt = gt.fmt(_code_text, columns=codes)
     return gt
 
 
