@@ -11,8 +11,11 @@ Steps:
 """
 
 import logging
+import math
 
+import numpy as np
 from shiny import Inputs, Outputs, Session, reactive, render, ui
+from shiny.types import SilentException
 from shiny_deckgl import CARTO_DARK, MapWidget
 
 from pypath_shiny.services.cell_tables import as_cell_table
@@ -22,7 +25,8 @@ from pypath_shiny.services.deckgl_maps import (
     polygon_area_km2,
     study_area_layers,
 )
-from pypath_shiny.services.habitat_suggestions import auto_preference_note
+from pypath_shiny.services.habitat_suggestions import auto_preset_note
+from pypath_shiny.services.io_tasks import blocking_task, task_outcome
 from pypath_shiny.services.notifications import (
     notify_error,
     notify_info,
@@ -32,7 +36,6 @@ from pypath_shiny.services.notifications import (
 from pypath_shiny.services.tasks import (
     TaskState,
     TaskStatus,
-    apply_if_latest,
     finish_task,
     new_running_task,
     update_task_progress,
@@ -46,6 +49,18 @@ from pypath_shiny.services.validation import (
     ValidationSeverity,
     sort_issues,
     summarize_issues,
+)
+from pypath_shiny.services.wizard_jobs import (
+    StageBoard,
+    area_data_is_current,
+    download_area_data,
+    grid_request,
+    lookup_can_be_retried,
+    made_for_area,
+    suggest_group_preferences,
+    suggestion_for,
+    suggestion_key,
+    suggestion_state,
 )
 
 logger = logging.getLogger(__name__)
@@ -275,16 +290,38 @@ def ecospace_wizard_ui():
     )
 
 
+def regular_grid_shape(bounds, cell_size_km: float) -> tuple[int, int]:
+    """Columns and rows of a regular grid of ``cell_size_km`` cells over a box
+    of longitude and latitude ``(west, south, east, north)``; at least two
+    each way.
+
+    A degree of latitude is 111 km, a degree of longitude 111 km x the
+    cosine of the box's middle latitude (64 km at 55 N): the scale of
+    pypath's regular grid, so the cells are as wide on the map as in the
+    run.
+    """
+    west, south, east, north = bounds
+    km_east_west = 111.0 * math.cos(math.radians(0.5 * (south + north)))
+    nx = max(2, int((east - west) * km_east_west / cell_size_km))
+    ny = max(2, int((north - south) * 111.0 / cell_size_km))
+    return nx, ny
+
+
+def _shared_model(shared_data):
+    """The model in ``shared_data.params`` (a reactive.Value), or None."""
+    if shared_data is None or not hasattr(shared_data, "params"):
+        return None
+    val = shared_data.params
+    return val() if callable(val) else val
+
+
 def shared_group_names(shared_data, default_n=5):
     """Group names from ``shared_data.params`` (a reactive.Value) with a fallback.
 
     The stored object may be an RpathParams (``.model`` DataFrame) or a balanced
     Rpath (``.Group`` array). Must be called inside a reactive context.
     """
-    p = None
-    if shared_data is not None and hasattr(shared_data, "params"):
-        val = shared_data.params
-        p = val() if callable(val) else val
+    p = _shared_model(shared_data)
     if p is not None:
         df = getattr(p, "model", None)
         if df is not None and hasattr(df, "columns") and "Group" in df.columns:
@@ -292,6 +329,29 @@ def shared_group_names(shared_data, default_n=5):
         if hasattr(p, "Group"):
             return [str(g) for g in p.Group]
     return [f"Group {i + 1}" for i in range(default_n)]
+
+
+def shared_living_groups(shared_data, default_n=5):
+    """For each of ``shared_group_names``: whether it is a living group.
+
+    Detritus (type 2) and a fleet (type 3) are not, and nothing is looked up
+    online for them. A name whose type is not known counts as living, so it
+    is looked up as every name was before. Must be called inside a reactive
+    context.
+    """
+    names = shared_group_names(shared_data, default_n)
+    p = _shared_model(shared_data)
+    types = None
+    if p is not None:
+        df = getattr(p, "model", None)
+        if df is not None and hasattr(df, "columns") and "Group" in df.columns:
+            types = df["Type"] if "Type" in df.columns else None
+        elif hasattr(p, "Group"):
+            types = getattr(p, "type", None)
+    if types is None or len(types) != len(names):
+        return [True] * len(names)
+    numbers = np.asarray(types, dtype=float)
+    return [not bool(number >= 2) for number in numbers]
 
 
 def wizard_environmental_drivers(depth=None, salinity=None):
@@ -484,76 +544,138 @@ def ecospace_wizard_server(
         if current > 1:
             wizard_step.set(current - 1)
 
+    # One grid for one study area and one choice of cells. What is downloaded
+    # (habitats, depth) and loaded (salinity) is laid on the grid's patches,
+    # so it lives and goes with the grid it was made for.
+    grid_made_for = {"request": None}
+
+    def _forget_area_data(note: str = "") -> None:
+        """Drop what was put on a grid that is no longer the page's."""
+        had_data = (
+            habitat_types_arr.get() is not None or depth_per_patch.get() is not None
+        )
+        habitat_gdf.set(None)
+        habitat_types_arr.set(None)
+        depth_per_patch.set(None)
+        salinity_layer.set(None)
+        # a download under way lands by itself (and is refused: another grid)
+        if had_data and download_task_state.get().status is not TaskStatus.RUNNING:
+            download_status.set(note)
+            download_task_state.set(TaskState(run_id="wizard-download-idle"))
+
+    def _build_grid(poly, grid_type: str, cell_size_km: float):
+        """A grid of the chosen cells over the study area."""
+        from pypath.spatial.ecospace_params import EcospaceGrid
+        from shapely.geometry import shape
+
+        polygon = shape(poly)
+        bounds = polygon.bounds  # (minx, miny, maxx, maxy)
+
+        nx, ny = regular_grid_shape(bounds, cell_size_km)
+
+        grid = None
+        if grid_type == "hexagonal":
+            # Tessellate the drawn polygon with hexagons of the chosen size
+            try:
+                import geopandas as gpd
+
+                from pypath_shiny.pages.ecospace import (
+                    create_hexagonal_grid_in_boundary,
+                )
+
+                boundary_gdf = gpd.GeoDataFrame(
+                    [{"geometry": polygon}], crs="EPSG:4326"
+                )
+                grid = create_hexagonal_grid_in_boundary(
+                    boundary_gdf, hexagon_size_km=cell_size_km
+                )
+            except Exception as e:
+                logger.warning(
+                    "Hexagonal grid failed (%s); falling back to a regular grid",
+                    e,
+                )
+                grid = None
+
+        if grid is None:
+            grid = EcospaceGrid.from_regular_grid(
+                bounds=(bounds[0], bounds[1], bounds[2], bounds[3]),
+                nx=nx,
+                ny=ny,
+            )
+            grid_type = "regular"
+        logger.info("Created %s grid: %d patches", grid_type, grid.n_patches)
+        return grid
+
+    def _ensure_grid():
+        """The grid for the area and cells now on the page; made if need be.
+
+        None without a study area. The grid already there is kept when it
+        was made for the same area and cells, so stepping back and forth
+        replaces nothing.
+        """
+        poly = drawn_polygon.get()
+        if poly is None:
+            return None
+        grid_type = input.wizard_grid_type()
+        cell_size_km = input.wizard_cell_size()
+        request = grid_request(poly, grid_type, cell_size_km)
+        grid = ecospace_grid.get()
+        if grid is not None and grid_made_for["request"] == request:
+            return grid
+        grid = _build_grid(poly, grid_type, cell_size_km)
+        replaced = ecospace_grid.get() is not None
+        ecospace_grid.set(grid)
+        grid_made_for["request"] = request
+        if replaced:
+            _forget_area_data(
+                "The grid was made again for other cells or another area: "
+                "download the data for it."
+            )
+        return grid
+
     @reactive.effect
     @reactive.event(input.wizard_next)
     def _create_grid_on_step3():
-        """Create grid when advancing from Step 2 to Step 3."""
+        """Make the grid when advancing from Step 2 to Step 3."""
         if wizard_step.get() != 3:
             return
-        poly = drawn_polygon.get()
-        if poly is None:
-            return
-
         try:
-            from pypath.spatial.ecospace_params import EcospaceGrid
-            from shapely.geometry import shape
-
-            polygon = shape(poly)
-            bounds = polygon.bounds  # (minx, miny, maxx, maxy)
-            cell_size_km = input.wizard_cell_size()
-            grid_type = input.wizard_grid_type()
-
-            # Convert cell size from km to approximate degrees (1 deg lat ~ 111 km)
-            cell_deg = cell_size_km / 111.0
-            nx = max(2, int((bounds[2] - bounds[0]) / cell_deg))
-            ny = max(2, int((bounds[3] - bounds[1]) / cell_deg))
-
-            grid = None
-            if grid_type == "hexagonal":
-                # Tessellate the drawn polygon with hexagons of the chosen size
-                try:
-                    import geopandas as gpd
-
-                    from pypath_shiny.pages.ecospace import (
-                        create_hexagonal_grid_in_boundary,
-                    )
-
-                    boundary_gdf = gpd.GeoDataFrame(
-                        [{"geometry": polygon}], crs="EPSG:4326"
-                    )
-                    grid = create_hexagonal_grid_in_boundary(
-                        boundary_gdf, hexagon_size_km=cell_size_km
-                    )
-                except Exception as e:
-                    logger.warning(
-                        "Hexagonal grid failed (%s); falling back to a regular grid",
-                        e,
-                    )
-                    grid = None
-
-            if grid is None:
-                grid = EcospaceGrid.from_regular_grid(
-                    bounds=(bounds[0], bounds[1], bounds[2], bounds[3]),
-                    nx=nx,
-                    ny=ny,
-                )
-                grid_type = "regular"
-
-            ecospace_grid.set(grid)
-            logger.info(
-                "Created %s grid: %d patches",
-                grid_type,
-                grid.n_patches,
-            )
+            _ensure_grid()
         except Exception as e:
             logger.error("Grid creation failed: %s", e)
+
+    @reactive.effect
+    def _forget_the_grid_of_another_area():
+        """A study area redrawn, removed or loaded from a draft: its
+        predecessor's grid, and what was put on it, are not this area's."""
+        poly = drawn_polygon.get()
+        with reactive.isolate():
+            request = grid_made_for["request"]
+            if request is None or made_for_area(request, poly):
+                return
+            ecospace_grid.set(None)
+            grid_made_for["request"] = None
+            _forget_area_data(
+                "The study area changed: download the data for the new one."
+            )
+
+    # The two EMODnet downloads of step 3 wait for another server. They run
+    # on a worker thread (services.io_tasks), so the other sessions are
+    # served meanwhile; ``_land_download`` puts the result on the page.
+    download_task = blocking_task(download_area_data)
+    download_board = {"board": None}
 
     @reactive.effect
     @reactive.event(input.wizard_download)
     def _download_data():
         """Download EMODnet habitats and bathymetry."""
-        grid = ecospace_grid.get()
         poly = drawn_polygon.get()
+        try:
+            # the grid for what is on the page now, not one made for other cells
+            grid = _ensure_grid()
+        except Exception as e:
+            logger.error("Grid creation failed: %s", e)
+            grid = None
         if grid is None or poly is None:
             msg = "Please draw a polygon and configure the grid first."
             download_status.set(msg)
@@ -566,88 +688,79 @@ def ecospace_wizard_server(
                 )
             )
             return
+        if download_task.status() == "running":
+            notify_warning("The data are already being downloaded.")
+            return
 
         run_id = f"wizard-download-{input.wizard_download()}"
         download_task_state.set(new_running_task(run_id, "Preparing EMODnet requests"))
+        download_status.set("")
+        board = StageBoard()
+        download_board["board"] = board
+        download_task.invoke(poly, grid, board)
 
-        def _update_latest(updater):
-            download_task_state.set(
-                apply_if_latest(
-                    download_task_state.get(), run_id=run_id, updater=updater
+    @reactive.effect
+    def _show_download_stage():
+        """While a download runs, show which of its two parts it is at."""
+        if download_task.status() != "running":
+            return
+        reactive.invalidate_later(0.5)
+        with reactive.isolate():
+            state = download_task_state.get()
+            board = download_board["board"]
+            if state.status is not TaskStatus.RUNNING or board is None:
+                return
+            message, progress = board.read()
+            if message and (message, progress) != (state.message, state.progress):
+                download_task_state.set(
+                    update_task_progress(state, message=message, progress=progress)
                 )
-            )
 
-        try:
-            from pypath.io.marine_data import (
-                EMODnetBathymetryClient,
-                EMODnetHabitatsClient,
-                MarineDataCache,
-            )
-            from shapely.geometry import shape
-
-            polygon = shape(poly)
-            bbox = polygon.bounds  # (minx, miny, maxx, maxy)
-
-            download_status.set("Downloading habitats...")
-            _update_latest(
-                lambda s: update_task_progress(
-                    s,
-                    message="Downloading habitats",
-                    progress=20.0,
+    @reactive.effect
+    def _land_download():
+        """Put a finished download on the page."""
+        outcome = task_outcome(download_task)
+        if outcome is None:
+            return
+        with reactive.isolate():
+            state = download_task_state.get()
+            if state.status is not TaskStatus.RUNNING:
+                return  # cancelled meanwhile
+            kind, value = outcome
+            if kind == "success" and not area_data_is_current(
+                value, drawn_polygon.get(), ecospace_grid.get()
+            ):
+                kind = "error"
+                value = (
+                    "the study area or the grid changed while the data were "
+                    "downloading; download them again"
                 )
-            )
-            cache = MarineDataCache()
-
-            # Fetch habitats
-            hab_client = EMODnetHabitatsClient(cache=cache)
-            gdf = hab_client.fetch_euseamap(bbox=bbox)
-            habitat_gdf.set(gdf)
-
-            # Rasterize habitats onto grid
-            hab_map = hab_client.rasterize_habitats(gdf, grid)
-            habitat_types_arr.set(hab_map)
-
-            download_status.set("Downloading bathymetry...")
-            _update_latest(
-                lambda s: update_task_progress(
-                    s,
-                    message="Downloading bathymetry",
-                    progress=65.0,
+            if kind == "error":
+                err = f"Download failed: {value}"
+                download_status.set(err)
+                download_task_state.set(
+                    finish_task(
+                        state, success=False, message="Download failed", error=err
+                    )
                 )
-            )
+                logger.error("Download failed: %s", value)
+                return
 
-            # Fetch depth
-            bathy_client = EMODnetBathymetryClient(cache=cache)
-            raster, transform = bathy_client.fetch_depth(bbox=bbox)
-            depth = bathy_client.sample_to_grid(raster, transform, grid)
-            depth_per_patch.set(depth)
-
+            habitat_gdf.set(value.habitats)
+            habitat_types_arr.set(value.habitat_types)
+            depth_per_patch.set(value.depth)
             done = (
-                f"Done! {len(gdf)} habitat features, "
-                f"depth range: {depth.min():.0f}m to {depth.max():.0f}m"
+                f"Done! {len(value.habitats)} habitat features, "
+                f"depth range: {value.depth.min():.0f}m to {value.depth.max():.0f}m"
             )
             download_status.set(done)
-            _update_latest(
-                lambda s, msg=done: finish_task(s, success=True, message=msg)
-            )
+            download_task_state.set(finish_task(state, success=True, message=done))
             logger.info(
                 "Download complete: %d habitats, depth range %.0f-%.0f",
-                len(gdf),
-                depth.min(),
-                depth.max(),
+                len(value.habitats),
+                value.depth.min(),
+                value.depth.max(),
             )
-        except Exception as e:
-            err = f"Download failed: {e}"
-            download_status.set(err)
-            _update_latest(
-                lambda s, msg=err: finish_task(
-                    s,
-                    success=False,
-                    message="Download failed",
-                    error=msg,
-                )
-            )
-            logger.error("Download failed: %s", e)
 
     @reactive.effect
     @reactive.event(input.wizard_salinity_file)
@@ -708,6 +821,9 @@ def ecospace_wizard_server(
         """Cancel the download operation."""
         task_state = download_task_state.get()
         if task_state.status == TaskStatus.RUNNING:
+            # A download under way cannot be interrupted: the page stops
+            # waiting for it, and what it brings is dropped.
+            download_task.cancel()
             download_task_state.set(
                 finish_task(
                     task_state,
@@ -727,8 +843,6 @@ def ecospace_wizard_server(
                 "No habitat data yet. Complete Step 3 first.",
                 class_="text-muted",
             )
-
-        import numpy as np
 
         unique_types = sorted(set(hab))
         items = []
@@ -757,7 +871,6 @@ def ecospace_wizard_server(
 
             return None
 
-        import numpy as np
         import pandas as pd
 
         unique_types = sorted(set(hab))
@@ -778,6 +891,81 @@ def ecospace_wizard_server(
             rows.append(row)
         return pd.DataFrame(rows)
 
+    # "Auto-suggest" looks every group up online, a few seconds each. The
+    # lookups run on a worker thread; until they end the table holds the
+    # defaults, and the model is not created from those.
+    suggest_task = blocking_task(suggest_group_preferences)
+    suggested = reactive.value(None)  # (key, matrix) of the last finished lookups
+    # (key, reason, whether another try may help) of lookups that broke
+    suggest_failed = reactive.value(None)
+    suggest_launch = {"key": None}
+
+    def _preset() -> str:
+        """The chosen preset; "none" while step 5 has never been shown."""
+        try:
+            return input.wizard_preset()
+        except SilentException:  # the select is not on the page yet
+            return "none"
+
+    @reactive.calc
+    def _suggestion_wanted():
+        """What automatic preferences the page wants now: their key, or None."""
+        hab = habitat_types_arr.get()
+        if hab is None or _preset() != "auto":
+            return None
+        return suggestion_key(
+            shared_group_names(shared_data),
+            sorted(set(hab)),
+            shared_living_groups(shared_data),
+        )
+
+    @reactive.calc
+    def _suggestion_state() -> str:
+        """Where the automatic preferences the page wants stand."""
+        return suggestion_state(
+            _suggestion_wanted(), suggested.get(), suggest_failed.get()
+        )
+
+    @reactive.calc
+    def _suggestion_pending() -> bool:
+        """Whether automatic preferences are wanted and have not come yet."""
+        return _suggestion_state() == "pending"
+
+    @reactive.effect
+    def _start_suggestion():
+        """Look the groups up when "Auto-suggest" is chosen for them."""
+        key = _suggestion_wanted()
+        if key is None:
+            return
+        with reactive.isolate():
+            if suggestion_for(suggested.get(), key) is not None:
+                return
+            if suggest_task.status() == "running":
+                if suggest_launch["key"] == key:
+                    return
+                # for other groups or habitats: not waited for any longer
+                suggest_task.cancel()
+            suggest_launch["key"] = key
+            suggest_failed.set(None)  # a new try
+            suggest_task.invoke(*key)
+
+    @reactive.effect
+    def _land_suggestion():
+        """Take the preferences the lookups gave."""
+        outcome = task_outcome(suggest_task)
+        if outcome is None:
+            return
+        with reactive.isolate():
+            kind, value = outcome
+            key = suggest_launch["key"]
+            if kind == "error":
+                # not kept as an answer: the lookups can be tried again
+                logger.error("Automatic preferences failed: %s", value)
+                notify_error(f"The automatic preferences failed: {value}")
+                suggest_failed.set((key, str(value), lookup_can_be_retried(value)))
+                return
+            suggested.set((key, value))
+
     @reactive.calc
     def _preference_prefs():
         """Preference matrix for the current habitat types and preset.
@@ -789,7 +977,6 @@ def ecospace_wizard_server(
         if hab is None:
             return None, None, None
 
-        import numpy as np
         from pypath.io.marine_data import HabitatPreferenceBuilder
 
         habitat_types = sorted(set(hab))
@@ -797,14 +984,21 @@ def ecospace_wizard_server(
 
         builder = HabitatPreferenceBuilder()
         preset = input.wizard_preset()
+        # Default moderate preferences
+        prefs = np.ones((len(group_names), len(habitat_types))) * 0.5
 
         if preset == "auto":
-            prefs = builder.suggest_preferences(group_names, habitat_types)
+            # the looked-up preferences once they are here (_start_suggestion)
+            found = suggestion_for(
+                suggested.get(),
+                suggestion_key(
+                    group_names, habitat_types, shared_living_groups(shared_data)
+                ),
+            )
+            if found is not None:
+                prefs = found
         elif preset != "none":
             prefs = builder.apply_preset(len(group_names), habitat_types, preset)
-        else:
-            # Default moderate preferences
-            prefs = np.ones((len(group_names), len(habitat_types))) * 0.5
         return prefs, group_names, habitat_types
 
     @reactive.effect
@@ -839,7 +1033,14 @@ def ecospace_wizard_server(
             ),
             (
                 ui.p(
-                    auto_preference_note(prefs, habitat_types),
+                    auto_preset_note(
+                        _suggestion_state(),
+                        prefs,
+                        habitat_types,
+                        failure=(suggest_failed.get() or (None, "", True))[1],
+                        retry=(suggest_failed.get() or (None, "", True))[2],
+                        living=shared_living_groups(shared_data),
+                    ),
                     class_="text-muted small",
                 )
                 if input.wizard_preset() == "auto"
@@ -987,9 +1188,16 @@ def ecospace_wizard_server(
         if grid is None or hab is None:
             logger.warning("Cannot create model: missing grid or habitat data")
             return
+        if _suggestion_pending():
+            _notify_legacy(
+                "The automatic habitat preferences are still being looked up. "
+                "Wait for them on step 5, or choose another preset there.",
+                type="warning",
+                duration=8,
+            )
+            return
 
         try:
-            import numpy as np
             from pypath.io.marine_data import HabitatPreferenceBuilder
             from pypath.spatial.ecospace_params import EcospaceParams
 
@@ -1053,21 +1261,46 @@ def ecospace_wizard_server(
                 duration=8,
             )
 
+    def _kept(name: str, default):
+        """What was last chosen for an input of a step that is drawn again.
+
+        The wizard draws one step at a time, so a step's inputs are made
+        anew whenever one returns to it; made with their defaults, they
+        would undo what was chosen. Read without a dependency: the step is
+        not drawn again when the input changes.
+        """
+        try:
+            with reactive.isolate():
+                value = input[name]()
+        except SilentException:  # the step has never been shown
+            return default
+        return default if value is None else value
+
     @render.ui
     def wizard_step_content():
         step = wizard_step.get()
         if step == 1:
             return None  # the study-area map is in the page layout
         elif step == 2:
-            return _step2_configure_grid_ui()
+            return _step2_configure_grid_ui(
+                grid_type=_kept("wizard_grid_type", DEFAULT_GRID_TYPE),
+                cell_size=_kept("wizard_cell_size", DEFAULT_CELL_SIZE_KM),
+            )
         elif step == 3:
             return _step3_download_data_ui()
         elif step == 4:
             return _step4_review_habitats_ui()
         elif step == 5:
-            return _step5_assign_preferences_ui()
+            return _step5_assign_preferences_ui(
+                preset=_kept("wizard_preset", DEFAULT_PRESET)
+            )
         elif step == 6:
-            return _step6_set_dispersal_ui()
+            return _step6_set_dispersal_ui(
+                dispersal_default=_kept(
+                    "wizard_dispersal_default", DEFAULT_DISPERSAL_RATE
+                ),
+                gravity=_kept("wizard_gravity", DEFAULT_GRAVITY),
+            )
         elif step == 7:
             return _step7_review_launch_ui()
         return ui.p("Unknown step")
@@ -1092,17 +1325,28 @@ def _step1_select_area_ui():
     )
 
 
-def _step2_configure_grid_ui():
+# What a step's inputs show the first time; afterwards, what was last chosen
+# (the server's ``_kept``).
+DEFAULT_GRID_TYPE = "regular"
+DEFAULT_CELL_SIZE_KM = 5
+DEFAULT_PRESET = "none"
+DEFAULT_DISPERSAL_RATE = 10.0
+DEFAULT_GRAVITY = 0.3
+
+
+def _step2_configure_grid_ui(
+    grid_type: str = DEFAULT_GRID_TYPE, cell_size: float = DEFAULT_CELL_SIZE_KM
+):
     return ui.card(
         ui.card_header("Step 2: Configure Grid"),
         ui.input_radio_buttons(
             "wizard_grid_type",
             "Grid Type",
             choices={"regular": "Regular Rectangular", "hexagonal": "Hexagonal"},
-            selected="regular",
+            selected=grid_type,
         ),
         ui.input_numeric(
-            "wizard_cell_size", "Cell Size (km)", value=5, min=0.5, max=100
+            "wizard_cell_size", "Cell Size (km)", value=cell_size, min=0.5, max=100
         ),
     )
 
@@ -1137,7 +1381,7 @@ def _step4_review_habitats_ui():
     )
 
 
-def _step5_assign_preferences_ui():
+def _step5_assign_preferences_ui(preset: str = DEFAULT_PRESET):
     return ui.card(
         ui.card_header("Step 5: Assign Habitat Preferences"),
         ui.input_select(
@@ -1150,12 +1394,16 @@ def _step5_assign_preferences_ui():
                 "benthic": "Benthic",
                 "auto": "Auto-suggest (biodata)",
             },
+            selected=preset,
         ),
         ui.output_ui("wizard_preference_editor"),
     )
 
 
-def _step6_set_dispersal_ui():
+def _step6_set_dispersal_ui(
+    dispersal_default: float = DEFAULT_DISPERSAL_RATE,
+    gravity: float = DEFAULT_GRAVITY,
+):
     return ui.card(
         ui.card_header("Step 6: Set Dispersal Parameters"),
         ui.input_slider(
@@ -1163,7 +1411,7 @@ def _step6_set_dispersal_ui():
             "Default Dispersal Rate (per year)",
             min=0.0,
             max=100.0,
-            value=10.0,
+            value=dispersal_default,
             step=0.5,
         ),
         ui.input_slider(
@@ -1171,7 +1419,7 @@ def _step6_set_dispersal_ui():
             "Gravity Strength",
             min=0.0,
             max=1.0,
-            value=0.3,
+            value=gravity,
             step=0.05,
         ),
         ui.output_ui("wizard_dispersal_table"),

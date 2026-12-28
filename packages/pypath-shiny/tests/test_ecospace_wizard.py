@@ -222,3 +222,33 @@ def test_wizard_dispersal_is_labelled_as_a_rate_per_year():
     assert "Dispersal Rate (per year)" in str(ecospace_wizard._step6_set_dispersal_ui())
     source = Path(ecospace_wizard.__file__).read_text(encoding="utf-8")
     assert "km\\u00b2/month" not in source and "km²/month" not in source
+
+
+# --- the regular grid's cells are as wide as they are asked to be ---
+
+
+def test_a_regular_grid_has_cells_of_the_size_asked_for_both_ways():
+    """Two degrees each way around 55 N are 127 km by 222 km. "5 km" was
+    divided by 111 for longitude too, which made 44 columns of 2.9 km."""
+    import math
+
+    from pypath_shiny.pages.ecospace_wizard import regular_grid_shape
+
+    nx, ny = regular_grid_shape((20.0, 54.0, 22.0, 56.0), 5.0)
+
+    assert (nx, ny) == (25, 44)
+    width_km = 2.0 / nx * 111.0 * math.cos(math.radians(55.0))
+    height_km = 2.0 / ny * 111.0
+    assert abs(width_km - 5.0) < 0.1 and abs(height_km - 5.0) < 0.1
+
+
+def test_on_the_equator_a_square_box_has_as_many_columns_as_rows():
+    from pypath_shiny.pages.ecospace_wizard import regular_grid_shape
+
+    assert regular_grid_shape((0.0, -1.0, 2.0, 1.0), 10.0) == (22, 22)
+
+
+def test_a_small_box_still_gets_two_cells_each_way():
+    from pypath_shiny.pages.ecospace_wizard import regular_grid_shape
+
+    assert regular_grid_shape((21.0, 55.0, 21.01, 55.01), 5.0) == (2, 2)

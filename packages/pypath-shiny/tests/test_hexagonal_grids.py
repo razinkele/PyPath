@@ -5,6 +5,8 @@ Tests the create_hexagonal_grid_in_boundary function which generates
 regular hexagonal grids within boundary polygons.
 """
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -556,3 +558,90 @@ class TestIntegrationWithEcospaceGrid:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+class TestGeometryInKilometres:
+    """What a run measures with: each border's length and each neighbour's
+    distance. The hexagons are built in metres; their borders were then
+    measured in degrees x 111 on the longitude-latitude copy, and their
+    distances taken from longitude-latitude centroids x 111. At 55 N that
+    made an east-west neighbour of 5 km hexagons 15 km away instead of 8.66
+    and a slanting border 7.9 km long instead of 5.
+    """
+
+    #: the hexagon's side in km (also its radius) and the box it tiles
+    CASES = {
+        "5 km": (5.0, (20.0, 54.6, 21.0, 55.4)),
+        "1 km": (1.0, (20.0, 55.0, 20.2, 55.1)),
+    }
+
+    @pytest.fixture(scope="class", params=list(CASES))
+    def case(self, request):
+        from shapely.geometry import box
+
+        side, bounds = self.CASES[request.param]
+        boundary = gpd.GeoDataFrame([{"geometry": box(*bounds)}], crs="EPSG:4326")
+        grid = create_hexagonal_grid_in_boundary(
+            boundary, hexagon_size_km=side, auto_scale=False
+        )
+        # neighbour pairs of hexagons the boundary did not clip
+        whole = grid.patch_areas > 0.999 * grid.patch_areas.max()
+        pairs = [(i, j) for (i, j) in grid.edge_lengths if whole[i] and whole[j]]
+        assert len(pairs) > 50
+        rows, cols = (np.array(side_of_pair) for side_of_pair in zip(*pairs))
+        return SimpleNamespace(
+            grid=grid, side=side, apart=side * np.sqrt(3.0), rows=rows, cols=cols
+        )
+
+    def test_every_border_of_a_whole_hexagon_is_one_side_long(self, case):
+        borders = np.array(
+            [case.grid.edge_lengths[(i, j)] for i, j in zip(case.rows, case.cols)]
+        )
+
+        np.testing.assert_allclose(borders, case.side, rtol=0.01)
+
+    def test_every_neighbour_is_as_far_as_the_hexagons_are_apart(self, case):
+        from pypath.spatial.dispersal import _edge_distances
+
+        np.testing.assert_allclose(
+            _edge_distances(case.grid, case.rows, case.cols), case.apart, rtol=0.01
+        )
+
+    def test_the_grid_knows_its_centroids_in_km(self, case):
+        plane = case.grid.centroid_km
+
+        assert plane is not None
+        assert plane.shape == (case.grid.n_patches, 2)
+        apart = np.linalg.norm(plane[case.rows] - plane[case.cols], axis=1)
+        np.testing.assert_allclose(apart, case.apart, rtol=0.01)
+
+    def test_fishing_and_connectivity_measure_the_same_distances(self, case):
+        from pypath.spatial.connectivity import calculate_patch_distances
+        from pypath.spatial.fishing import _distance_points
+
+        np.testing.assert_allclose(
+            calculate_patch_distances(case.grid)[case.rows, case.cols],
+            case.apart,
+            rtol=0.01,
+        )
+        points, km_per_unit = _distance_points(case.grid)
+        by_port = (
+            np.linalg.norm(points[case.rows] - points[case.cols], axis=1) * km_per_unit
+        )
+        np.testing.assert_allclose(by_port, case.apart, rtol=0.01)
+
+    def test_no_neighbours_share_a_border_of_no_length(self, case):
+        """A clipped hexagon's border is shorter than a side, never nothing."""
+        borders = np.array(list(case.grid.edge_lengths.values()))
+
+        assert borders.min() > 0
+        assert borders.max() <= case.side * 1.01
+
+    def test_the_map_still_has_longitude_and_latitude(self, case):
+        west, south, east, north = self.CASES[
+            next(name for name, (side, _) in self.CASES.items() if side == case.side)
+        ][1]
+        lon, lat = case.grid.patch_centroids[:, 0], case.grid.patch_centroids[:, 1]
+
+        assert west <= lon.min() and lon.max() <= east
+        assert south <= lat.min() and lat.max() <= north

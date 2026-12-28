@@ -37,7 +37,12 @@ except Exception:
 from shiny import App, Inputs, Outputs, Session, reactive, ui
 from shiny_deckgl import head_includes
 
-# Get logger
+from pypath_shiny.logger import configure_logging
+
+# A server imports this module and never calls main(), so what the pages,
+# the services and the library log gets its handler here, before the pages
+# are imported. main() adds the log file.
+configure_logging(to_file=False)
 logger = logging.getLogger("pypath_app")
 
 # App directory for static assets
@@ -656,9 +661,7 @@ def main():
 
     import uvicorn
 
-    from pypath_shiny.logger import configure_logging
-
-    configure_logging()
+    configure_logging()  # as on import, and with the log file
 
     # Disable reload in production; enable only in development
     # reload=True causes all active clients to disconnect on code changes
