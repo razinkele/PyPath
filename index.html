@@ -857,7 +857,7 @@
   <span class="md-ellipsis">
     
   
-    Autofix & Crash Repair
+    Autofix & Crash Diagnosis
   
 
     
@@ -1294,22 +1294,23 @@ micromamba<span class="w"> </span>activate<span class="w"> </span>pypath
 <a href="installation/">Installation</a> lists them, with the web app and installing
 from source.</p>
 <h2 id="quick-example">Quick Example<a class="headerlink" href="#quick-example" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_rpath_params</span><span class="p">,</span> <span class="n">rpath</span><span class="p">,</span> <span class="n">rsim_scenario</span><span class="p">,</span> <span class="n">rsim_run</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath</span><span class="w"> </span><span class="kn">import</span> <span class="n">rpath</span><span class="p">,</span> <span class="n">rsim_run</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pypath.examples</span><span class="w"> </span><span class="kn">import</span> <span class="n">example_ecosim_scenario</span><span class="p">,</span> <span class="n">load_example_model</span>
 
-<span class="c1"># Create a simple 3-group model</span>
-<span class="n">params</span> <span class="o">=</span> <span class="n">create_rpath_params</span><span class="p">(</span>
-    <span class="n">groups</span><span class="o">=</span><span class="p">[</span><span class="s2">"Phytoplankton"</span><span class="p">,</span> <span class="s2">"Zooplankton"</span><span class="p">,</span> <span class="s2">"Detritus"</span><span class="p">],</span>
-    <span class="n">types</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span>
-<span class="p">)</span>
-<span class="c1"># Set biomass, PB, QB, diet matrix...</span>
+<span class="c1"># One of the models shipped with PyPath: the Central Baltic Sea, 22 groups</span>
+<span class="n">params</span> <span class="o">=</span> <span class="n">load_example_model</span><span class="p">(</span><span class="s2">"Central_Baltic"</span><span class="p">)</span>
 
-<span class="c1"># Balance the model</span>
+<span class="c1"># Balance it (Ecopath)</span>
 <span class="n">model</span> <span class="o">=</span> <span class="n">rpath</span><span class="p">(</span><span class="n">params</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">summary</span><span class="p">())</span>
 
-<span class="c1"># Run 50-year dynamic simulation (AB method matches Rpath)</span>
-<span class="n">scenario</span> <span class="o">=</span> <span class="n">rsim_scenario</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">params</span><span class="p">,</span> <span class="n">years</span><span class="o">=</span><span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">51</span><span class="p">))</span>
-<span class="n">output</span> <span class="o">=</span> <span class="n">rsim_run</span><span class="p">(</span><span class="n">scenario</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"AB"</span><span class="p">)</span>
+<span class="c1"># Run 50 years with the example's own Ecosim settings (Ecosim)</span>
+<span class="n">scenario</span> <span class="o">=</span> <span class="n">example_ecosim_scenario</span><span class="p">(</span><span class="s2">"Central_Baltic"</span><span class="p">,</span> <span class="n">years</span><span class="o">=</span><span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">51</span><span class="p">))</span>
+<span class="n">output</span> <span class="o">=</span> <span class="n">rsim_run</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">output</span><span class="o">.</span><span class="n">annual_Biomass</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>  <span class="c1"># the last year's mean biomass per group</span>
 </code></pre></div>
+<p><a href="getting-started/">Getting Started</a> builds a model of your own from
+scratch.</p>
 <h2 id="recent-developments">Recent developments<a class="headerlink" href="#recent-developments" title="Permanent link">&para;</a></h2>
 <p>The current release is listed on <a href="https://anaconda.org/razinka/pypath-ewe">anaconda.org</a>.
 Since 1.0, PyPath has gained:</p>
@@ -1323,12 +1324,14 @@ Since 1.0, PyPath has gained:</p>
 </ul>
 <p>See <a href="whats-new/">What's new since 1.0</a> for the full summary.</p>
 <h3 id="loading-ewe-database-models">Loading EwE Database Models<a class="headerlink" href="#loading-ewe-database-models" title="Permanent link">&para;</a></h3>
+<!-- not run: needs an EwE database of your own -->
+
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath.io.ewemdb</span><span class="w"> </span><span class="kn">import</span> <span class="n">ecosim_scenario_from_ewemdb</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pypath</span><span class="w"> </span><span class="kn">import</span> <span class="n">rsim_run</span>
 
-<span class="c1"># Load a complete scenario with all EwE settings</span>
-<span class="n">scenario</span> <span class="o">=</span> <span class="n">ecosim_scenario_from_ewemdb</span><span class="p">(</span><span class="s2">"model.eweaccdb"</span><span class="p">,</span> <span class="n">scenario</span><span class="o">=</span><span class="mi">16</span><span class="p">)</span>
-<span class="n">output</span> <span class="o">=</span> <span class="n">rsim_run</span><span class="p">(</span><span class="n">scenario</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"AB"</span><span class="p">)</span>
+<span class="c1"># Load a complete scenario with all EwE settings, by its number or name</span>
+<span class="n">scenario</span> <span class="o">=</span> <span class="n">ecosim_scenario_from_ewemdb</span><span class="p">(</span><span class="s2">"model.eweaccdb"</span><span class="p">,</span> <span class="n">scenario</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">output</span> <span class="o">=</span> <span class="n">rsim_run</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>  <span class="c1"># RK4, as EwE 6 integrates</span>
 </code></pre></div>
 <h2 id="key-features">Key Features<a class="headerlink" href="#key-features" title="Permanent link">&para;</a></h2>
 <table>
@@ -1349,7 +1352,7 @@ Since 1.0, PyPath has gained:</p>
 </tr>
 <tr>
 <td><strong>Ecospace</strong></td>
-<td>Spatially-explicit modeling on regular, hexagonal, irregular and SHYFEM mesh grids, with EwE's movement and habitat rules and water transport</td>
+<td>Spatially-explicit modeling on regular grids, grids of polygons read from a GIS file (irregular cells, or the hexagons the app draws) and SHYFEM meshes, with EwE's movement and habitat rules and water transport</td>
 </tr>
 <tr>
 <td><strong>IBM</strong></td>
@@ -1357,15 +1360,15 @@ Since 1.0, PyPath has gained:</p>
 </tr>
 <tr>
 <td><strong>Autofix</strong></td>
-<td>Automatic crash diagnostics and parameter repair for simulation stability</td>
+<td>Crash diagnostics for a model and its scenario, and a parameter repair to try with care (its <a href="guides/autofix/">guide</a> says what it changes)</td>
 </tr>
 <tr>
-<td><strong>State-Variable Forcing</strong></td>
-<td>Data assimilation and prescribed scenarios</td>
+<td><strong>Forcing</strong></td>
+<td>Biomass, mortality, recruitment, search rate, migration and prey availability prescribed by month (<code>adjust_forcing</code>)</td>
 </tr>
 <tr>
-<td><strong>Diet Rewiring</strong></td>
-<td>Adaptive foraging and prey switching</td>
+<td><strong>Prey switching</strong></td>
+<td>EwE's switching power per predator (<code>SwitchPower</code>)</td>
 </tr>
 <tr>
 <td><strong>Optimization</strong></td>
@@ -1412,13 +1415,12 @@ functional response, including:</p>
 <li><strong>HandleSelf/ScrambleSelf suite pooling</strong> — competition among predators
   sharing the same prey or handling time</li>
 <li><strong>HandleSwitch exponent</strong> — prey switching (predators target abundant prey)</li>
-<li><strong>Adams-Bashforth 2-step integration</strong> — matches Rpath's AB2 with 1-month
-  RK4 warmup</li>
+<li><strong>Adams-Bashforth 2-step integration</strong> — follows Rpath's <code>Adams_run</code></li>
 <li><strong>Dynamic foraging time</strong> — Rpath Ftime formula with 0.1 floor and 2.0 cap</li>
 <li><strong>Fast equilibrium</strong> — NoIntegrate groups track dynamic equilibrium via
   <code>biomeq = TotGain / (TotLoss / B)</code> with SORWT=0.5 smoothing</li>
-<li><strong>Environmental forcing</strong> — ForcedPrey, PP_forcing, and ForcedBio arrays
-  propagated through the simulation loop</li>
+<li><strong>Forcing</strong> — the ForcedPrey, ForcedSearch, ForcedMort and ForcedBio arrays
+  act in every month of the run</li>
 </ul>
 <h2 id="packages">Packages<a class="headerlink" href="#packages" title="Permanent link">&para;</a></h2>
 <p>This library is part of the PyPath monorepo:</p>

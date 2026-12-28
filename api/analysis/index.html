@@ -1143,7 +1143,7 @@
   <span class="md-ellipsis">
     
   
-    Autofix & Crash Repair
+    Autofix & Crash Diagnosis
   
 
     
@@ -1881,12 +1881,13 @@
     <span class="n">make_spatial_management_evaluator</span><span class="p">,</span>
 <span class="p">)</span>
 
+<span class="c1"># base_scenario: an Ecosim scenario built for the thirty years or more;</span>
+<span class="c1"># ecospace: the EcospaceParams of its grid</span>
 <span class="n">evaluator</span> <span class="o">=</span> <span class="n">make_spatial_management_evaluator</span><span class="p">(</span><span class="n">base_scenario</span><span class="p">,</span> <span class="n">ecospace</span><span class="p">,</span> <span class="n">years</span><span class="o">=</span><span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">31</span><span class="p">))</span>
 <span class="n">optimizer</span> <span class="o">=</span> <span class="n">ScenarioOptimizer</span><span class="p">(</span>
     <span class="n">objectives</span><span class="o">=</span><span class="p">[</span>
-        <span class="n">ObjectiveSpec</span><span class="p">(</span><span class="s2">"catch_total"</span><span class="p">,</span> <span class="n">weight</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">goal</span><span class="o">=</span><span class="s2">"maximize"</span><span class="p">),</span>
-        <span class="n">ObjectiveSpec</span><span class="p">(</span><span class="s2">"mean_biomass"</span><span class="p">,</span> <span class="n">weight</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span> <span class="n">goal</span><span class="o">=</span><span class="s2">"maximize"</span><span class="p">),</span>
-        <span class="n">ObjectiveSpec</span><span class="p">(</span><span class="s2">"collapse_risk"</span><span class="p">,</span> <span class="n">weight</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span> <span class="n">goal</span><span class="o">=</span><span class="s2">"minimize"</span><span class="p">,</span> <span class="n">max_value</span><span class="o">=</span><span class="mf">0.25</span><span class="p">),</span>
+        <span class="n">ObjectiveSpec</span><span class="p">(</span><span class="s2">"mean_biomass"</span><span class="p">,</span> <span class="n">weight</span><span class="o">=</span><span class="mf">0.7</span><span class="p">,</span> <span class="n">goal</span><span class="o">=</span><span class="s2">"maximize"</span><span class="p">),</span>
+        <span class="n">ObjectiveSpec</span><span class="p">(</span><span class="s2">"collapse_risk"</span><span class="p">,</span> <span class="n">weight</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span> <span class="n">goal</span><span class="o">=</span><span class="s2">"minimize"</span><span class="p">,</span> <span class="n">max_value</span><span class="o">=</span><span class="mf">0.25</span><span class="p">),</span>
     <span class="p">],</span>
     <span class="n">evaluator</span><span class="o">=</span><span class="n">evaluator</span><span class="p">,</span>
 <span class="p">)</span>

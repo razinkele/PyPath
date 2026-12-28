@@ -6833,7 +6833,7 @@
   <span class="md-ellipsis">
     
   
-    Autofix & Crash Repair
+    Autofix & Crash Diagnosis
   
 
     
@@ -17762,11 +17762,11 @@ arena theory. Key entry points:</p>
 <tbody>
 <tr>
 <td><code>"RK4"</code></td>
-<td>4th-order Runge-Kutta. Stable, self-starting. Good for short runs.</td>
+<td>4th-order Runge-Kutta, the default: the method of EwE 6 and one of Rpath's two.</td>
 </tr>
 <tr>
 <td><code>"AB"</code></td>
-<td>Adams-Bashforth 2-step (matches Rpath). Uses 1 month RK4 warmup then AB2: <code>B_{n+1} = B_n + dt/2 * (3*f_n - f_{n-1})</code>. Includes dynamic fast equilibrium for NoIntegrate groups and Rpath-style biomass bounds. Recommended for calibration and comparison with EwE/Rpath.</td>
+<td>Adams-Bashforth 2-step, Rpath's other method: <code>B_{n+1} = B_n + dt/2 * (3*f_n - f_{n-1})</code>, with Rpath's biomass bounds and its fast equilibrium for NoIntegrate groups. For comparing with an Rpath run made with <code>method = "AB"</code>.</td>
 </tr>
 <tr>
 <td><code>"lsoda"</code>, <code>"dop853"</code>, <code>"radau"</code>, <code>"bdf"</code></td>
@@ -79884,8 +79884,8 @@ using WoRMS batch endpoints or caching.</p>
 - <code>resolve_worms_taxonomy()</code> — Fetch and store WoRMS records
 - <code>sync_taxonomy_with_rpath()</code> — Sync TaxonomyLinkage with RpathParams</p>
 <h2 id="size-distribution-system-phase-1b3">Size Distribution System (Phase 1B.3)<a class="headerlink" href="#size-distribution-system-phase-1b3" title="Permanent link">&para;</a></h2>
-<p>Population size structure and age-size conversions for age-structured
-modeling and Individual-Based Model (IBM) frameworks.</p>
+<p>Population size structure and age-size conversions. These classes stand
+alone: the multi-stanza code and the IBM do not use them.</p>
 
 
 <div class="doc doc-object doc-module">
@@ -83584,9 +83584,9 @@ a full population model should include mortality and recruitment dynamics.</p>
 - <code>age_at_size_class()</code> — Estimate mean age from size interval
 - <code>estimate_psd_from_vb()</code> — Generate theoretical PSD from VBGF parameters</p>
 <h2 id="fleet-discard-dynamics-phase-1b4">Fleet &amp; Discard Dynamics (Phase 1B.4)<a class="headerlink" href="#fleet-discard-dynamics-phase-1b4" title="Permanent link">&para;</a></h2>
-<p>Dynamic fishing fleet management with gear types, catchability, effort
-allocation, and discard routing to multiple fates. Highest complexity
-Phase 1B module with integration to Ecosim fishing mortality.</p>
+<p>Data classes for fleets: gear types, catchability, effort allocation and
+the routing of discards to their fates. They stand alone: Ecopath and Ecosim
+take a model's fleets from <code>RpathParams</code>, not from these classes.</p>
 
 
 <div class="doc doc-object doc-module">
@@ -87783,8 +87783,9 @@ calibrated to specific fleet characteristics or regional data.</p>
 - <code>estimate_fuel_cost()</code> — Fuel cost calculation (stub)</p>
 <h2 id="nutrient-cycling-system-phase-1b5">Nutrient Cycling System (Phase 1B.5)<a class="headerlink" href="#nutrient-cycling-system-phase-1b5" title="Permanent link">&para;</a></h2>
 <p>Ecosystem-level nutrient cycling (N, P, C) with excretion, uptake kinetics,
-and stoichiometric relationships. Implements Monod saturation for producer
-nutrient limitation.</p>
+and stoichiometric relationships, with Monod saturation of a producer's
+uptake. These classes stand alone: Ecosim's nutrient limitation does not
+read them.</p>
 
 
 <div class="doc doc-object doc-module">
@@ -91874,12 +91875,13 @@ Empirical calibration may be required for specific systems.</p>
 - <code>NutrientUptake</code> — Producer kinetics (half-saturation, max rate)
 - <code>NutrientCycle</code> — Ecosystem-level cycling with mass balance</p>
 <p><strong>Key Functions:</strong>
-- <code>uptake_rate_monod()</code> — Monod saturation function for producer uptake
+- <code>NutrientUptake.calculate_uptake()</code> — Monod saturation of a producer's uptake
 - <code>validate_nutrient_cycle()</code> — Consistency checks across groups
 - <code>estimate_excretion_from_pb()</code> — Heuristic excretion estimation from P/B</p>
 <h2 id="enhanced-landings-system-phase-1b6">Enhanced Landings System (Phase 1B.6)<a class="headerlink" href="#enhanced-landings-system-phase-1b6" title="Permanent link">&para;</a></h2>
 <p>Catch and landings tracking with temporal (seasonal) distribution, landing
-types, and aggregation. Interfaces with dynamic Ecosim monthly dispatch.</p>
+types, and aggregation. These classes stand alone: an Ecosim run does not
+read them.</p>
 
 
 <div class="doc doc-object doc-module">
@@ -95581,7 +95583,7 @@ optional; if omitted, matches all records.</p>
 <p><strong>Key Functions:</strong>
 - <code>estimate_seasonality_from_records()</code> — Infer monthly patterns from data
 - <code>aggregate_landings()</code> — Flexible aggregation (by group, year, type, season)
-- <code>dispatch_to_monthly_steps()</code> — Convert annual landings to monthly for Ecosim</p>
+- <code>validate_landings()</code> — Consistency checks of a set of records</p>
 <h2 id="sensitivity-analysis">Sensitivity Analysis<a class="headerlink" href="#sensitivity-analysis" title="Permanent link">&para;</a></h2>
 <p>Morris OAT screening and Sobol variance-based sensitivity analysis.</p>
 

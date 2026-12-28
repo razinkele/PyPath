@@ -3268,7 +3268,7 @@
   <span class="md-ellipsis">
     
   
-    Autofix & Crash Repair
+    Autofix & Crash Diagnosis
   
 
     
@@ -6127,8 +6127,13 @@ respond to spatially varying habitat and environmental conditions.</p>
 </tr>
 <tr>
 <td><strong>Spatial policy controls</strong></td>
-<td><code>rsim_run_spatial(..., mpa=..., spatial_fishing=..., environmental_drivers=...)</code></td>
-<td>Marine protected area closures, fleet redistribution, and habitat/environment forcing</td>
+<td><code>rsim_run_spatial(..., mpa=..., spatial_fishing=...)</code></td>
+<td>Marine protected area closures and fleet redistribution</td>
+</tr>
+<tr>
+<td><strong>Habitat from the environment</strong></td>
+<td><code>capacity_from_layers()</code>, <code>MonthlyCapacity.from_layers()</code></td>
+<td>A habitat capacity map, or one per month, from environmental layers and response functions</td>
 </tr>
 </tbody>
 </table>
@@ -24087,7 +24092,11 @@ Default: same as optimal_min (triangular response)</p>
 
 </div><h2 id="environmental-drivers">Environmental Drivers<a class="headerlink" href="#environmental-drivers" title="Permanent link">&para;</a></h2>
 <p>Spatially and temporally varying environmental layers (temperature,
-salinity, depth) that influence growth, metabolism, and movement.</p>
+salinity, depth). A run does not read them itself: <code>rsim_run_spatial</code> takes
+<code>environmental_drivers</code> and does not evaluate it. Make a habitat capacity
+from the layers with <code>capacity_from_layers</code> (one map) or
+<code>MonthlyCapacity.from_layers</code> (a map per month); see the
+<a href="../../examples/spatial/#step-5-a-map-that-is-not-uniform">spatial example</a>.</p>
 
 
 <div class="doc doc-object doc-module">

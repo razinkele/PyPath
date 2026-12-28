@@ -2014,7 +2014,7 @@
   <span class="md-ellipsis">
     
   
-    Autofix & Crash Repair
+    Autofix & Crash Diagnosis
   
 
     
@@ -6518,9 +6518,11 @@ format (<code>.eweaccdb</code> / <code>.ewemdb</code>).</p>
 <li><code>read_ewemdb_table()</code> — read any raw table from the database</li>
 <li><code>list_ewemdb_tables()</code> — list all tables in an EwE database</li>
 <li><code>get_ewemdb_metadata()</code> — retrieve model metadata</li>
-<li><code>ecosim_scenario_from_ewemdb()</code> — load a complete Ecosim scenario with
-  vulnerability overrides, foraging time adjustments, forced biomass,
-  fishing effort, and environmental forcing from a specific EwE scenario ID</li>
+<li><code>ecosim_scenario_from_ewemdb()</code> — load an Ecosim scenario with its
+  vulnerability overrides, foraging time adjustments, effort shapes and
+  environmental forcing from a specific EwE scenario ID, and with the driver
+  series of a time-series dataset (forced biomass, effort, fishing mortality)
+  when <code>timeseries_dataset</code> names one</li>
 </ul>
 <p>See the <a href="../../examples/ewe-database/">EwE Database Loading example</a> for
 a complete walkthrough.</p>
@@ -16157,9 +16159,10 @@ None reads every series.</p>
     </div>
 
 </div><h3 id="ewe-database-export">EwE Database Export<a class="headerlink" href="#ewe-database-export" title="Permanent link">&para;</a></h3>
-<p>Export PyPath models back to native EwE 6.6+ format. Exported databases
-use the correct EwE 6.6+ schema (column names, table names, integer enum
-fields) and load directly in the EwE desktop application.</p>
+<p>Export PyPath models back to native EwE 6.6+ format. An exported Access
+database uses the EwE 6.6+ schema (column names, table names, integer enum
+fields), for the EwE desktop application to open. The CSV bundle holds the
+same tables as CSV files in a ZIP; it is not a database.</p>
 <ul>
 <li><code>write_ewemdb(params, path)</code> — Auto-detects best backend</li>
 <li><code>write_ewemdb(params, path, backend="access")</code> — Force Access (.eweaccdb)</li>
@@ -16199,6 +16202,8 @@ fields) and load directly in the EwE desktop application.</p>
 </tr>
 </tbody>
 </table>
+<p>Without the driver, <code>auto</code> writes the CSV bundle under the name it was
+given, whatever the extension.</p>
 <p><strong>Example:</strong></p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath.io.ewe_writer</span><span class="w"> </span><span class="kn">import</span> <span class="n">write_ewemdb</span>
 

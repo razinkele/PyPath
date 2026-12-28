@@ -27,7 +27,7 @@
     
     
       
-        <title>Autofix & Crash Repair - PyPath EwE Documentation</title>
+        <title>Autofix & Crash Diagnosis - PyPath EwE Documentation</title>
       
     
     
@@ -80,7 +80,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#autofix-diagnosing-and-repairing-ecosim-crashes" class="md-skip">
+        <a href="#autofix-diagnosing-ecosim-crashes-and-what-the-repair-changes" class="md-skip">
           Skip to content
         </a>
       
@@ -116,7 +116,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Autofix & Crash Repair
+              Autofix & Crash Diagnosis
             
           </span>
         </div>
@@ -727,7 +727,7 @@
   <span class="md-ellipsis">
     
   
-    Autofix & Crash Repair
+    Autofix & Crash Diagnosis
   
 
     
@@ -745,7 +745,7 @@
   <span class="md-ellipsis">
     
   
-    Autofix & Crash Repair
+    Autofix & Crash Diagnosis
   
 
     
@@ -769,17 +769,6 @@
       Table of contents
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#when-to-use-autofix" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        When to Use Autofix
-      
-    </span>
-  </a>
-  
-</li>
       
         <li class="md-nav__item">
   <a href="#diagnosing-crash-causes" class="md-nav__link">
@@ -815,39 +804,11 @@
   
 </li>
         
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#automatic-parameter-repair" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Automatic Parameter Repair
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Automatic Parameter Repair">
-      <ul class="md-nav__list">
-        
           <li class="md-nav__item">
-  <a href="#what-gets-fixed" class="md-nav__link">
+  <a href="#recommendations" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What Gets Fixed
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#aggressive-mode" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Aggressive Mode
+        Recommendations
       
     </span>
   </a>
@@ -860,10 +821,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#complete-workflow" class="md-nav__link">
+  <a href="#what-the-repair-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Complete Workflow
+        What the Repair Changes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#diagnosis-and-repair-in-one-call" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Diagnosis and Repair in One Call
       
     </span>
   </a>
@@ -1181,17 +1153,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#when-to-use-autofix" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        When to Use Autofix
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#diagnosing-crash-causes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1225,39 +1186,11 @@
   
 </li>
         
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#automatic-parameter-repair" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Automatic Parameter Repair
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Automatic Parameter Repair">
-      <ul class="md-nav__list">
-        
           <li class="md-nav__item">
-  <a href="#what-gets-fixed" class="md-nav__link">
+  <a href="#recommendations" class="md-nav__link">
     <span class="md-ellipsis">
       
-        What Gets Fixed
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#aggressive-mode" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Aggressive Mode
+        Recommendations
       
     </span>
   </a>
@@ -1270,10 +1203,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#complete-workflow" class="md-nav__link">
+  <a href="#what-the-repair-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Complete Workflow
+        What the Repair Changes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#diagnosis-and-repair-in-one-call" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Diagnosis and Repair in One Call
       
     </span>
   </a>
@@ -1311,25 +1255,42 @@
   
 
 
-<h1 id="autofix-diagnosing-and-repairing-ecosim-crashes">Autofix: Diagnosing and Repairing Ecosim Crashes<a class="headerlink" href="#autofix-diagnosing-and-repairing-ecosim-crashes" title="Permanent link">&para;</a></h1>
-<p>When Ecosim simulations produce crashes (groups going to zero) or
-explosions (biomass growing unrealistically), the <code>autofix</code> module helps
-identify root causes and automatically apply parameter corrections.</p>
-<h2 id="when-to-use-autofix">When to Use Autofix<a class="headerlink" href="#when-to-use-autofix" title="Permanent link">&para;</a></h2>
-<ul>
-<li>Groups crashing to zero during simulation</li>
-<li>Biomass exploding beyond realistic bounds</li>
-<li>Models imported from EwE databases that behave differently than expected</li>
-<li>New models that are balanced but dynamically unstable</li>
-</ul>
+<h1 id="autofix-diagnosing-ecosim-crashes-and-what-the-repair-changes">Autofix: Diagnosing Ecosim Crashes, and What the Repair Changes<a class="headerlink" href="#autofix-diagnosing-ecosim-crashes-and-what-the-repair-changes" title="Permanent link">&para;</a></h1>
+<p>When an Ecosim run crashes (groups going to zero) or explodes (biomass
+growing without bound), the <code>autofix</code> module looks for the usual causes in
+the balanced model and the scenario's parameters. It can also change the
+parameters. This page describes both, and what the change does to a run.</p>
+<div class="admonition warning">
+<p class="admonition-title">The repair breaks a healthy model</p>
+<p><code>autofix_parameters</code> caps <code>QQ</code> at 3. <code>QQ</code> holds each feeding link's flow
+at balance (t/km2 per year), so the cap takes away most of the food on
+every link that carries more than 3, and the scenario leaves the balance
+it was built from. The three example models shipped with PyPath stay
+within 1 % of their start for ten years when left alone. After the
+repair, every living group of two of them, and more than half of the
+third's, end the ten years below half their start (see
+<a href="#what-the-repair-changes">What the repair changes</a>). Use the diagnosis
+freely; treat the repair as an experiment, and compare the run with the
+one before it.</p>
+</div>
 <h2 id="diagnosing-crash-causes">Diagnosing Crash Causes<a class="headerlink" href="#diagnosing-crash-causes" title="Permanent link">&para;</a></h2>
-<p><code>diagnose_crash_causes</code> inspects the balanced Ecopath model and Ecosim
-parameters to identify potential sources of instability:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath.core.autofix</span><span class="w"> </span><span class="kn">import</span> <span class="n">diagnose_crash_causes</span>
+<p><code>diagnose_crash_causes</code> inspects the balanced Ecopath model and the Ecosim
+parameters:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath</span><span class="w"> </span><span class="kn">import</span> <span class="n">rpath</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pypath.core.autofix</span><span class="w"> </span><span class="kn">import</span> <span class="n">diagnose_crash_causes</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pypath.examples</span><span class="w"> </span><span class="kn">import</span> <span class="n">example_ecosim_scenario</span><span class="p">,</span> <span class="n">load_example_model</span>
 
-<span class="n">report</span> <span class="o">=</span> <span class="n">diagnose_crash_causes</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">scenario</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">rpath</span><span class="p">(</span><span class="n">load_example_model</span><span class="p">(</span><span class="s2">"Central_Baltic"</span><span class="p">))</span>
+<span class="n">scenario</span> <span class="o">=</span> <span class="n">example_ecosim_scenario</span><span class="p">(</span><span class="s2">"Central_Baltic"</span><span class="p">,</span> <span class="n">years</span><span class="o">=</span><span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">11</span><span class="p">))</span>
+
+<span class="n">diagnosis</span> <span class="o">=</span> <span class="n">diagnose_crash_causes</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">scenario</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">kind</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"critical"</span><span class="p">,</span> <span class="s2">"warnings"</span><span class="p">,</span> <span class="s2">"recommendations"</span><span class="p">):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">diagnosis</span><span class="p">[</span><span class="n">kind</span><span class="p">]))</span>
+<span class="k">for</span> <span class="n">issue</span> <span class="ow">in</span> <span class="n">diagnosis</span><span class="p">[</span><span class="s2">"critical"</span><span class="p">]</span> <span class="o">+</span> <span class="n">diagnosis</span><span class="p">[</span><span class="s2">"warnings"</span><span class="p">]:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">issue</span><span class="p">[</span><span class="s2">"type"</span><span class="p">],</span> <span class="s2">"-"</span><span class="p">,</span> <span class="n">issue</span><span class="p">[</span><span class="s2">"message"</span><span class="p">],</span> <span class="s2">"-"</span><span class="p">,</span> <span class="n">issue</span><span class="p">[</span><span class="s2">"fix"</span><span class="p">])</span>
 </code></pre></div>
-<p>The report contains two lists:</p>
+<p>The report has three lists. A group in it is numbered as in Ecosim: 1 is the
+model's first group.</p>
 <h3 id="critical-issues">Critical Issues<a class="headerlink" href="#critical-issues" title="Permanent link">&para;</a></h3>
 <p>Problems very likely to cause crashes:</p>
 <table>
@@ -1342,15 +1303,11 @@ parameters to identify potential sources of instability:</p>
 <tbody>
 <tr>
 <td><code>ee_too_high</code></td>
-<td>Ecotrophic efficiency &gt; 1.0 (group over-exploited)</td>
+<td>Ecotrophic efficiency above 1: more of the group is eaten and caught than it produces</td>
 </tr>
 <tr>
 <td><code>incomplete_diet</code></td>
-<td>Consumer diet columns don't sum to 1.0</td>
-</tr>
-<tr>
-<td><code>unrealistic_qb_pb</code></td>
-<td>QB/PB ratio outside expected range</td>
+<td>A consumer's diet sums to less than 0.9 (for a mixotroph, of the part it feeds for)</td>
 </tr>
 </tbody>
 </table>
@@ -1366,82 +1323,167 @@ parameters to identify potential sources of instability:</p>
 <tbody>
 <tr>
 <td><code>low_biomass</code></td>
-<td>Baseline biomass very close to zero</td>
+<td>A group's balanced biomass is below 0.001</td>
 </tr>
 <tr>
 <td><code>high_vulnerability</code></td>
-<td>VV values &gt; 10 (strong top-down control)</td>
+<td>A link's vulnerability (<code>VV</code>) is above 10: strong top-down control</td>
 </tr>
 <tr>
-<td><code>high_qq</code></td>
-<td>QQ density dependence values unusually high</td>
+<td><code>unrealistic_qb_pb</code></td>
+<td>Q/B over P/B is outside 2 to 20, that is, gross efficiency P/Q is outside 0.05 to 0.5</td>
 </tr>
 </tbody>
 </table>
-<h2 id="automatic-parameter-repair">Automatic Parameter Repair<a class="headerlink" href="#automatic-parameter-repair" title="Permanent link">&para;</a></h2>
-<p><code>autofix_parameters</code> applies targeted corrections to improve stability:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath.core.autofix</span><span class="w"> </span><span class="kn">import</span> <span class="n">autofix_parameters</span>
-
-<span class="n">fixed_params</span><span class="p">,</span> <span class="n">result</span> <span class="o">=</span> <span class="n">autofix_parameters</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">scenario</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
-
-<span class="c1"># Check what was changed</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Success: </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">success</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Fixes applied: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">fixes_applied</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<span class="k">for</span> <span class="n">fix</span> <span class="ow">in</span> <span class="n">result</span><span class="o">.</span><span class="n">fixes_applied</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">fix</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-</code></pre></div>
-<h3 id="what-gets-fixed">What Gets Fixed<a class="headerlink" href="#what-gets-fixed" title="Permanent link">&para;</a></h3>
+<h3 id="recommendations">Recommendations<a class="headerlink" href="#recommendations" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
 <tr>
-<th>Fix</th>
-<th>Default Mode</th>
-<th>Aggressive Mode</th>
+<th>Type</th>
+<th>Meaning</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Cap high vulnerability (VV)</td>
-<td>VV capped at 5.0</td>
-<td>VV capped at 3.0</td>
-</tr>
-<tr>
-<td>Enforce minimum biomass</td>
-<td>B_BaseRef &gt;= 1e-6</td>
-<td>B_BaseRef &gt;= 1e-4</td>
-</tr>
-<tr>
-<td>Reduce extreme QQ</td>
-<td>QQ capped at 10.0</td>
-<td>QQ capped at 5.0</td>
-</tr>
-<tr>
-<td>Adjust prey switching</td>
-<td>DD capped at 5.0</td>
-<td>DD capped at 3.0</td>
+<td><code>high_qq</code></td>
+<td>A link's <code>QQ</code> is above 5. <code>QQ</code> is the link's flow at balance, so this lists every link that carries more than 5 t/km2 per year: on its own it says nothing against the model</td>
 </tr>
 </tbody>
 </table>
-<h3 id="aggressive-mode">Aggressive Mode<a class="headerlink" href="#aggressive-mode" title="Permanent link">&para;</a></h3>
-<p>For models with many crashes, use aggressive mode for stronger corrections:</p>
-<div class="highlight"><pre><span></span><code><span class="n">fixed_params</span><span class="p">,</span> <span class="n">result</span> <span class="o">=</span> <span class="n">autofix_parameters</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">scenario</span><span class="o">.</span><span class="n">params</span><span class="p">,</span> <span class="n">aggressive</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<h2 id="what-the-repair-changes">What the Repair Changes<a class="headerlink" href="#what-the-repair-changes" title="Permanent link">&para;</a></h2>
+<p><code>autofix_parameters</code> returns a changed copy of the parameters and a record of
+what it did:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">copy</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">pypath</span><span class="w"> </span><span class="kn">import</span> <span class="n">rsim_run</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pypath.core.autofix</span><span class="w"> </span><span class="kn">import</span> <span class="n">autofix_parameters</span>
+
+<span class="n">fixed_params</span><span class="p">,</span> <span class="n">result</span> <span class="o">=</span> <span class="n">autofix_parameters</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">scenario</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Success: </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">success</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Changes: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">fixes_applied</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">fix</span> <span class="ow">in</span> <span class="n">result</span><span class="o">.</span><span class="n">fixes_applied</span><span class="p">[:</span><span class="mi">5</span><span class="p">]:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">fix</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+<span class="c1"># Compare a run before the changes with one after them</span>
+<span class="n">before</span> <span class="o">=</span> <span class="n">rsim_run</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>
+<span class="n">changed</span> <span class="o">=</span> <span class="n">copy</span><span class="o">.</span><span class="n">deepcopy</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>
+<span class="n">changed</span><span class="o">.</span><span class="n">params</span> <span class="o">=</span> <span class="n">fixed_params</span>
+<span class="n">after</span> <span class="o">=</span> <span class="n">rsim_run</span><span class="p">(</span><span class="n">changed</span><span class="p">)</span>
+
+<span class="n">living</span> <span class="o">=</span> <span class="nb">slice</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">scenario</span><span class="o">.</span><span class="n">params</span><span class="o">.</span><span class="n">NUM_LIVING</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+<span class="n">kept</span> <span class="o">=</span> <span class="n">before</span><span class="o">.</span><span class="n">out_Biomass</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">living</span><span class="p">]</span> <span class="o">/</span> <span class="n">before</span><span class="o">.</span><span class="n">out_Biomass</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="n">living</span><span class="p">]</span>
+<span class="n">left</span> <span class="o">=</span> <span class="n">after</span><span class="o">.</span><span class="n">out_Biomass</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">living</span><span class="p">]</span> <span class="o">/</span> <span class="n">after</span><span class="o">.</span><span class="n">out_Biomass</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="n">living</span><span class="p">]</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"untouched: </span><span class="si">{</span><span class="n">kept</span><span class="o">.</span><span class="n">min</span><span class="p">()</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2"> to </span><span class="si">{</span><span class="n">kept</span><span class="o">.</span><span class="n">max</span><span class="p">()</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2"> of the start"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"repaired:  </span><span class="si">{</span><span class="p">(</span><span class="n">left</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.5</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">left</span><span class="o">.</span><span class="n">size</span><span class="si">}</span><span class="s2"> groups below half"</span><span class="p">)</span>
 </code></pre></div>
-<h2 id="complete-workflow">Complete Workflow<a class="headerlink" href="#complete-workflow" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_ewemdb</span><span class="p">,</span> <span class="n">rpath</span><span class="p">,</span> <span class="n">rsim_scenario</span><span class="p">,</span> <span class="n">rsim_run</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pypath.core.autofix</span><span class="w"> </span><span class="kn">import</span> <span class="n">validate_and_fix_scenario</span>
+<p>For this example: 145 changes; untouched, every living group ends the ten
+years between 0.991 and 1.004 of its start; after the repair all 20 are below
+half.</p>
+<p>On the three shipped examples, each run for ten years with the default
+method:</p>
+<table>
+<thead>
+<tr>
+<th>Example</th>
+<th>Changes</th>
+<th><code>QQ</code> capped</th>
+<th><code>DD</code> reset</th>
+<th>Biomass raised</th>
+<th>Living groups below half their start</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Central Baltic</td>
+<td>145</td>
+<td>46</td>
+<td>98</td>
+<td>1</td>
+<td>all 20</td>
+</tr>
+<tr>
+<td>Curonian Lagoon</td>
+<td>80</td>
+<td>15</td>
+<td>64</td>
+<td>1</td>
+<td>all 18</td>
+</tr>
+<tr>
+<td>Lithuanian coast</td>
+<td>302</td>
+<td>17</td>
+<td>281</td>
+<td>4</td>
+<td>more than half of 43</td>
+</tr>
+</tbody>
+</table>
+<p>Taken one at a time:</p>
+<ul>
+<li><strong>The cap on <code>QQ</code> alone gives the same collapse.</strong></li>
+<li><strong>The <code>DD</code> reset alone leaves these runs where they were.</strong> <code>DD</code> is the
+  handling time of a link, 1000 by default, and at balance its term in the
+  consumption equation is 1 whatever <code>DD</code> is. Set to 2 it changes how
+  consumption answers once biomasses have moved: a predator's intake then
+  rises less than in proportion to its prey.</li>
+<li><strong>The raised biomass alone moves the groups it touches.</strong> A reference
+  biomass is the group's balanced biomass; a run measures the group against
+  it. Raised from below 0.001 to 0.001, it sends one group of the Central
+  Baltic example to about half its start, one of the Curonian Lagoon's to
+  about 0.8, and in the Lithuanian coast example moves eight groups by more
+  than 1 %.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>What it changes</th>
+<th><code>aggressive=True</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vulnerability</td>
+<td><code>VV</code> above 5 is set to 5</td>
+<td>above 3, to 3</td>
+</tr>
+<tr>
+<td>Low biomass</td>
+<td>a reference biomass (<code>B_BaseRef</code>) between 0 and 0.001 is raised to 0.001</td>
+<td>the same</td>
+</tr>
+<tr>
+<td>Base flows</td>
+<td><code>QQ</code> above 3 is set to 3</td>
+<td>above 2, to 2</td>
+</tr>
+<tr>
+<td>Handling time</td>
+<td><code>DD</code> above 5 is set to 2, and below 0.5 to 1; the default of 1000 is therefore set to 2 on every link</td>
+<td>the same</td>
+</tr>
+</tbody>
+</table>
+<p>An EE above 1 cannot be mended in the Ecosim parameters: it is listed in
+<code>result.warnings</code>, <code>result.success</code> is then False, and the model needs
+rebalancing.</p>
+<p><code>autofix_parameters(model, scenario.params, aggressive=True)</code> uses the lower
+caps.</p>
+<h2 id="diagnosis-and-repair-in-one-call">Diagnosis and Repair in One Call<a class="headerlink" href="#diagnosis-and-repair-in-one-call" title="Permanent link">&para;</a></h2>
+<p><code>validate_and_fix_scenario</code> runs the diagnosis and, when it finds a critical
+issue or a warning (a recommendation is not enough), applies the repair to
+the scenario it is given. Pass <code>auto_fix=False</code> to have the report only:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath.core.autofix</span><span class="w"> </span><span class="kn">import</span> <span class="n">validate_and_fix_scenario</span>
 
-<span class="c1"># Load and balance</span>
-<span class="n">params</span> <span class="o">=</span> <span class="n">read_ewemdb</span><span class="p">(</span><span class="s2">"model.eweaccdb"</span><span class="p">)</span>
-<span class="n">model</span> <span class="o">=</span> <span class="n">rpath</span><span class="p">(</span><span class="n">params</span><span class="p">)</span>
-<span class="n">scenario</span> <span class="o">=</span> <span class="n">rsim_scenario</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">params</span><span class="p">,</span> <span class="n">years</span><span class="o">=</span><span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">51</span><span class="p">))</span>
-
-<span class="c1"># Validate and auto-fix in one step</span>
-<span class="n">fixed_scenario</span><span class="p">,</span> <span class="n">report</span> <span class="o">=</span> <span class="n">validate_and_fix_scenario</span><span class="p">(</span><span class="n">scenario</span><span class="p">,</span> <span class="n">model</span><span class="p">)</span>
-
-<span class="c1"># Run with fixed parameters</span>
-<span class="n">output</span> <span class="o">=</span> <span class="n">rsim_run</span><span class="p">(</span><span class="n">fixed_scenario</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"AB"</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Crashed groups: </span><span class="si">{</span><span class="n">output</span><span class="o">.</span><span class="n">crashed_groups</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="n">checked</span><span class="p">,</span> <span class="n">report</span> <span class="o">=</span> <span class="n">validate_and_fix_scenario</span><span class="p">(</span>
+    <span class="n">copy</span><span class="o">.</span><span class="n">deepcopy</span><span class="p">(</span><span class="n">scenario</span><span class="p">),</span> <span class="n">model</span><span class="p">,</span> <span class="n">auto_fix</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">verbose</span><span class="o">=</span><span class="kc">False</span>
+<span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="p">[</span><span class="s2">"valid"</span><span class="p">],</span> <span class="nb">len</span><span class="p">(</span><span class="n">report</span><span class="p">[</span><span class="s2">"issues"</span><span class="p">]),</span> <span class="nb">len</span><span class="p">(</span><span class="n">report</span><span class="p">[</span><span class="s2">"fixes"</span><span class="p">]))</span>
 </code></pre></div>
+<p><code>report["valid"]</code> is False while a critical issue is left; <code>report["issues"]</code>
+lists the critical ones and <code>report["fixes"]</code> the changes made.</p>
 <h2 id="api-reference">API Reference<a class="headerlink" href="#api-reference" title="Permanent link">&para;</a></h2>
 <p>See <a href="../../api/core/#autofix-stability-diagnostics">Core API: Autofix</a> for
 complete function signatures and parameter details.</p>

@@ -484,6 +484,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#from-the-examples-shipped-with-pypath" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From the examples shipped with PyPath
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#from-ecobase" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -577,10 +588,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#diagnosing-and-fixing-unstable-models" class="md-nav__link">
+  <a href="#diagnosing-unstable-models" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Diagnosing and Fixing Unstable Models
+        Diagnosing Unstable Models
       
     </span>
   </a>
@@ -997,7 +1008,7 @@
   <span class="md-ellipsis">
     
   
-    Autofix & Crash Repair
+    Autofix & Crash Diagnosis
   
 
     
@@ -1408,6 +1419,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#from-the-examples-shipped-with-pypath" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From the examples shipped with PyPath
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#from-ecobase" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1501,10 +1523,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#diagnosing-and-fixing-unstable-models" class="md-nav__link">
+  <a href="#diagnosing-unstable-models" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Diagnosing and Fixing Unstable Models
+        Diagnosing Unstable Models
       
     </span>
   </a>
@@ -1565,62 +1587,71 @@ micromamba<span class="w"> </span>activate<span class="w"> </span>pypath
 installing from source.</p>
 <h2 id="your-first-model">Your First Model<a class="headerlink" href="#your-first-model" title="Permanent link">&para;</a></h2>
 <h3 id="1-create-parameters">1. Create Parameters<a class="headerlink" href="#1-create-parameters" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_rpath_params</span>
+<p>A model is a table of groups, a diet matrix and what the fleets take. The
+example has a producer, two consumers, a detritus pool and one fleet:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">pypath</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_rpath_params</span>
 
 <span class="n">params</span> <span class="o">=</span> <span class="n">create_rpath_params</span><span class="p">(</span>
     <span class="n">groups</span><span class="o">=</span><span class="p">[</span><span class="s2">"Phytoplankton"</span><span class="p">,</span> <span class="s2">"Zooplankton"</span><span class="p">,</span> <span class="s2">"Small Fish"</span><span class="p">,</span> <span class="s2">"Detritus"</span><span class="p">,</span> <span class="s2">"Fleet"</span><span class="p">],</span>
     <span class="n">types</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span>  <span class="c1"># 1=producer, 0=consumer, 2=detritus, 3=fleet</span>
 <span class="p">)</span>
 
-<span class="c1"># Set biomass (t/km2)</span>
-<span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="s2">"Biomass"</span><span class="p">]</span> <span class="o">=</span> <span class="mf">10.0</span>   <span class="c1"># Phytoplankton</span>
-<span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="s2">"Biomass"</span><span class="p">]</span> <span class="o">=</span> <span class="mf">5.0</span>    <span class="c1"># Zooplankton</span>
-<span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="s2">"Biomass"</span><span class="p">]</span> <span class="o">=</span> <span class="mf">2.0</span>    <span class="c1"># Small Fish</span>
-<span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="s2">"Biomass"</span><span class="p">]</span> <span class="o">=</span> <span class="mf">100.0</span>  <span class="c1"># Detritus</span>
+<span class="c1"># One value per group, in the order of `groups`; np.nan where a group has none.</span>
+<span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="p">[</span><span class="s2">"Biomass"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="mf">10.0</span><span class="p">,</span> <span class="mf">5.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">100.0</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">]</span>  <span class="c1"># t/km2</span>
+<span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="p">[</span><span class="s2">"PB"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="mf">200.0</span><span class="p">,</span> <span class="mf">50.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">]</span>  <span class="c1"># production / biomass, per year</span>
+<span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="p">[</span><span class="s2">"QB"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="mf">150.0</span><span class="p">,</span> <span class="mf">5.0</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">]</span>  <span class="c1"># consumption / biomass</span>
+<span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="p">[</span><span class="s2">"Unassim"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">]</span>  <span class="c1"># share of the food not assimilated</span>
+<span class="c1"># Where dead matter, egested food and discards go: all of it to Detritus.</span>
+<span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="p">[</span><span class="s2">"Detritus"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">]</span>
 
-<span class="c1"># Production/biomass ratios</span>
-<span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="s2">"PB"</span><span class="p">]</span> <span class="o">=</span> <span class="mf">200.0</span>
-<span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="s2">"PB"</span><span class="p">]</span> <span class="o">=</span> <span class="mf">50.0</span>
-<span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="s2">"PB"</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.0</span>
+<span class="c1"># Who eats whom: a column per consumer, each summing to 1 over its prey.</span>
+<span class="c1"># The rows are Phytoplankton, Zooplankton, Small Fish, Detritus, Import.</span>
+<span class="n">params</span><span class="o">.</span><span class="n">diet</span><span class="p">[</span><span class="s2">"Zooplankton"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.9</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]</span>
+<span class="n">params</span><span class="o">.</span><span class="n">diet</span><span class="p">[</span><span class="s2">"Small Fish"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]</span>
 
-<span class="c1"># Consumption/biomass ratios (consumers only)</span>
-<span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="s2">"QB"</span><span class="p">]</span> <span class="o">=</span> <span class="mf">150.0</span>
-<span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="s2">"QB"</span><span class="p">]</span> <span class="o">=</span> <span class="mf">5.0</span>
-
-<span class="c1"># Ecotrophic efficiency</span>
-<span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="s2">"EE"</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.8</span>
-<span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="s2">"EE"</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.9</span>
-<span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="s2">"EE"</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.5</span>
+<span class="c1"># The fleet lands 0.5 t/km2 of Small Fish a year.</span>
+<span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="p">[</span><span class="s2">"Fleet"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">]</span>
 </code></pre></div>
+<p>The ecotrophic efficiency (EE), the share of a group's production that the
+model uses, is left empty. Of biomass, P/B and EE give two for each living
+group and Ecopath works out the third; every consumer also needs its Q/B.</p>
 <h3 id="2-balance-the-model-ecopath">2. Balance the Model (Ecopath)<a class="headerlink" href="#2-balance-the-model-ecopath" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath</span><span class="w"> </span><span class="kn">import</span> <span class="n">rpath</span>
 
 <span class="n">model</span> <span class="o">=</span> <span class="n">rpath</span><span class="p">(</span><span class="n">params</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">summary</span><span class="p">())</span>
 </code></pre></div>
+<p>The summary lists each group's trophic level and the EE that Ecopath worked
+out: 0.34 for Phytoplankton, 0.04 for Zooplankton and 0.25 for Small Fish. An
+EE above 1 would mean more of a group is eaten and caught than it produces.</p>
 <h3 id="3-run-dynamic-simulation-ecosim">3. Run Dynamic Simulation (Ecosim)<a class="headerlink" href="#3-run-dynamic-simulation-ecosim" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath</span><span class="w"> </span><span class="kn">import</span> <span class="n">rsim_scenario</span><span class="p">,</span> <span class="n">rsim_run</span>
 
 <span class="n">scenario</span> <span class="o">=</span> <span class="n">rsim_scenario</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">params</span><span class="p">,</span> <span class="n">years</span><span class="o">=</span><span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">51</span><span class="p">))</span>
 <span class="n">output</span> <span class="o">=</span> <span class="n">rsim_run</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>
 
-<span class="c1"># Biomass trajectories: shape (months, groups)</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">output</span><span class="o">.</span><span class="n">biomass</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
+<span class="c1"># Monthly biomass: a row for the start and one per month, a column per group</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">output</span><span class="o">.</span><span class="n">out_Biomass</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>  <span class="c1"># (601, 6)</span>
 </code></pre></div>
+<p>Column 0 of every output table is a placeholder called "Outside"; the groups
+follow from column 1 in the model's order (<code>scenario.params.spname</code> has the
+names). <code>output.annual_Biomass</code> and <code>output.annual_Catch</code> hold a row per year.
+With nothing changed, the run stays at the balanced biomass.</p>
 <h3 id="4-choosing-an-integration-method">4. Choosing an Integration Method<a class="headerlink" href="#4-choosing-an-integration-method" title="Permanent link">&para;</a></h3>
 <p>PyPath has two monthly integration methods, RK4 and Adams-Bashforth:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Runge-Kutta 4 (default) — stable, self-starting</span>
+<div class="highlight"><pre><span></span><code><span class="c1"># Runge-Kutta 4 (default): the method of EwE 6, and one of Rpath's two</span>
 <span class="n">output_rk4</span> <span class="o">=</span> <span class="n">rsim_run</span><span class="p">(</span><span class="n">scenario</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"RK4"</span><span class="p">)</span>
 
-<span class="c1"># Adams-Bashforth 2-step — matches Rpath C++ engine</span>
+<span class="c1"># Adams-Bashforth 2-step: Rpath's other method</span>
 <span class="n">output_ab</span> <span class="o">=</span> <span class="n">rsim_run</span><span class="p">(</span><span class="n">scenario</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"AB"</span><span class="p">)</span>
 </code></pre></div>
-<p>The <code>AB</code> method matches the Rpath reference implementation: it uses 1 month
-of RK4 warmup followed by the 2-step Adams-Bashforth formula. It also
-applies Rpath-style biomass bounds and dynamic fast equilibrium for
-NoIntegrate groups (detritus, fast-turnover species). Use <code>AB</code> when
-comparing results with EwE or Rpath, or when calibrating vulnerability
-parameters.</p>
+<p>The <code>AB</code> method follows Rpath's Adams-Bashforth run: the 2-step formula,
+with Rpath's biomass bounds and its fast equilibrium for NoIntegrate groups
+(detritus, fast-turnover species). Use it to compare with an Rpath run made
+with <code>method = "AB"</code>. EwE 6 integrates with RK4 only, so compare with EwE on
+the default.</p>
 <p>It also has continuous solvers from SciPy: <code>method="lsoda"</code> (the choice for
 stiff models), <code>"dop853"</code>, <code>"radau"</code> or <code>"bdf"</code>. Their settings go in
 <code>solver_options</code>, and the run reports on them in <code>output.solver_info</code>.</p>
@@ -1629,75 +1660,109 @@ stiff models), <code>"dop853"</code>, <code>"radau"</code> or <code>"bdf"</code>
 (<code>compat="ewe"</code>); one built in Python or from CSV files follows Rpath's
 (<code>compat="rpath"</code>). The rule for fast-turnover groups in Ecosim follows the
 same choice. To set it yourself:</p>
-<div class="highlight"><pre><span></span><code><span class="n">scenario</span> <span class="o">=</span> <span class="n">rsim_scenario</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">params</span><span class="p">,</span> <span class="n">years</span><span class="o">=</span><span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">51</span><span class="p">),</span> <span class="n">fast_group_rule</span><span class="o">=</span><span class="s2">"ewe"</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="n">scenario_ewe</span> <span class="o">=</span> <span class="n">rsim_scenario</span><span class="p">(</span>
+    <span class="n">model</span><span class="p">,</span> <span class="n">params</span><span class="p">,</span> <span class="n">years</span><span class="o">=</span><span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">51</span><span class="p">),</span> <span class="n">fast_group_rule</span><span class="o">=</span><span class="s2">"ewe"</span>
+<span class="p">)</span>
 </code></pre></div>
 <h3 id="5-pre-balance-diagnostics">5. Pre-Balance Diagnostics<a class="headerlink" href="#5-pre-balance-diagnostics" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath.analysis.prebalance</span><span class="w"> </span><span class="kn">import</span> <span class="n">prebalance_diagnostics</span>
+<p>Before balancing, the pre-balance (PREBAL) checks look at the entered values
+across trophic levels:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath.analysis.prebalance</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">generate_prebalance_report</span><span class="p">,</span>
+    <span class="n">print_prebalance_summary</span><span class="p">,</span>
+<span class="p">)</span>
 
-<span class="n">diagnostics</span> <span class="o">=</span> <span class="n">prebalance_diagnostics</span><span class="p">(</span><span class="n">params</span><span class="p">)</span>
+<span class="n">report</span> <span class="o">=</span> <span class="n">generate_prebalance_report</span><span class="p">(</span><span class="n">params</span><span class="p">)</span>
+<span class="n">print_prebalance_summary</span><span class="p">(</span><span class="n">report</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="loading-existing-models">Loading Existing Models<a class="headerlink" href="#loading-existing-models" title="Permanent link">&para;</a></h2>
+<h3 id="from-the-examples-shipped-with-pypath">From the examples shipped with PyPath<a class="headerlink" href="#from-the-examples-shipped-with-pypath" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath.examples</span><span class="w"> </span><span class="kn">import</span> <span class="n">list_example_models</span><span class="p">,</span> <span class="n">load_example_model</span>
+
+<span class="k">for</span> <span class="n">example</span> <span class="ow">in</span> <span class="n">list_example_models</span><span class="p">():</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">example</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="s2">"-"</span><span class="p">,</span> <span class="n">example</span><span class="o">.</span><span class="n">title</span><span class="p">)</span>
+
+<span class="n">baltic</span> <span class="o">=</span> <span class="n">load_example_model</span><span class="p">(</span><span class="s2">"central_baltic"</span><span class="p">)</span>
+</code></pre></div>
+<p>See <a href="../examples/example-models/">Example Models</a>.</p>
 <h3 id="from-ecobase">From EcoBase<a class="headerlink" href="#from-ecobase" title="Permanent link">&para;</a></h3>
+<!-- not run: needs the network (EcoBase's web service) -->
+
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath</span><span class="w"> </span><span class="kn">import</span> <span class="n">search_ecobase_models</span><span class="p">,</span> <span class="n">get_ecobase_model</span><span class="p">,</span> <span class="n">ecobase_to_rpath</span>
 
 <span class="n">results</span> <span class="o">=</span> <span class="n">search_ecobase_models</span><span class="p">(</span><span class="s2">"Baltic Sea"</span><span class="p">)</span>
 <span class="n">model_data</span> <span class="o">=</span> <span class="n">get_ecobase_model</span><span class="p">(</span><span class="n">model_id</span><span class="o">=</span><span class="mi">123</span><span class="p">)</span>
-<span class="n">params</span> <span class="o">=</span> <span class="n">ecobase_to_rpath</span><span class="p">(</span><span class="n">model_data</span><span class="p">)</span>
+<span class="n">ecobase_params</span> <span class="o">=</span> <span class="n">ecobase_to_rpath</span><span class="p">(</span><span class="n">model_data</span><span class="p">)</span>
 </code></pre></div>
 <h3 id="from-ewe-database-eweaccdb">From EwE Database (.eweaccdb)<a class="headerlink" href="#from-ewe-database-eweaccdb" title="Permanent link">&para;</a></h3>
 <p>Load Ecopath parameters and optionally create a ready-to-run Ecosim
 scenario with all scenario settings (vulnerability overrides, foraging
 time adjustments, time series, forcing functions):</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_ewemdb</span><span class="p">,</span> <span class="n">rpath</span>
+<!-- not run: needs an EwE database of your own -->
+
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_ewemdb</span><span class="p">,</span> <span class="n">rpath</span><span class="p">,</span> <span class="n">rsim_run</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pypath.io.ewemdb</span><span class="w"> </span><span class="kn">import</span> <span class="n">ecosim_scenario_from_ewemdb</span>
 
 <span class="c1"># Option A: Load just Ecopath parameters</span>
-<span class="n">params</span> <span class="o">=</span> <span class="n">read_ewemdb</span><span class="p">(</span><span class="s2">"path/to/model.eweaccdb"</span><span class="p">)</span>
-<span class="n">model</span> <span class="o">=</span> <span class="n">rpath</span><span class="p">(</span><span class="n">params</span><span class="p">)</span>
+<span class="n">ewe_params</span> <span class="o">=</span> <span class="n">read_ewemdb</span><span class="p">(</span><span class="s2">"path/to/model.eweaccdb"</span><span class="p">)</span>
+<span class="n">ewe_model</span> <span class="o">=</span> <span class="n">rpath</span><span class="p">(</span><span class="n">ewe_params</span><span class="p">)</span>
 
-<span class="c1"># Option B: Load a complete Ecosim scenario (recommended for EwE models)</span>
-<span class="n">scenario</span> <span class="o">=</span> <span class="n">ecosim_scenario_from_ewemdb</span><span class="p">(</span><span class="s2">"path/to/model.eweaccdb"</span><span class="p">,</span> <span class="n">scenario</span><span class="o">=</span><span class="mi">16</span><span class="p">)</span>
-<span class="n">output</span> <span class="o">=</span> <span class="n">rsim_run</span><span class="p">(</span><span class="n">scenario</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"AB"</span><span class="p">)</span>
+<span class="c1"># Option B: Load a complete Ecosim scenario (recommended for EwE models),</span>
+<span class="c1"># by its number or its name in the database</span>
+<span class="n">ewe_scenario</span> <span class="o">=</span> <span class="n">ecosim_scenario_from_ewemdb</span><span class="p">(</span><span class="s2">"path/to/model.eweaccdb"</span><span class="p">,</span> <span class="n">scenario</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">ewe_output</span> <span class="o">=</span> <span class="n">rsim_run</span><span class="p">(</span><span class="n">ewe_scenario</span><span class="p">)</span>  <span class="c1"># RK4, as EwE 6 integrates</span>
 </code></pre></div>
 <p><code>ecosim_scenario_from_ewemdb</code> reads the scenario's vulnerability matrix,
 foraging time adjustments, forced biomass time series, fishing effort, and
 environmental forcing directly from the database. This is the recommended
 way to reproduce EwE simulation results.</p>
 <h3 id="from-csv-files">From CSV Files<a class="headerlink" href="#from-csv-files" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_rpath_params</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<p><code>write_rpath_params</code> saves a model as CSV files in Rpath's layout, and
+<code>read_rpath_params</code> reads such files:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_rpath_params</span><span class="p">,</span> <span class="n">write_rpath_params</span>
 
-<span class="n">data_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"path/to/csv/files"</span><span class="p">)</span>
-<span class="n">params</span> <span class="o">=</span> <span class="n">read_rpath_params</span><span class="p">(</span>
-    <span class="n">model_file</span><span class="o">=</span><span class="n">data_dir</span> <span class="o">/</span> <span class="s2">"model.csv"</span><span class="p">,</span>
-    <span class="n">diet_file</span><span class="o">=</span><span class="n">data_dir</span> <span class="o">/</span> <span class="s2">"diet.csv"</span><span class="p">,</span>
-    <span class="n">stanza_file</span><span class="o">=</span><span class="n">data_dir</span> <span class="o">/</span> <span class="s2">"stanzas.csv"</span><span class="p">,</span>       <span class="c1"># optional</span>
-    <span class="n">stanza_group_file</span><span class="o">=</span><span class="n">data_dir</span> <span class="o">/</span> <span class="s2">"stgroups.csv"</span><span class="p">,</span> <span class="c1"># optional</span>
+<span class="c1"># Writes tutorial_model.csv, tutorial_diet.csv and tutorial_pedigree.csv</span>
+<span class="n">write_rpath_params</span><span class="p">(</span><span class="n">params</span><span class="p">,</span> <span class="s2">"tutorial"</span><span class="p">,</span> <span class="s2">"."</span><span class="p">)</span>
+
+<span class="n">again</span> <span class="o">=</span> <span class="n">read_rpath_params</span><span class="p">(</span>
+    <span class="n">model_file</span><span class="o">=</span><span class="s2">"tutorial_model.csv"</span><span class="p">,</span>
+    <span class="n">diet_file</span><span class="o">=</span><span class="s2">"tutorial_diet.csv"</span><span class="p">,</span>
+    <span class="n">pedigree_file</span><span class="o">=</span><span class="s2">"tutorial_pedigree.csv"</span><span class="p">,</span>  <span class="c1"># optional</span>
 <span class="p">)</span>
 </code></pre></div>
+<p>A model with multi-stanza groups also has <code>stanza_group_file</code> and
+<code>stanza_file</code>.</p>
 <h2 id="exporting-models-to-ewe-format">Exporting Models to EwE Format<a class="headerlink" href="#exporting-models-to-ewe-format" title="Permanent link">&para;</a></h2>
-<p>Export your model back to native EwE 6.6+ format for use in the EwE desktop
-application, or as a cross-platform CSV bundle:</p>
+<p>Export your model as a CSV bundle, which works on any system:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath.io.ewe_writer</span><span class="w"> </span><span class="kn">import</span> <span class="n">write_ewemdb</span>
 
-<span class="c1"># Export as Access database (Windows, requires ODBC driver)</span>
-<span class="n">write_ewemdb</span><span class="p">(</span><span class="n">params</span><span class="p">,</span> <span class="s2">"my_model.eweaccdb"</span><span class="p">)</span>
-
-<span class="c1"># Export as CSV bundle (cross-platform)</span>
 <span class="n">write_ewemdb</span><span class="p">(</span><span class="n">params</span><span class="p">,</span> <span class="s2">"my_model.ewecsv.zip"</span><span class="p">,</span> <span class="n">backend</span><span class="o">=</span><span class="s2">"csv"</span><span class="p">)</span>
+</code></pre></div>
+<p>or as a native EwE 6.6+ database for the EwE desktop application. That needs
+Windows and the Access ODBC driver:</p>
+<!-- not run: needs Windows and the Access ODBC driver -->
+
+<div class="highlight"><pre><span></span><code><span class="n">write_ewemdb</span><span class="p">(</span><span class="n">params</span><span class="p">,</span> <span class="s2">"my_model.eweaccdb"</span><span class="p">)</span>
 
 <span class="c1"># Include Ecosim scenarios</span>
 <span class="n">write_ewemdb</span><span class="p">(</span><span class="n">params</span><span class="p">,</span> <span class="s2">"my_model.eweaccdb"</span><span class="p">,</span> <span class="n">scenarios</span><span class="o">=</span><span class="p">[</span><span class="n">scenario</span><span class="p">])</span>
 </code></pre></div>
 <h2 id="applying-fishing-pressure">Applying Fishing Pressure<a class="headerlink" href="#applying-fishing-pressure" title="Permanent link">&para;</a></h2>
-<p>Use <code>adjust_fishing</code> to modify fishing effort during the simulation.</p>
+<p><code>adjust_fishing</code> changes what a scenario forces. <code>ForcedEffort</code> is a fleet's
+effort relative to the balanced model (1 everywhere at first), by month:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath</span><span class="w"> </span><span class="kn">import</span> <span class="n">adjust_fishing</span>
 
-<span class="c1"># Double fishing effort on Small Fish from year 10 to 30</span>
-<span class="n">adjust_fishing</span><span class="p">(</span><span class="n">scenario</span><span class="p">,</span> <span class="n">group</span><span class="o">=</span><span class="s2">"Small Fish"</span><span class="p">,</span> <span class="n">value</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="n">years</span><span class="o">=</span><span class="nb">range</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">31</span><span class="p">))</span>
+<span class="c1"># Double the fleet's effort from year 10 to year 30</span>
+<span class="n">adjust_fishing</span><span class="p">(</span>
+    <span class="n">scenario</span><span class="p">,</span> <span class="n">parameter</span><span class="o">=</span><span class="s2">"ForcedEffort"</span><span class="p">,</span> <span class="n">group</span><span class="o">=</span><span class="s2">"Fleet"</span><span class="p">,</span>
+    <span class="n">sim_year</span><span class="o">=</span><span class="nb">range</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">31</span><span class="p">),</span> <span class="n">value</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span>
+<span class="p">)</span>
 
-<span class="n">output</span> <span class="o">=</span> <span class="n">rsim_run</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>
+<span class="n">fished</span> <span class="o">=</span> <span class="n">rsim_run</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>
 </code></pre></div>
+<p>Small Fish falls from 2.0 to about 1.2 t/km2 while the effort is doubled and
+returns to 2.0 once it is back at 1. <code>"ForcedFRate"</code> sets a group's fishing
+mortality by year instead, and <code>"ForcedCatch"</code> its catch.</p>
 <h2 id="adjusting-vulnerability">Adjusting Vulnerability<a class="headerlink" href="#adjusting-vulnerability" title="Permanent link">&para;</a></h2>
 <p>Vulnerability parameters control the functional response shape:</p>
 <ul>
@@ -1709,45 +1774,47 @@ application, or as a cross-platform CSV bundle:</p>
 
 <span class="c1"># Make Zooplankton highly vulnerable to Small Fish predation</span>
 <span class="n">set_vulnerability</span><span class="p">(</span><span class="n">scenario</span><span class="p">,</span> <span class="n">predator</span><span class="o">=</span><span class="s2">"Small Fish"</span><span class="p">,</span> <span class="n">prey</span><span class="o">=</span><span class="s2">"Zooplankton"</span><span class="p">,</span> <span class="n">value</span><span class="o">=</span><span class="mf">5.0</span><span class="p">)</span>
+
+<span class="n">steeper</span> <span class="o">=</span> <span class="n">rsim_run</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>
 </code></pre></div>
+<p>With the higher vulnerability Small Fish compensates less for the same
+fishing: it falls to about 0.4 t/km2 by year 30.</p>
 <h2 id="plotting-results">Plotting Results<a class="headerlink" href="#plotting-results" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
 
-<span class="c1"># Plot biomass trajectories</span>
-<span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">index</span><span class="p">):</span>
-    <span class="k">if</span> <span class="n">params</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="s2">"Type"</span><span class="p">]</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">):</span>  <span class="c1"># consumers + producers</span>
-        <span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">output</span><span class="o">.</span><span class="n">biomass</span><span class="p">[:,</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">],</span> <span class="n">label</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
+<span class="c1"># Biomass relative to the start, for the living groups</span>
+<span class="n">names</span> <span class="o">=</span> <span class="n">scenario</span><span class="o">.</span><span class="n">params</span><span class="o">.</span><span class="n">spname</span>
+<span class="k">for</span> <span class="n">column</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">scenario</span><span class="o">.</span><span class="n">params</span><span class="o">.</span><span class="n">NUM_LIVING</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+    <span class="n">series</span> <span class="o">=</span> <span class="n">fished</span><span class="o">.</span><span class="n">out_Biomass</span><span class="p">[:,</span> <span class="n">column</span><span class="p">]</span>
+    <span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">series</span> <span class="o">/</span> <span class="n">series</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">label</span><span class="o">=</span><span class="n">names</span><span class="p">[</span><span class="n">column</span><span class="p">])</span>
 
 <span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s2">"Month"</span><span class="p">)</span>
-<span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">"Biomass (t/km2)"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">"Biomass relative to the start"</span><span class="p">)</span>
 <span class="n">plt</span><span class="o">.</span><span class="n">legend</span><span class="p">()</span>
 <span class="n">plt</span><span class="o">.</span><span class="n">title</span><span class="p">(</span><span class="s2">"Ecosim Biomass Trajectories"</span><span class="p">)</span>
 <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
 </code></pre></div>
 <h2 id="development-setup">Development Setup<a class="headerlink" href="#development-setup" title="Permanent link">&para;</a></h2>
-<p>See also <a href="../installation/#from-source">Installation</a>.</p>
 <div class="highlight"><pre><span></span><code>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/razinkele/PyPath.git
 <span class="nb">cd</span><span class="w"> </span>PyPath
 pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span><span class="s2">"packages/pypath[all]"</span>
-pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span><span class="s2">"packages/pypath-shiny[dev]"</span>
 pytest<span class="w"> </span>packages/pypath/tests<span class="w"> </span>-q<span class="w"> </span>-m<span class="w"> </span><span class="s2">"not integration and not slow"</span>
 </code></pre></div>
-<h2 id="diagnosing-and-fixing-unstable-models">Diagnosing and Fixing Unstable Models<a class="headerlink" href="#diagnosing-and-fixing-unstable-models" title="Permanent link">&para;</a></h2>
-<p>If your simulation crashes or produces unrealistic results, use the autofix
-module to identify and repair parameter issues:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath.core.autofix</span><span class="w"> </span><span class="kn">import</span> <span class="n">diagnose_crash_causes</span><span class="p">,</span> <span class="n">autofix_parameters</span>
+<p>The web app needs one more step before it installs from source: see
+<a href="../installation/#from-source">Installation</a>.</p>
+<h2 id="diagnosing-unstable-models">Diagnosing Unstable Models<a class="headerlink" href="#diagnosing-unstable-models" title="Permanent link">&para;</a></h2>
+<p>If a simulation crashes or gives unrealistic results, <code>diagnose_crash_causes</code>
+looks at the balanced model and the scenario's parameters for the usual
+causes:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pypath.core.autofix</span><span class="w"> </span><span class="kn">import</span> <span class="n">diagnose_crash_causes</span>
 
-<span class="c1"># Diagnose potential problems</span>
-<span class="n">report</span> <span class="o">=</span> <span class="n">diagnose_crash_causes</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">scenario</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
-<span class="k">for</span> <span class="n">issue</span> <span class="ow">in</span> <span class="n">report</span><span class="p">[</span><span class="s2">"critical"</span><span class="p">]:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"CRITICAL: </span><span class="si">{</span><span class="n">issue</span><span class="p">[</span><span class="s1">'type'</span><span class="p">]</span><span class="si">}</span><span class="s2"> — group </span><span class="si">{</span><span class="n">issue</span><span class="p">[</span><span class="s1">'group'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-
-<span class="c1"># Automatically fix parameters</span>
-<span class="n">fixed_params</span><span class="p">,</span> <span class="n">result</span> <span class="o">=</span> <span class="n">autofix_parameters</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">scenario</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
-<span class="n">scenario</span><span class="o">.</span><span class="n">params</span> <span class="o">=</span> <span class="n">fixed_params</span>
-<span class="n">output</span> <span class="o">=</span> <span class="n">rsim_run</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>
+<span class="n">diagnosis</span> <span class="o">=</span> <span class="n">diagnose_crash_causes</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">scenario</span><span class="o">.</span><span class="n">params</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">issue</span> <span class="ow">in</span> <span class="n">diagnosis</span><span class="p">[</span><span class="s2">"critical"</span><span class="p">]</span> <span class="o">+</span> <span class="n">diagnosis</span><span class="p">[</span><span class="s2">"warnings"</span><span class="p">]:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">issue</span><span class="p">[</span><span class="s2">"type"</span><span class="p">],</span> <span class="s2">"-"</span><span class="p">,</span> <span class="n">issue</span><span class="p">[</span><span class="s2">"message"</span><span class="p">])</span>
 </code></pre></div>
-<p>See the <a href="../guides/autofix/">Autofix Guide</a> for details.</p>
+<p>The same module can change the parameters for you (<code>autofix_parameters</code>).
+Read the <a href="../guides/autofix/">Autofix Guide</a> first: it also changes values
+that come from the balance, so a run after it starts from another model.</p>
 <h2 id="whats-new">What's New<a class="headerlink" href="#whats-new" title="Permanent link">&para;</a></h2>
 <p>See <a href="../whats-new/">What's new since 1.0</a> for what was added after 1.0, and
 the <a href="https://github.com/razinkele/PyPath/blob/main/packages/pypath/CHANGELOG.md">changelog</a>
@@ -1758,7 +1825,7 @@ for each release.</p>
 <li><a href="../examples/ewe-database/">EwE Database Loading</a> — Load native EwE models</li>
 <li><a href="../examples/spatial/">Spatial Modeling</a> — Ecospace setup</li>
 <li><a href="../examples/ibm/">Individual-Based Model</a> — IBM coupling</li>
-<li><a href="../guides/autofix/">Autofix Guide</a> — Crash diagnostics and repair</li>
+<li><a href="../guides/autofix/">Autofix Guide</a> — Crash diagnostics, and what the repair changes</li>
 <li><a href="../api/core/">API Reference</a> — Full API docs</li>
 <li><a href="../api/core/#time-series-calibration">Time Series &amp; Calibration</a> — Fitting to observed data</li>
 <li><a href="../api/core/#mediation-functions">Mediation Functions</a> — Trophic mediation</li>
