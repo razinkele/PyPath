@@ -42,6 +42,7 @@ class Entry:
     runs: bool
     not_run: int = 0
     held: str = ""  # why its code is expected not to fit the library
+    writes: tuple = ()  # the files it saves in the folder it is run in
 
     @property
     def file(self) -> Path:
@@ -59,7 +60,18 @@ _UNUSED_CLASSES = (
 LEDGER = (
     # The site, in the order of its menu.
     Entry("docs/docs/index.md", runs=True, not_run=1),
-    Entry("docs/docs/getting-started.md", runs=True, not_run=3),
+    Entry(
+        "docs/docs/getting-started.md",
+        runs=True,
+        not_run=3,
+        # its last steps: the model saved as CSV files and exported
+        writes=(
+            "my_model.ewecsv.zip",
+            "tutorial_diet.csv",
+            "tutorial_model.csv",
+            "tutorial_pedigree.csv",
+        ),
+    ),
     Entry("docs/docs/api/core.md", runs=False),
     Entry("docs/docs/api/io.md", runs=False),
     Entry("docs/docs/api/spatial.md", runs=False),
@@ -68,7 +80,13 @@ LEDGER = (
     Entry("docs/docs/guides/network-analysis.md", runs=True),
     Entry("docs/docs/guides/ibm-parameterization.md", runs=True),
     Entry("docs/docs/guides/autofix.md", runs=True),
-    Entry("docs/docs/examples/basic-model.md", runs=True, not_run=3),
+    Entry(
+        "docs/docs/examples/basic-model.md",
+        runs=True,
+        not_run=3,
+        # its last step: the model saved as CSV files
+        writes=("basic_diet.csv", "basic_model.csv", "basic_pedigree.csv"),
+    ),
     Entry("docs/docs/examples/ewe-database.md", runs=False),
     Entry("docs/docs/examples/example-models.md", runs=True, not_run=2),
     Entry("docs/docs/examples/spatial.md", runs=True, not_run=1),
@@ -185,6 +203,16 @@ def test_a_block_is_left_out_only_where_the_ledger_expects_it(entry):
 def test_the_page_runs_as_written(entry):
     _blocks(entry)
     docs_code.run(entry.file)
+
+
+@pytest.mark.parametrize(
+    "entry", [e for e in LEDGER if e.runs], ids=[str(e) for e in LEDGER if e.runs]
+)
+def test_a_page_saves_in_the_readers_folder_only_what_the_ledger_says(entry):
+    """A reader runs a page beside their own files: a file the page writes
+    there replaces theirs of the same name."""
+    _blocks(entry)
+    assert docs_code.left_behind(entry.file) == sorted(entry.writes)
 
 
 #: written as a call in a page's prose, and not a function of the library
@@ -1131,6 +1159,22 @@ def test_a_page_is_read_into_its_blocks_and_their_marks():
     assert blocks[1].code == 'model = rpath(params, "there")'
     assert [b.not_run for b in blocks] == [None, "needs a file of yours", None, ""]
     assert docs_code.python_fences(PAGE) == 4
+
+
+def test_what_a_page_writes_in_its_folder_is_found(tmp_path):
+    page = tmp_path / "page.md"
+    page.write_text(
+        "```python\n"
+        "from pathlib import Path\n"
+        "\n"
+        'Path("mine.csv").write_text("x")\n'
+        'Path("kept").mkdir()\n'
+        'Path("kept", "more.csv").write_text("y")\n'
+        "```\n",
+        encoding="utf-8",
+    )
+
+    assert docs_code.left_behind(page) == ["kept/more.csv", "mine.csv"]
 
 
 def test_the_functions_a_page_names_are_found_in_its_prose_only():
