@@ -24,8 +24,10 @@ from pypath.io._ewe_schema import EWE_TABLES
 # Headings of name columns that PyPath's schema of an EwE database does not
 # list. Three of EwE's own tables have the first three. The others are
 # spellings the model reader takes: for the two columns of a diet table, for
-# the name of a group in its own table, and "Fleet", under which a table of
-# fleets may name each fleet and a table of catches its fleet.
+# the name of a group in its own table, "Fleet", under which a table of
+# fleets may name each fleet and a table of catches its fleet, and "Group",
+# under which a table made by hand names a group where EwE gives its number
+# (a catch, a yearly rate or catch, a forcing series, a place on the map).
 OTHER_NAME_HEADINGS = (
     "AreaName",
     "DatName",
@@ -34,6 +36,7 @@ OTHER_NAME_HEADINGS = (
     "PredName",
     "group_name",
     "Fleet",
+    "Group",
 )
 
 # Every heading of a name column, in lower case: the text columns of the
@@ -68,21 +71,25 @@ def is_name_column(column: str) -> bool:
     # - Where two tables name the same thing, one under a listed heading and
     #   one under an unlisted, a name like "NA" is kept in the first and
     #   lost in the second. Before, it was lost in both, and some joins
-    #   found it by that accident. Every heading under which the reader
-    #   takes the name of a fleet is therefore listed. "Group" is not: a
-    #   yearly fishing rate written in rows (EcosimFRate) that names a group
-    #   called "NA" under "Group" no longer reaches it, nor does a dispersal
-    #   rate with pandas 2. Adding "Group" to OTHER_NAME_HEADINGS mends both.
+    #   found it by that accident: a yearly fishing rate or catch written in
+    #   rows, and a dispersal rate with pandas 2. So the headings under which
+    #   a fleet is named in its own table and in a catch are listed, and
+    #   "Group", under which the reader takes a group's name in a catch, a
+    #   yearly table, a forcing series and the tables of a map.
     # - Every listed heading is also a name that a group may have. In a
     #   table with a column of numbers for each group (a diet, a forcing
     #   series), a missing number written as "NA" under such a heading
     #   becomes the text "NA", and the model is then not read (TypeError).
-    #   That holds today for a group called "Name" or "Fleet", and would
-    #   for one called "Group", "Prey" or "Predator" if those were listed.
-    #   It is why the list is closed: "Shrimp Suriname" ends in "name" too.
+    #   That holds for a group called "Name" or "Fleet", which was read
+    #   before, and for one called "Group", whose diet was read as empty
+    #   before. It would hold for "Prey" and "Predator" if those were
+    #   listed, and a group so called is read today. It is why the list is
+    #   closed: "Shrimp Suriname" ends in "name" too.
     #
-    # Unlisted, and as it was before: a group called "NA" that a catch or a
-    # diet names under Group, Prey or Predator is lost there.
+    # Unlisted, and as it was before: a group called "NA" is lost where a
+    # diet names it under Prey or Predator and a habitat table under
+    # Species, and a fleet so called where an effort table names it under
+    # Gear.
     return column.lower() in _NAME_HEADINGS
 
 

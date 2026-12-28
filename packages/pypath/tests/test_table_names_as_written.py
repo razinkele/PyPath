@@ -26,7 +26,11 @@ from pypath.core.params import create_rpath_params
 from pypath.io import _table_csv, ewemdb
 from pypath.io.ewe_sqlite import read_sqlite_table
 from pypath.io.ewe_writer import export_model_to_ewe
-from pypath.io.ewemdb import read_ewemdb, read_ewemdb_table
+from pypath.io.ewemdb import (
+    ecosim_scenario_from_ewemdb,
+    read_ewemdb,
+    read_ewemdb_table,
+)
 
 # What pandas takes for a missing value, and a group may be called
 MISSING_LOOKING = ["NA", "None", "N/A", "nan", "null", "NULL", "<NA>"]
@@ -206,17 +210,14 @@ def test_a_group_named_like_a_missing_value_is_kept_however_its_table_heads_it(
 
 
 # A group is named in a catch or in a diet under several headings too. Under
-# these three a group called "NA" is still read as missing, as it was: see
-# is_name_column for why they are not on the list, and how to put them there
+# two of them, Prey and Predator, a group called "NA" is still read as
+# missing, as it was: see is_name_column for why they are not on the list
 _STILL_LOST = pytest.mark.xfail(
     strict=True, reason='a group called "NA" is read as missing under this heading'
 )
 
 
-@pytest.mark.parametrize(
-    "in_the_catch",
-    ["GroupID", "GroupName", pytest.param("Group", marks=_STILL_LOST)],
-)
+@pytest.mark.parametrize("in_the_catch", ["GroupID", "GroupName", "Group"])
 def test_a_group_named_like_a_missing_value_keeps_its_catch(in_the_catch, tmp_path):
     group = "20" if in_the_catch == "GroupID" else "NA"
     path = _bundle_of(
@@ -267,76 +268,152 @@ def test_a_group_named_like_a_missing_value_keeps_its_diet(
     assert diet.loc["Det", "NA"] == pytest.approx(0.2)
 
 
-# --- where the rule by the heading is worse than what it replaced --------------
+# --- tables that meet by name --------------------------------------------------
 #
-# Tables in a bundle made by hand may meet by name. Two cases the list of
-# headings gets wrong today, kept here so that a change of the list shows.
+# In a bundle made by hand a table may name a group where EwE gives its
+# number. The name is then read under two headings, that of the group's own
+# table and that of the table naming it, and it has to be kept under both or
+# the two no longer meet. "Group" is that second heading for a yearly fishing
+# rate, a yearly catch, a forcing series, a dispersal rate and a habitat
+# preference. Before, the name was lost in both tables, and some of them met
+# by that accident.
 
-_NO_LONGER_MET = pytest.mark.xfail(
-    strict=True,
-    reason='kept in the table of groups, lost under "Group": the two no longer meet',
-)
+ECOSIM = {
+    "EcopathGroup": (
+        "GroupID,GroupName,Type,Biomass,PB,QB,EE\n"
+        "1,Algae,1,20,150,,\n2,{consumer},0,8,30,100,\n3,Detritus,2,10,,,\n"
+    ),
+    "EcopathDietComp": "PredID,PreyID,Diet\n2,1,0.8\n2,3,0.2\n",
+    "EcosimScenario": (
+        "ScenarioID,ScenarioName,StartYear,EndYear,NumYears\n1,Test,2000,2001,2\n"
+    ),
+    "EcosimForcing": (
+        "ScenarioID,Time,Parameter,Group,Value\n"
+        "1,0,ForcedMort,Algae,1.0\n1,1,ForcedMort,Algae,0.9\n"
+    ),
+    "EcosimFishing": "ScenarioID,Time,Gear,Effort\n1,0,1,0.5\n",
+}
+ITS_COLUMN = 2  # of a table by group: after Outside and Algae
 
 
+def _ecosim_tables(consumer, **others):
+    tables = {**ECOSIM, **others}
+    tables["EcopathGroup"] = tables["EcopathGroup"].format(consumer=consumer)
+    return tables
+
+
+def _model_and_scenario(tables, tmp_path, name="tables"):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        params = read_ewemdb(_bundle_of(tables, tmp_path, name), include_ecosim=True)
+    return params.model, params.ecosim["scenarios"][0]
+
+
+@pytest.mark.parametrize("in_the_yearly_table", ["GroupName", "Name", "Group"])
 @pytest.mark.parametrize(
-    "in_the_yearly_table",
-    ["GroupName", pytest.param("Group", marks=_NO_LONGER_MET)],
+    "table, column, kept_as",
+    [("EcosimFRate", "FRate", "ForcedFRate"), ("EcosimCatch", "Catch", "ForcedCatch")],
 )
-def test_a_group_named_like_a_missing_value_keeps_its_yearly_fishing_rate(
-    in_the_yearly_table, tmp_path
+def test_a_group_named_like_a_missing_value_keeps_its_yearly_rate_and_catch(
+    table, column, kept_as, in_the_yearly_table, tmp_path
 ):
-    # before, the name was lost in both tables, and they met by that accident
-    path = _bundle_of(
-        {
-            "EcopathGroup": (
-                "GroupID,GroupName,Type,Biomass,PB,QB,EE\n"
-                "1,Algae,1,20,150,,\n2,NA,0,8,30,100,\n3,Detritus,2,10,,,\n"
-            ),
-            "EcopathDietComp": "PredID,PreyID,Diet\n2,1,0.8\n2,3,0.2\n",
-            "EcosimScenario": (
-                "ScenarioID,ScenarioName,StartYear,EndYear,NumYears\n"
-                "1,Test,2000,2001,2\n"
-            ),
-            "EcosimForcing": (
-                "ScenarioID,Time,Parameter,Group,Value\n"
-                "1,0,ForcedPrey,Algae,1.0\n1,1,ForcedPrey,Algae,0.9\n"
-            ),
-            "EcosimFishing": "ScenarioID,Time,Gear,Effort\n1,0,1,0.5\n",
-            "EcosimFRate": (
-                f"ScenarioID,Year,{in_the_yearly_table},FRate\n"
-                "1,2000,Algae,0.1\n1,2000,NA,0.4\n1,2001,NA,0.5\n"
-            ),
-        },
-        tmp_path,
+    yearly = (
+        f"ScenarioID,Year,{in_the_yearly_table},{column}\n"
+        "1,2000,Algae,0.1\n1,2000,NA,0.4\n1,2001,NA,0.5\n"
+    )
+
+    model, scenario = _model_and_scenario(
+        _ecosim_tables("NA", **{table: yearly}), tmp_path
+    )
+
+    # met by its name, and not as two missing values that are alike
+    assert "NA" in model["Group"].tolist()
+    by_year = getattr(scenario["rsim_fishing"], kept_as)
+    assert by_year[:, ITS_COLUMN].tolist() == pytest.approx([0.4, 0.5])
+
+
+def test_a_group_named_like_a_missing_value_keeps_its_forcing_series(tmp_path):
+    def forced_prey_of(consumer):
+        forcing = (
+            "ScenarioID,Time,Parameter,Group,Value\n"
+            "1,0,ForcedPrey,Algae,1.0\n1,1,ForcedPrey,Algae,0.9\n"
+            f"1,0,ForcedPrey,{consumer},0.5\n1,1,ForcedPrey,{consumer},0.6\n"
+        )
+        _, scenario = _model_and_scenario(
+            _ecosim_tables(consumer, EcosimForcing=forcing), tmp_path, consumer
+        )
+        return scenario["rsim_forcing"].ForcedPrey[:, ITS_COLUMN]
+
+    as_any_group = forced_prey_of("Zoo")
+
+    # the series written for it, not the 1.0 of a group that has none
+    assert as_any_group.max() < 1.0
+    assert forced_prey_of("NA").tolist() == pytest.approx(as_any_group.tolist())
+
+
+@pytest.mark.parametrize("on_the_map", ["GroupName", "Group"])
+def test_a_group_named_like_a_missing_value_keeps_its_place_on_the_map(
+    on_the_map, tmp_path
+):
+    tables = _ecosim_tables(
+        "NA",
+        EcospaceGrid="PatchID,Area,Lon,Lat\n1,1,20,55\n2,1,21,55\n",
+        EcospaceHabitat=(
+            f"Patch,{on_the_map},Value\n1,Algae,0.5\n1,NA,0.7\n2,NA,0.9\n"
+        ),
+        EcospaceDispersal=f"{on_the_map},Rate\nAlgae,1\nNA,300\n",
     )
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        params = read_ewemdb(path, include_ecosim=True)
+        scenario = ecosim_scenario_from_ewemdb(_bundle_of(tables, tmp_path))
 
-    rates = params.ecosim["scenarios"][0]["rsim_fishing"].ForcedFRate
-    assert params.model["Group"].tolist()[1] == "NA"
-    assert rates[:, 2].tolist() == pytest.approx([0.4, 0.5])  # after Outside, Algae
+    ecospace = scenario.ecospace
+    assert scenario.params.spname[ITS_COLUMN] == "NA"
+    assert ecospace.habitat_preference[ITS_COLUMN].tolist() == pytest.approx([0.7, 0.9])
+    assert ecospace.dispersal_rate[ITS_COLUMN] == pytest.approx(300.0)
 
 
-@pytest.mark.parametrize("its_name", ["Zoo", "Name", "Fleet"])
+# --- what the list of headings costs -------------------------------------------
+#
+# Every heading on the list is also a name a group may have. A diet with a
+# column for each eater is headed by the eaters' names, and a number left out
+# of it may be written "NA": under a heading of the list that cell becomes
+# the text "NA", and the model is not read. Kept here so that a change of the
+# list shows.
+
+_TAKEN_FOR_NAMES = "its column of numbers is taken for a column of names"
+
+
+@pytest.mark.parametrize(
+    "its_name, first_column, why_not",
+    [
+        ("Zoo", "Group", None),
+        # read before this rule, and not read with it
+        ("Name", "Group", _TAKEN_FOR_NAMES),
+        ("Fleet", "Group", _TAKEN_FOR_NAMES),
+        # not a loss: before, such a model was read with an empty diet, and
+        # without a word, however the numbers left out were written
+        (
+            "Group",
+            "PreyName",
+            _TAKEN_FOR_NAMES + "; before, its diet was read as empty",
+        ),
+    ],
+)
 def test_a_group_may_be_called_what_a_column_of_names_is_headed(
-    its_name, tmp_path, request
+    its_name, first_column, why_not, tmp_path, request
 ):
     # a diet with a column for each eater, and "NA" for a number left out
-    if its_name != "Zoo":
+    if why_not:
         request.applymarker(
-            pytest.mark.xfail(
-                strict=True,
-                raises=TypeError,
-                reason="its column of numbers is taken for a column of names",
-            )
+            pytest.mark.xfail(strict=True, raises=TypeError, reason=why_not)
         )
     path = _bundle_of(
         {
             "EcopathGroup": GROUPS.format(consumer=its_name),
             "EcopathDietComp": (
-                f"Group,Algae,{its_name},Det\n"
+                f"{first_column},Algae,{its_name},Det\n"
                 f"Algae,NA,1.0,NA\n{its_name},NA,NA,NA\nDet,NA,NA,NA\n"
             ),
         },
@@ -451,6 +528,9 @@ def test_a_sqlite_table_keeps_a_name_that_looks_missing(tmp_path):
         "PredName",
         # under which a fleet's table names it, and a catch its fleet
         "Fleet",
+        # under which a table names a group that its own table names under
+        # GroupName: a catch, a yearly rate, a forcing series, a place on the map
+        "Group",
         # the model reader's other spelling of GroupName
         "group_name",
         # however the heading is cased
