@@ -529,8 +529,14 @@ class HabitatPreferenceBuilder:
         its OBIS occurrences) gets 0.8 on sublittoral sediment (EUNIS A5)
         and, on the deep-sea bed (A6), 0.7 when it is a deep-water species
         (see ``lives_in_deep_water``) and 0.2 when it is not. Every other
-        value, and every group that is not found or has no depths, stays at
-        0.5.
+        value, and every group that is no species WoRMS knows or has no
+        depths, stays at 0.5. With neither habitat type in
+        ``habitat_types`` no lookup could change a value, and none is made.
+
+        A lookup that cannot be made is not a group without a species: the
+        lookups end there and the reason is raised (see Raises). Records
+        fetched before are kept for an hour, so a second call does not ask
+        for them again.
 
         The judgement goes by where the species is usually recorded, not by
         its deepest record: one stray record is enough to put a cod at
@@ -545,29 +551,70 @@ class HabitatPreferenceBuilder:
         habitat_types : list of str
             Unique EUNIS habitat type codes.
         depth_per_patch : np.ndarray, optional
-            Depth values per patch for depth-based suggestions.
+            Not used: a suggestion goes by the species' own depth records,
+            not by the depths of the area.
 
         Returns
         -------
         np.ndarray
             Suggested preference matrix [n_groups, n_habitat_types].
+
+        Raises
+        ------
+        ImportError
+            If a library the lookups need (requests, pyworms, pyobis: the
+            ``biodata`` extra) is not installed. No lookup is made.
+        pypath.io.biodata.APIConnectionError
+            If WoRMS or OBIS gives no answer for a group. The groups after
+            it are not looked up: each would wait as long for the same
+            service. The message names the group and the reason.
         """
+        from pypath.io import biodata
+
         n_groups = len(group_names)
         n_types = len(habitat_types)
         prefs = np.ones((n_groups, n_types)) * 0.5  # default moderate
+        if not any(str(h).startswith(("A5", "A6")) for h in habitat_types):
+            return prefs
+
+        missing = [
+            library
+            for library, installed in (
+                ("requests", biodata.HAS_REQUESTS),
+                ("pyworms", biodata.HAS_PYWORMS),
+                ("pyobis", biodata.HAS_PYOBIS),
+            )
+            if not installed
+        ]
+        if missing:
+            # worded to stand inside a sentence of a page, like the one below
+            raise ImportError(
+                f"the species lookups need {' and '.join(missing)}, not "
+                'installed here: pip install "pypath-ewe[biodata]"'
+            )
 
         for g, name in enumerate(group_names):
             try:
-                from pypath.io.biodata import get_species_info
-
                 # The depths come with the occurrences; the trait tables are
-                # not needed, so they are not fetched.
-                info = get_species_info(
-                    name, include_occurrences=True, include_traits=False
+                # not needed, so they are not fetched. Strict, so that
+                # occurrences that cannot be fetched are an error and not a
+                # species without depths.
+                info = biodata.get_species_info(
+                    name, include_occurrences=True, include_traits=False, strict=True
                 )
-            except Exception as e:
-                logger.debug("Biodata lookup failed for %s: %s", name, e)
+            except biodata.SpeciesNotFoundError as e:
+                # a fleet, detritus, a group of several species: no suggestion
+                logger.debug("No species record for %s: %s", name, e)
                 continue
+            except biodata.APIConnectionError as e:
+                rest = n_groups - g - 1
+                unasked = {0: "", 1: "; the group after it was not looked up"}.get(
+                    rest, f"; the {rest} groups after it were not looked up"
+                )
+                raise biodata.APIConnectionError(
+                    f"no answer for {name!r} (group {g + 1} of {n_groups}): "
+                    f"{e}{unasked}"
+                ) from e
 
             # A record has its depths in ``depth_range`` and
             # ``depth_percentiles``; it has no ``traits``.

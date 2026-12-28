@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import io
 import logging
+import math
 import threading
 import time
 import warnings
@@ -639,7 +640,9 @@ def _fetch_obis_occurrences(
     Raises
     ------
     APIConnectionError
-        If API connection fails
+        If the request fails or gives no answer in time. An error in the
+        summary of an answer that did come is raised as it is: it is not
+        the connection's.
     """
     if not HAS_PYOBIS:
         raise ImportError(
@@ -653,118 +656,129 @@ def _fetch_obis_occurrences(
             return cached
 
     # Query OBIS
+    def search():
+        query = occurrences.search(scientificname=scientific_name, size=limit)
+        return query.execute()
+
     try:
-
-        def search():
-            query = occurrences.search(scientificname=scientific_name, size=limit)
-            return query.execute()
-
         data = _within(timeout * OBIS_REQUESTS_PER_SEARCH, "OBIS", search)
+    except Exception as e:
+        raise APIConnectionError(
+            f"Failed to query OBIS for {scientific_name}: {e}"
+        ) from e
 
-        # Extract summary statistics
-        summary = {
-            "total_occurrences": 0,
-            "depth_range": None,
-            "depth_percentiles": None,
-            "geographic_extent": None,
-            "first_year": None,
-            "last_year": None,
-        }
+    summary = _summarise_obis_occurrences(data)
 
-        # Normalize different return types from pyobis
-        if isinstance(data, pd.DataFrame):
-            records = data.to_dict(orient="records")
-        elif isinstance(data, dict) and "data" in data:
-            records = data["data"]
-        else:
-            records = []
+    # Cache results (including zero-record responses)
+    if cache:
+        _biodata_cache.set("obis", scientific_name, summary)
 
-        summary["total_occurrences"] = len(records)
+    return summary
 
-        if records:
-            # Depth range (robust to strings and NaNs)
-            import math
 
-            depths_raw = [r.get("depth") for r in records if r.get("depth") is not None]
-            valid_depths = []
-            for d in depths_raw:
+def _finite_numbers(values) -> List[float]:
+    """Those of ``values`` that read as a finite number, as floats."""
+    numbers = []
+    for value in values:
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(number):
+            numbers.append(number)
+    return numbers
+
+
+def _summarise_obis_occurrences(data) -> Dict[str, Any]:
+    """The summary ``_fetch_obis_occurrences`` returns, of one answer."""
+    # Extract summary statistics
+    summary = {
+        "total_occurrences": 0,
+        "depth_range": None,
+        "depth_percentiles": None,
+        "geographic_extent": None,
+        "first_year": None,
+        "last_year": None,
+    }
+
+    # Normalize different return types from pyobis
+    if isinstance(data, pd.DataFrame):
+        records = data.to_dict(orient="records")
+    elif isinstance(data, dict) and "data" in data:
+        records = data["data"]
+    else:
+        records = []
+
+    summary["total_occurrences"] = len(records)
+
+    if records:
+        # Depth range (robust to strings and NaNs)
+        depths_raw = [r.get("depth") for r in records if r.get("depth") is not None]
+        valid_depths = []
+        for d in depths_raw:
+            try:
+                dv = float(d)
+                if math.isfinite(dv):
+                    # OBIS may report depths as negative values (below surface); use absolute depth
+                    valid_depths.append(abs(dv))
+            except Exception:
+                logger.debug(
+                    "Failed to parse depth value %r, skipping", d, exc_info=True
+                )
+                continue
+
+        if valid_depths:
+            summary["depth_range"] = (min(valid_depths), max(valid_depths))
+            # The range is set by its two most extreme records; the
+            # percentiles say where the species is usually found.
+            summary["depth_percentiles"] = dict(
+                zip(
+                    DEPTH_PERCENTILES,
+                    np.percentile(valid_depths, DEPTH_PERCENTILES).tolist(),
+                )
+            )
+
+        # Geographic extent. A table's missing value is "not a number"
+        # and a service may send a number as text: read as the depths are.
+        lons = _finite_numbers(r.get("decimalLongitude") for r in records)
+        lats = _finite_numbers(r.get("decimalLatitude") for r in records)
+        if lons and lats:
+            summary["geographic_extent"] = {
+                "min_lon": min(lons),
+                "max_lon": max(lons),
+                "min_lat": min(lats),
+                "max_lat": max(lats),
+            }
+
+        # Temporal range - robustly parse years (API may return strings/floats)
+        years_raw = [r.get("year") for r in records if r.get("year") is not None]
+        valid_years = []
+        import datetime
+
+        current_year = datetime.datetime.now(datetime.timezone.utc).year
+
+        for y in years_raw:
+            try:
+                # Try integer first
+                val = int(y)
+            except Exception:
                 try:
-                    dv = float(d)
-                    if math.isfinite(dv):
-                        # OBIS may report depths as negative values (below surface); use absolute depth
-                        valid_depths.append(abs(dv))
+                    val = int(float(y))
                 except Exception:
                     logger.debug(
-                        "Failed to parse depth value %r, skipping", d, exc_info=True
+                        "Failed to parse year value %r, skipping", y, exc_info=True
                     )
                     continue
+            # Ignore obviously bad years (e.g., pre-1800 or in the future)
+            if val < 1800 or val > current_year:
+                continue
+            valid_years.append(val)
 
-            if valid_depths:
-                summary["depth_range"] = (min(valid_depths), max(valid_depths))
-                # The range is set by its two most extreme records; the
-                # percentiles say where the species is usually found.
-                summary["depth_percentiles"] = dict(
-                    zip(
-                        DEPTH_PERCENTILES,
-                        np.percentile(valid_depths, DEPTH_PERCENTILES).tolist(),
-                    )
-                )
+        if valid_years:
+            summary["first_year"] = min(valid_years)
+            summary["last_year"] = max(valid_years)
 
-            # Geographic extent
-            lons = [
-                r.get("decimalLongitude")
-                for r in records
-                if r.get("decimalLongitude") is not None
-            ]
-            lats = [
-                r.get("decimalLatitude")
-                for r in records
-                if r.get("decimalLatitude") is not None
-            ]
-            if lons and lats:
-                summary["geographic_extent"] = {
-                    "min_lon": min(lons),
-                    "max_lon": max(lons),
-                    "min_lat": min(lats),
-                    "max_lat": max(lats),
-                }
-
-            # Temporal range - robustly parse years (API may return strings/floats)
-            years_raw = [r.get("year") for r in records if r.get("year") is not None]
-            valid_years = []
-            import datetime
-
-            current_year = datetime.datetime.now(datetime.timezone.utc).year
-
-            for y in years_raw:
-                try:
-                    # Try integer first
-                    val = int(y)
-                except Exception:
-                    try:
-                        val = int(float(y))
-                    except Exception:
-                        logger.debug(
-                            "Failed to parse year value %r, skipping", y, exc_info=True
-                        )
-                        continue
-                # Ignore obviously bad years (e.g., pre-1800 or in the future)
-                if val < 1800 or val > current_year:
-                    continue
-                valid_years.append(val)
-
-            if valid_years:
-                summary["first_year"] = min(valid_years)
-                summary["last_year"] = max(valid_years)
-
-        # Cache results (including zero-record responses)
-        if cache:
-            _biodata_cache.set("obis", scientific_name, summary)
-
-        return summary
-
-    except Exception as e:
-        raise APIConnectionError(f"Failed to query OBIS for {scientific_name}: {e}")
+    return summary
 
 
 def _fishbase_download(url: str, timeout: int) -> bytes:
