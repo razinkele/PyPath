@@ -47,17 +47,26 @@ Consumption (C)
 | `t_ref` | Reference temperature | 10.0 C | Species-specific | Temperature at which `ra` was measured |
 | `sda_fraction` | Specific dynamic action | 0.172 | 0.10--0.20 | ~17% of consumption; higher for protein-rich prey |
 | `unassimilated_fraction` | Faecal + excretion loss | 0.27 | 0.20--0.35 | ~27% lost; varies by prey quality |
-| `a_length` | Length-weight coefficient | 0.55 | Species-specific | From L = a x W^b; get from FishBase L-W table |
+| `a_length` | Length-weight coefficient | 5.5 | Species-specific | Length (cm) = a x weight (g)^b; see the note below the table |
 | `b_length` | Length-weight exponent | 0.333 | ~1/3 (isometric) | Cube root relationship for isometric growth |
 | `energy_density` | Tissue energy content | 5.0 kJ/g | 3.0--7.0 | Higher for fatty species (herring ~6.5, lean whitefish ~4.0) |
 | `reproduction_fraction` | Energy to gonads | 0.3 | 0.15--0.50 | Higher for capital breeders, lower for income breeders |
 
+Length-weight tables such as FishBase's give weight from length,
+W = a x L^b. The IBM takes length from weight, so `b_length` is 1 over that
+b and `a_length` is (1 / a) to the power `b_length`. The smelt's 5.5 stands
+for W = 0.006 x L^3: a 50 g fish is 20 cm long.
+
 ### Temperature Dependence (Q10)
 
-The Q10 factor scales metabolic rate to the current water temperature:
+The Q10 factor scales metabolic rate to the current water temperature,
+`q10 ** ((temp - t_ref) / 10)`:
 
 ```python
-factor = q10 ** ((temp - t_ref) / 10.0)
+from pypath.ibm.bioenergetics import q10_temperature_factor
+
+print(round(q10_temperature_factor(20.0, t_ref=10.0, q10=2.1), 2))  # 2.1
+print(round(q10_temperature_factor(5.0, t_ref=10.0, q10=2.1), 2))   # 0.69
 ```
 
 This means:
@@ -73,27 +82,51 @@ studies.
 
 ### How Consumption Feeds Into Growth
 
-In `SmeltIBM.compute_step()`, each super-individual's timestep proceeds as:
+In `SmeltIBM.compute_step()`, a feeding fish's timestep is, for one
+immature 20 g fish in a month at 10 C:
 
 ```python
-# 1. Maximum consumption (allometric scaling)
-max_consumption = 0.1 * (weight ** 0.7) * dt * 365.0
+from pypath.ibm.behavior import adaptive_forage
+from pypath.ibm.bioenergetics import allometric_length, growth_step
+from pypath.ibm.smelt import SmeltParams
 
-# 2. Adaptive foraging allocates max_consumption across prey
-allocation = adaptive_forage(prey_dict, max_consumption, length, foraging_params)
+smelt_params = SmeltParams.baltic_defaults()
+weight, energy_reserve, temperature, dt = 20.0, 1.0, 10.0, 1.0 / 12.0
 
-# 3. Total consumed feeds into growth_step
-ind_consumption = sum(allocation.values())
-new_weight, new_energy = growth_step(
-    weight, energy_reserve, ind_consumption, temperature, is_mature, dt, params
+# 1. Appetite: by weight, times the adult temperature curve (1 at 10 C)
+max_consumption = 0.1 * weight**0.7 * dt * 365.0
+max_consumption *= smelt_params.adult_appetite_temperature.factor(temperature)
+
+# 2. Adaptive foraging shares it out over the prey on offer (one here)
+allocation = adaptive_forage(
+    {1: 15.0}, max_consumption, 14.9, smelt_params.foraging,
+    cap_by_availability=False,
 )
 
-# 4. Length updated from new weight
-length = allometric_length(new_weight, a_length, b_length)
+# 3. What was eaten goes through the energy budget
+eaten = sum(allocation.values())
+new_weight, new_reserve = growth_step(
+    weight, energy_reserve, eaten, temperature, False, dt, smelt_params.bioenerg
+)
+
+# 4. Length follows the new weight
+length = allometric_length(
+    new_weight, smelt_params.bioenerg.a_length, smelt_params.bioenerg.b_length
+)
+print(round(eaten, 1), round(new_weight, 1), round(length, 1))  # 24.8 22.8 15.6
 ```
+
+The fish eats 24.8 g, keeps 18.1 g after the unassimilated part, spends
+4.3 g on digestion and 0.05 g on metabolism, and turns the rest into
+2.8 g of growth.
 
 The 0.7 exponent in `max_consumption` is a standard allometric scaling --
 smaller fish eat more per gram than larger fish.
+
+That is each fish's appetite. The population as a whole eats at most what is
+on offer in the step: where the fish together would eat more of a prey,
+every fish's intake of it is scaled down alike. Under `rsim_run` the offer
+is the flow that Ecosim's feeding would give the group.
 
 ### Batch Processing (Performance)
 
@@ -102,6 +135,8 @@ For populations with hundreds of super-individuals, the vectorized
 instead of a per-individual Python loop:
 
 ```python
+import numpy as np
+
 from pypath.ibm.bioenergetics import growth_step_batch
 
 new_weights, new_energies = growth_step_batch(
@@ -111,15 +146,17 @@ new_weights, new_energies = growth_step_batch(
     temperature=15.0,
     is_mature=np.array([False, True, False]),
     dt=1.0 / 12.0,
-    params=bioenerg_params,
+    params=smelt_params.bioenerg,
 )
+print(new_weights.round(2))  # [ 5.31 10.38 20.1 ]
 ```
 
 `SmeltIBM.compute_step()` uses this automatically in Phase 1 (forage + grow).
 
 ### Customizing for a New Species
 
-To parameterize for, say, **pike-perch (Sander lucioperca)**:
+To parameterize for, say, **pike-perch (Sander lucioperca)** (the numbers
+show the pattern; they are not a parameter set for the species):
 
 ```python
 from pypath.ibm.bioenergetics import BioenergParams
@@ -131,7 +168,7 @@ pikeperch_bioenerg = BioenergParams(
     t_ref=15.0,                   # Warmer preference species
     sda_fraction=0.15,            # Lower SDA (piscivore, efficient digestion)
     unassimilated_fraction=0.20,  # Fish prey = high assimilation
-    a_length=0.50,                # From FishBase L-W for pike-perch
+    a_length=4.6,                 # length (cm) = 4.6 x weight (g)^0.333: 46 cm at 1 kg
     b_length=0.333,               # Isometric
     energy_density=5.5,           # Slightly higher than smelt
     reproduction_fraction=0.25,   # Moderate spawner
@@ -164,9 +201,9 @@ For each super-individual each timestep:
      score(p) = habitat_weight x habitat_quality[p]
               + food_weight x food_density[p]
               + predator_weight x 1/(1 + predator_density[p])
-3. Apply inertia bonus to current patch:
-     score(current) *= (1 + (1 - base_speed))
-4. Normalize scores to probabilities
+3. Normalize the scores to probabilities
+4. Add the inertia (1 - base_speed) to the current patch's probability
+   and normalize again
 5. Stochastically select destination patch
 ```
 
@@ -183,19 +220,42 @@ For each super-individual each timestep:
 
 ### Inertia Mechanism
 
-The key behavioral feature is the **inertia bonus**:
+The key behavioral feature is the **inertia**: after the scores are made
+into probabilities, `1 - base_speed` is added to the current patch's and the
+probabilities are normalized again. With `base_speed = 0.3` and patches of
+equal quality:
 
 ```python
-if p == current_patch:
-    score += (1.0 - base_speed) * score
+import scipy.sparse as sp
+
+from pypath.ibm.behavior import calculate_movement_probabilities
+
+# Four patches in a line (0-1-2-3)
+adjacency = sp.csr_matrix([
+    [0, 1, 0, 0],   # patch 0 connects to 1
+    [1, 0, 1, 0],   # patch 1 connects to 0, 2
+    [0, 1, 0, 1],   # patch 2 connects to 1, 3
+    [0, 0, 1, 0],   # patch 3 connects to 2
+])
+equal = np.ones(4)
+no_predators = np.zeros(4)
+
+for patch in (0, 1):
+    probabilities = calculate_movement_probabilities(
+        patch, adjacency, equal, equal, no_predators, smelt_params.movement
+    )
+    print(patch, probabilities.round(2))
+# 0 [0.71 0.29 0.   0.  ]
+# 1 [0.2  0.61 0.2  0.  ]
 ```
 
-With `base_speed = 0.3`, the current patch gets a 70% bonus. This means:
-
-- An individual in a patch with equal quality to its neighbors has ~63%
-  chance of staying
-- Only significantly better neighboring patches will attract movement
-- Higher `base_speed` leads to more exploratory movement
+- A fish with one neighbouring patch stays with a probability of 0.71, one
+  with two neighbours 0.61
+- A better neighbouring patch draws more fish: with three times the habitat
+  quality in patch 2, a fish in patch 1 moves there with 0.28 and stays
+  with 0.57
+- Higher `base_speed` leads to more exploratory movement; at 1 there is no
+  inertia
 
 ### Predator Avoidance
 
@@ -209,35 +269,25 @@ The sigmoid avoidance term `1/(1 + predator_density[p])`:
 ### Adjacency Matrix Structure
 
 The adjacency matrix is a **scipy sparse CSR matrix** representing which
-patches are directly reachable:
-
-```python
-import scipy.sparse as sp
-
-# Example: 4-patch linear arrangement (0-1-2-3)
-adjacency = sp.csr_matrix([
-    [0, 1, 0, 0],   # patch 0 connects to 1
-    [1, 0, 1, 0],   # patch 1 connects to 0, 2
-    [0, 1, 0, 1],   # patch 2 connects to 1, 3
-    [0, 0, 1, 0],   # patch 3 connects to 2
-])
-```
-
-Ecospace builds this automatically from grid cell adjacency. For custom
-grids, provide your own matrix.
+patches are directly reachable, as in the example above. A run on a grid
+(`rsim_run_spatial`) passes the grid's own.
 
 ### Migration Trigger
 
-Seasonal migration is controlled by `should_migrate()`:
+The spawning migration is gated by `should_migrate()`: true when the
+temperature is above `migration_temp_threshold` in one of the
+`migration_months`:
 
 ```python
-def should_migrate(temperature, month, params):
-    return (temperature > params.migration_temp_threshold
-            and month in params.migration_months)
+from pypath.ibm.behavior import should_migrate
+
+print(should_migrate(6.0, 4, smelt_params.movement))  # True: April, above 4 C
+print(should_migrate(6.0, 7, smelt_params.movement))  # False: July is not in (3, 4, 5)
 ```
 
-This is a simple gate -- when true, the standard movement algorithm is
-enabled during spawning months.
+The gate acts in the zonal mode (`SmeltParams.zones`): mature adults for
+which it is true move to zone 0, the spawning zone. On a grid it is not
+used: every fish takes the movement step above at each timestep, all year.
 
 ### Adaptive Foraging (Prey Selection)
 
@@ -250,23 +300,32 @@ profitability(prey) = (energy_content / handling_time) x available_biomass
 
 Consumption is allocated proportionally to profitability. If a prey group
 runs out (availability cap), surplus is redistributed to remaining prey
-in a second pass.
+in a second pass. (`SmeltIBM` allocates without the cap and then caps what
+the whole population eats.)
 
-**Practical example** -- a pike-perch eating 3 prey groups:
+**Practical example** -- a pike-perch eating 3 prey groups. The arrays have
+a position for each group of the model and none for "Outside": position `i`
+is group `i + 1`.
 
 ```python
-import numpy as np
 from pypath.ibm.behavior import ForagingParams
 
 foraging_params = ForagingParams(
-    energy_content=np.array([0, 0, 0, 3.5, 4.0, 0, 6.0, ...]),  # kJ/g by group
-    #                                  ^gr3  ^gr4       ^gr6
-    handling_time=np.array([0, 0, 0, 1.0, 1.2, 0, 2.0, ...]),    # time/g
-    #                                ^gr3  ^gr4       ^gr6
+    energy_content=np.array([0.0, 0.0, 3.5, 4.0, 0.0, 6.0]),  # kJ/g
+    #                                  gr3  gr4       gr6
+    handling_time=np.array([1.0, 1.0, 1.0, 1.2, 1.0, 2.0]),   # time/g
 )
-# Profitability: gr3=3.5, gr4=3.33, gr6=3.0
-# Pike-perch preferentially consumes group 3, then 4, then 6
+on_offer = {2: 1.0, 3: 1.0, 5: 1.0}  # the same amount of groups 3, 4 and 6
+shares = adaptive_forage(
+    on_offer, 10.0, 40.0, foraging_params, cap_by_availability=False
+)
+print({position + 1: round(float(amount), 2) for position, amount in shares.items()})
+# {3: 3.56, 4: 3.39, 6: 3.05}
 ```
+
+With the same amount of each on offer, the profitabilities are 3.5, 3.33
+and 3.0, and the pike-perch eats most of group 3, then 4, then 6. A prey
+that is more plentiful gets a larger share in proportion.
 
 ### Movement Profiles for Different Species Types
 
@@ -378,16 +437,20 @@ where `mismatch = |spawn_day - zooplankton_peak_day|`.
 
 ## 5. Practical Tips
 
-**Choosing `num_individuals`**: More super-individuals = smoother
+**Choosing `n_super_individuals`**: More super-individuals = smoother
 dynamics but slower. 200--500 is typical for a single species. Each
 super-individual represents many real fish via `n_represented`.
 
-**Prey group indices**: Must match your Ecopath model numbering (1-based,
-0 is "Outside"). Check `rpath_params.Group` for the mapping.
+**Group numbers**: `group_index` is the group's number in Ecosim, counting
+from 1 (0 is "Outside"); `scenario.params.spname` lists the names in that
+order. The IBM's arrays (the prey on offer, what was eaten, the foraging
+parameters) have a position for each group and none for "Outside":
+position `i` is group `i + 1`.
 
-**Timestep coupling**: IBM `compute_step()` is called at each ODE solver
-step. The IBM operates in the same `dt` as the Ecosim integration
-(typically monthly).
+**Timestep coupling**: under `rsim_run` the IBM's `compute_step()` is called
+once a month, with `dt = 1/12`, whatever the integration method. A run on a
+grid (`rsim_run_spatial`) still calls it at every evaluation of the
+derivative.
 
 **Debugging**: Run with a simple 2-group model first (1 IBM group + 1
 prey) to verify biomass conservation before scaling up.

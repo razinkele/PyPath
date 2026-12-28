@@ -110,6 +110,8 @@ water cells of the depth map), each group's habitat capacity and its dispersal
 rates. It has a row for each living and detritus group; a run also needs the
 fleets' rows, which `with_group_rows` adds:
 
+<!-- not run: needs an EwE database of your own, with an Ecospace scenario -->
+
 ```python
 from pypath.io import read_ecospace
 from pypath.io.ewemdb import ecosim_scenario_from_ewemdb
@@ -125,6 +127,8 @@ of km cells too narrow east to west (by cos(latitude): 0.57 at 55 N).
 `cell_placement="ground"` puts the cells where they lie on the ground instead;
 `geometry=True` keeps them as polygons for a map. Only the position changes:
 the run is the same on either placement.
+
+<!-- not run: needs an EwE database of your own, with an Ecospace scenario -->
 
 ```python
 read = read_ecospace(

@@ -62,7 +62,7 @@ import pandas as pd
 
 # Load model
 params = read_ewemdb("path/to/model.eweaccdb")
-rpath_model = rpath(params, quiet=True)
+rpath_model = rpath(params)
 
 # Create PEST calibrator
 calibrator = PestCalibrator(rpath_model, params)

@@ -96,15 +96,34 @@ The app listens on port 8000 of every network interface
 
 ## From source
 
-For development, or to run unreleased code:
+For development, or to run unreleased code. The library:
 
 ```bash
 git clone https://github.com/razinkele/PyPath.git
 cd PyPath
 pip install -e "packages/pypath[all]"
-pip install -e "packages/pypath-shiny[dev]"
 pytest packages/pypath/tests -q -m "not integration and not slow"
 ```
+
+The web app needs [shiny-deckgl](https://github.com/razinkele/shiny_deckgl)
+1.16.1 or later for its maps, and PyPI stops at 1.12.0, so
+`pip install -e packages/pypath-shiny` alone finds no version it can use.
+Install shiny-deckgl first, in one of two ways, and then the app:
+
+```bash
+# from the razinka conda channel, which has the current release
+micromamba install -c razinka -c conda-forge "shiny-deckgl>=1.16.1"
+
+# or with pip, from the tagged source
+pip install "shiny-deckgl @ git+https://github.com/razinkele/shiny_deckgl@v1.16.1"
+
+pip install -e "packages/pypath-shiny[dev]"
+```
+
+The Results page's interactive food-web network is optional: the `network`
+extra (`packages/pypath-shiny[dev,network]`) installs `pyvis-optimized` for
+it. That package installs as the module `pyvis`, so do not install it beside
+the original `pyvis`.
 
 Inside a conda environment, install the dependencies with conda first and
 then the two packages with `pip install -e ... --no-deps`, so that pip does

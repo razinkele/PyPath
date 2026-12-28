@@ -24,9 +24,11 @@ Key functions:
 - `read_ewemdb_table()` — read any raw table from the database
 - `list_ewemdb_tables()` — list all tables in an EwE database
 - `get_ewemdb_metadata()` — retrieve model metadata
-- `ecosim_scenario_from_ewemdb()` — load a complete Ecosim scenario with
-  vulnerability overrides, foraging time adjustments, forced biomass,
-  fishing effort, and environmental forcing from a specific EwE scenario ID
+- `ecosim_scenario_from_ewemdb()` — load an Ecosim scenario with its
+  vulnerability overrides, foraging time adjustments, effort shapes and
+  environmental forcing from a specific EwE scenario ID, and with the driver
+  series of a time-series dataset (forced biomass, effort, fishing mortality)
+  when `timeseries_dataset` names one
 
 See the [EwE Database Loading example](../examples/ewe-database.md) for
 a complete walkthrough.
@@ -37,9 +39,10 @@ a complete walkthrough.
 
 ### EwE Database Export
 
-Export PyPath models back to native EwE 6.6+ format. Exported databases
-use the correct EwE 6.6+ schema (column names, table names, integer enum
-fields) and load directly in the EwE desktop application.
+Export PyPath models back to native EwE 6.6+ format. An exported Access
+database uses the EwE 6.6+ schema (column names, table names, integer enum
+fields), for the EwE desktop application to open. The CSV bundle holds the
+same tables as CSV files in a ZIP; it is not a database.
 
 - `write_ewemdb(params, path)` — Auto-detects best backend
 - `write_ewemdb(params, path, backend="access")` — Force Access (.eweaccdb)
@@ -55,6 +58,9 @@ fields) and load directly in the EwE desktop application.
 | `access` | `.eweaccdb` | pyodbc + Access ODBC driver | Windows |
 | `csv` | `.ewecsv.zip` | None | Cross-platform |
 | `auto` | Either | Auto-detects ODBC | Any |
+
+Without the driver, `auto` writes the CSV bundle under the name it was
+given, whatever the extension.
 
 **Example:**
 

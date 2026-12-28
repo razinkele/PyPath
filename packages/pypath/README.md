@@ -20,29 +20,43 @@ Python implementation of Ecopath with Ecosim (EwE) for food web modeling.
 
 ## Installation
 
-```bash
-pip install pypath-ewe
-```
-
-With optional dependencies:
+The package is published on the `razinka` conda channel (Python 3.11 or
+later); its dependencies come from conda-forge:
 
 ```bash
-pip install pypath-ewe[interactive]   # plotly, networkx
-pip install pypath-ewe[spatial]       # geopandas, folium, shapely
-pip install pypath-ewe[biodata]       # pyworms, pyobis for species data
-pip install pypath-ewe[all]           # everything
+micromamba create -n pypath -c razinka -c conda-forge python=3.12 pypath-ewe numba
+micromamba activate pypath
 ```
+
+`numba` is optional: with it Ecosim and Ecospace run compiled. Do not use
+`pip install pypath-ewe`: PyPI only has 0.3.0, a very early build.
+
+Conda packages have no extras. Add what you use from conda-forge:
+`geopandas folium shapely` for maps and GIS grids, `plotly networkx` for
+interactive plots, `pyworms pyobis requests pyarrow` for species data,
+`mdbtools` to read EwE Access databases on Linux and macOS. The
+[installation page](https://razinkele.github.io/PyPath/installation/) has the
+full table and the install from source.
 
 ## Quick Start
 
 ```python
-from pypath import rpath, rsim_run, create_rpath_params
+from pypath import rpath, rsim_run
+from pypath.examples import example_ecosim_scenario, load_example_model
 
-# Create a simple model
-params = create_rpath_params(groups=["Phytoplankton", "Zooplankton", "Fish"], ...)
-model = rpath(params)
-output = rsim_run(model, years=50)
+# One of the models shipped with the package: the Central Baltic Sea
+params = load_example_model("Central_Baltic")
+model = rpath(params)  # balance it (Ecopath)
+print(model.summary())
+
+# 50 years with the example's own Ecosim settings
+scenario = example_ecosim_scenario("Central_Baltic", years=range(1, 51))
+output = rsim_run(scenario)
+print(output.annual_Biomass[-1])
 ```
+
+[Getting Started](https://razinkele.github.io/PyPath/getting-started/) builds
+a model from scratch.
 
 ## Documentation
 
