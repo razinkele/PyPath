@@ -73,7 +73,7 @@ def choose_default_results_groups(
 def _foodweb_views() -> list:
     """The food web's outputs: the Plotly diagram, and with pyvis' Shiny
     binding installed a second tab with an interactive network (drag, zoom,
-    search).
+    search), where a click on a group lists its diet and its predators.
 
     The two views are tabs, not conditional panels: a Plotly widget redrawn
     after a conditional panel hid and showed it makes shinywidgets log an
@@ -94,7 +94,11 @@ def _foodweb_views() -> list:
                     height="650px",
                     theme="auto",  # follows the page's dark mode
                     show_layout_switcher=False,
+                    # all the server reads; unset, every hover, drag and
+                    # zoom step would be sent too
+                    events=["selectNode", "deselectNode"],
                 ),
+                ui.div(ui.output_ui("foodweb_links"), class_="mt-3"),
                 value="network",
             ),
             id="foodweb_view",
@@ -428,6 +432,51 @@ def results_server(
                 min_flow=min_flow,
                 size_by_biomass=size_by_biomass,
                 width_by_flow=width_by_flow,
+            )
+
+    if network_viz.HAS_PYVIS_SHINY:
+        # The group clicked in the network. A click from one group to another
+        # sends the deselection and then the selection, as two messages, so
+        # the selection is what stays; a click beside the groups sends the
+        # deselection alone. The network's search box marks a group without
+        # telling the server: the card then still shows the one clicked.
+        _clicked_group: reactive.Value[str | None] = reactive.value(None)
+
+        @reactive.effect
+        @reactive.event(input.foodweb_network_deselectNode)
+        def _forget_the_clicked_group():
+            _clicked_group.set(None)
+
+        @reactive.effect
+        @reactive.event(input.foodweb_network_selectNode)
+        def _note_the_clicked_group():
+            _clicked_group.set(
+                network_viz.clicked_group(input.foodweb_network_selectNode())
+            )
+
+        @reactive.effect
+        @reactive.event(model_data, ignore_none=False)
+        def _another_model_has_no_clicked_group():
+            _clicked_group.set(None)
+
+        @reactive.effect
+        @reactive.event(input.foodweb_network_ready)
+        async def _mark_the_clicked_group_again():
+            """A redrawn network (the slider, a switch) has nothing selected."""
+            name = _clicked_group.get()
+            if name is not None:
+                network_viz.network_select_nodes(session, "foodweb_network", [name])
+
+        @render.ui
+        def foodweb_links():
+            """What the clicked group eats and what eats it."""
+            name = _clicked_group.get()
+            model = model_data.get()
+            info = get_model_info(model)
+            if name is None or info is None or not info["is_balanced"]:
+                return network_viz.links_card(None)
+            return network_viz.links_card(
+                network_viz.group_links(model.Group, model.type, model.DC, name)
             )
 
     @render_widget

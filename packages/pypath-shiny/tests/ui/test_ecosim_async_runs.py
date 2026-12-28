@@ -20,6 +20,7 @@ run left computing by one test would hold a worker in the next.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import re
@@ -124,17 +125,17 @@ def _wait_http(url: str, proc: subprocess.Popen, timeout: float) -> None:
     raise RuntimeError(f"no server at {url} after {timeout} s")
 
 
-@pytest.fixture
-def server(tmp_path):
+@contextlib.contextmanager
+def _serving(app: Path, log_path: Path):
+    """A server for the Shiny app in ``app``, on a free port, while in use."""
     port = _free_port()
-    log_path = tmp_path / "server.log"
     # The server imports the same packages as these tests.
     roots = [str(Path(m.__file__).resolve().parents[1]) for m in (pypath, pypath_shiny)]
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join(
         roots + [p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p]
     )
-    cmd = [sys.executable, "-m", "shiny", "run", str(APP)]
+    cmd = [sys.executable, "-m", "shiny", "run", str(app)]
     cmd += ["--host", "127.0.0.1", "--port", str(port)]
     with log_path.open("w") as log:
         proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env)
@@ -149,6 +150,12 @@ def server(tmp_path):
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait()
+
+
+@pytest.fixture
+def server(tmp_path):
+    with _serving(APP, tmp_path / "server.log") as running:
+        yield running
 
 
 @pytest.fixture
