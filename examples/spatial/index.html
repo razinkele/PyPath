@@ -1568,14 +1568,16 @@ a capacity that changes from month to month, see <code>MonthlyCapacity</code> in
 <h3 id="salinity-from-a-file">Salinity from a File<a class="headerlink" href="#salinity-from-a-file" title="Permanent link">&para;</a></h3>
 <p><code>SalinityLoader</code> gives each patch the value of the nearest point of a table
 with <code>lon</code>, <code>lat</code> and <code>salinity</code> columns, as a layer:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pypath.io.marine_data</span><span class="w"> </span><span class="kn">import</span> <span class="n">SalinityLoader</span>
 
-<span class="n">Path</span><span class="p">(</span><span class="s2">"salinity_obs.csv"</span><span class="p">)</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span>
-    <span class="s2">"lon,lat,salinity</span><span class="se">\n</span><span class="s2">20.1,55.1,6.8</span><span class="se">\n</span><span class="s2">20.9,55.1,7.1</span><span class="se">\n</span><span class="s2">20.5,55.5,7.4</span><span class="se">\n</span><span class="s2">"</span>
-<span class="p">)</span>
-<span class="n">salinity</span> <span class="o">=</span> <span class="n">SalinityLoader</span><span class="o">.</span><span class="n">load_from_csv</span><span class="p">(</span><span class="s2">"salinity_obs.csv"</span><span class="p">,</span> <span class="n">grid</span><span class="p">)</span>
+<span class="c1"># A small table to read, written in a folder of its own.</span>
+<span class="c1"># For your own observations, give the path of your file.</span>
+<span class="n">table</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">tempfile</span><span class="o">.</span><span class="n">mkdtemp</span><span class="p">())</span> <span class="o">/</span> <span class="s2">"salinity_sample.csv"</span>
+<span class="n">table</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="s2">"lon,lat,salinity</span><span class="se">\n</span><span class="s2">20.1,55.1,6.8</span><span class="se">\n</span><span class="s2">20.9,55.1,7.1</span><span class="se">\n</span><span class="s2">20.5,55.5,7.4</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+<span class="n">salinity</span> <span class="o">=</span> <span class="n">SalinityLoader</span><span class="o">.</span><span class="n">load_from_csv</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">grid</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">salinity</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
 </code></pre></div>
 <p><code>SalinityLoader.load_from_netcdf(path, grid, variable="so")</code> reads a NetCDF
