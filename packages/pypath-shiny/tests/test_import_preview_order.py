@@ -281,6 +281,24 @@ def test_an_import_that_ends_after_a_later_download_is_not_shown(monkeypatch):
     _visit(monkeypatch, visit)
 
 
+def test_an_import_that_is_not_shown_leaves_the_record_of_an_earlier_one(monkeypatch):
+    async def visit(visitor):
+        await visitor.list_models_and_pick_one()
+        earlier = await visitor.ask_for_the_database("A.eweaccdb")
+        await visitor.ends(earlier)
+        database = await visitor.ask_for_the_database("B.eweaccdb")
+        download = await visitor.ask_for_the_download()
+        await visitor.ends(download)
+        await visitor.ends(database)
+
+        assert await visitor.use_the_previewed_model() == "EcoBase"
+        # neither replaced by the record of the import not shown, nor cleared
+        assert visitor.imported_database() == {"name": "A.eweaccdb"}
+        assert len(visitor.not_shown()) == 1
+
+    _visit(monkeypatch, visit)
+
+
 def test_a_model_made_from_species_is_not_replaced_by_an_earlier_download(
     monkeypatch,
 ):
