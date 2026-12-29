@@ -364,9 +364,12 @@ def import_server(
 ):
     """Data import page server logic.
 
-    ``ewe_source``, when given, receives the EwE database last imported
-    (path, groups, Ecosim scenarios and time-series datasets) for the Ecosim
-    page.
+    ``ewe_source``, when given, receives the record of the EwE database last
+    imported into the preview (path, groups, Ecosim scenarios, time-series
+    datasets and Ecospace scenarios), for the Ecosim and Ecospace pages. An
+    import that is not shown, because it ended after a later request filled
+    the preview, leaves the record as it was: it is set with its model or
+    not at all.
     """
 
     # Reactive values
@@ -636,6 +639,12 @@ def import_server(
                 return
             params, record = value
             if not preview_order.may_show(preview_tickets["ewe"]):
+                # An import that is not shown publishes nothing: the record
+                # is set with its model or not at all, and set alone it would
+                # describe a model that was never shown. The Ecosim and
+                # Ecospace pages keep what an earlier import, or an example,
+                # recorded. To have both, the visitor imports again, as the
+                # notice says.
                 _notify_legacy(
                     "The import ended after a model asked for later, which "
                     "stays in the preview. Import the database again to see it.",
