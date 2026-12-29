@@ -6,6 +6,197 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.38.0 (2026-12-29)
+
+### Bug Fixes
+
+- **analysis**: The spatial management evaluator gives no catch figure
+  ([`1e63bd4`](https://github.com/razinkele/PyPath/commit/1e63bd4074b157f405a0def8a33c13df47c671b2))
+
+- **analysis**: The spatial management evaluator's biomass and collapse risk count living groups
+  only
+  ([`af48758`](https://github.com/razinkele/PyPath/commit/af487585c383092e7d181f4ea2283961c17e5182))
+
+- **core**: A calibration refuses what it cannot fit before it runs
+  ([`712f60d`](https://github.com/razinkele/PyPath/commit/712f60defafa4e4ea5a7899e3ed87c6842b8b506))
+
+- **core**: A group has crashed when it is far below its own base biomass
+  ([`86e9a35`](https://github.com/razinkele/PyPath/commit/86e9a35b6d3a647b2c912b087df1b5dd13fcde52))
+
+- **core**: A parameter file's cell that holds only spaces is read as blank
+  ([`5859382`](https://github.com/razinkele/PyPath/commit/585938205fbb50a4df601caad7f7a8645a41c383))
+
+- **core**: A run longer than its scenario is refused with the reason
+  ([`374e4e5`](https://github.com/razinkele/PyPath/commit/374e4e5d19cf06e80660afa99617b90b93c4096c))
+
+- **core**: A run says when it does not apply burn-in years, COUPLED or a link's handling time
+  ([`9034550`](https://github.com/razinkele/PyPath/commit/90345508dd74ecda38c1f855597c9e38a67e5fdf))
+
+- **core**: A run says which of the scenario's options it does not apply
+  ([`2753ebf`](https://github.com/razinkele/PyPath/commit/2753ebff8f180bb7940484ed296d3c6ec5784968))
+
+- **core**: An ensemble applies a sample's discards and its biomass accumulation rate
+  ([`17f57de`](https://github.com/razinkele/PyPath/commit/17f57de979c7614e7ee8ce5cabfca0f3b37b85a0))
+
+- **core**: An ensemble applies the diet and catch samples, and leaves an unknown unknown
+  ([`d601be6`](https://github.com/razinkele/PyPath/commit/d601be6e588d6dbaf80dd02a384fc898beae1d14))
+
+- **core**: Balancing a model with a top predator logs no failed solver
+  ([`5aa6f49`](https://github.com/razinkele/PyPath/commit/5aa6f4936f39472413d7292c76693709c9ccb389))
+
+- **core**: Building Ecosim parameters leaves the balanced model's diet as it was
+  ([`611ec67`](https://github.com/razinkele/PyPath/commit/611ec673a4c1811c1244612be8be8a03b663f378))
+
+- **core**: Nutrient uptake uses the nutrient's half-saturation constant
+  ([`6114668`](https://github.com/razinkele/PyPath/commit/61146688681ecffeb856bf885b383d708d3bb330))
+
+- **core**: Rsim_scenario refuses an override key it does not read
+  ([`039be8c`](https://github.com/razinkele/PyPath/commit/039be8c5af3b43e91426c017664187510ccc6954))
+
+- **core**: Run_ecosim and a grid run read the method's name in any case
+  ([`12ed606`](https://github.com/razinkele/PyPath/commit/12ed6062ec9a968e6a7dab05e84fec5bc2144faf))
+
+- **core**: Set_handling_time refuses a value below 1 and says when a run will not read it
+  ([`fbf21c0`](https://github.com/razinkele/PyPath/commit/fbf21c0b9aaa466072e140d434ac68bbeb232851))
+
+- **core**: Set_vulnerability and set_handling_time set the link of the two groups named
+  ([`dcec727`](https://github.com/razinkele/PyPath/commit/dcec727bd1e431c4c7667d77501181ff68d5a328))
+
+- **core**: The calibration entry points fit the group they are given
+  ([`f834f08`](https://github.com/razinkele/PyPath/commit/f834f088b3a67503dfbc89b8b817101e5f1ffd50))
+
+- **core**: The crash diagnosis reads each group's own numbers and names that group
+  ([`a390380`](https://github.com/razinkele/PyPath/commit/a390380f2bb0ea22092a3dee5523ef83cfb77109))
+
+- **core**: The Ecosim summary names every value, and the stability check skips fleets and runs
+  burn_years
+  ([`a93f13f`](https://github.com/razinkele/PyPath/commit/a93f13f7ce0c43a609189a32cbf587913e0f40f6))
+
+- **core**: The ecosystem indicators and the food web and trophic spectrum plots pick groups by type
+  ([`a6cee48`](https://github.com/razinkele/PyPath/commit/a6cee486e730e9097244580a4492e56078aaee87))
+
+- **core**: The Monte Carlo sampler refuses a method it does not have and keeps to a distribution's
+  bounds
+  ([`f122718`](https://github.com/razinkele/PyPath/commit/f1227188e222f2cef02e26b74039f758938d1173))
+
+- **ecosim**: A multi-stanza stock comes back after its recruitment failed
+  ([`b653c0d`](https://github.com/razinkele/PyPath/commit/b653c0d288c12b18ae096c2b840d7c40da7dd55e))
+
+- **ecosim**: The first Adams-Bashforth month is Rpath's under the Rpath rule set
+  ([`1219532`](https://github.com/razinkele/PyPath/commit/1219532a666a3df423c78dbc659a2ae03214d2e1))
+
+- **ibm**: A recruit's sex comes from the generator the IBM is seeded with
+  ([`135c8e0`](https://github.com/razinkele/PyPath/commit/135c8e01e499c91a6b8540b08b384454522f332a))
+
+- **io**: A balanced model is exported with its diets, catches and detritus fates
+  ([`46d2c0e`](https://github.com/razinkele/PyPath/commit/46d2c0e0cabc1de0717dd0103e10894ae9843303))
+
+- **io**: A cached download is moved into place whole
+  ([`20018fc`](https://github.com/razinkele/PyPath/commit/20018fc2febbcfaaee41713149ece9ac2666a227))
+
+- **io**: A column of numbers headed like one of names is read as numbers
+  ([`a92b31f`](https://github.com/razinkele/PyPath/commit/a92b31f9e9f85d83ea148754a70b7e4aa5d37b4c))
+
+- **io**: A group named under the heading Group keeps a name like "NA"
+  ([`0b579d7`](https://github.com/razinkele/PyPath/commit/0b579d795bb80e97d02dba60ae0c9ee636644277))
+
+- **io**: A name in a database table is not taken for a missing value
+  ([`2d7b203`](https://github.com/razinkele/PyPath/commit/2d7b20347efa9a8d7d7d3d6cc6ec3a8ec7e6b949))
+
+- **io**: A scenario's effort forcing is exported, and read for the fleet it belongs to
+  ([`fd2b194`](https://github.com/razinkele/PyPath/commit/fd2b1949428d977955fd5a7f40e063d063e0f49b))
+
+- **io**: A species lookup gives up on WoRMS or OBIS when no result comes in time
+  ([`ceb6800`](https://github.com/razinkele/PyPath/commit/ceb6800fe757ea7705c1716a09dc19a52874451a))
+
+- **io**: A species lookup says what kept it from an answer
+  ([`c6e81f4`](https://github.com/razinkele/PyPath/commit/c6e81f42a59dbc5ddb85a9bc0adf6484048905a3))
+
+- **io**: An export keeps the accumulation rate, a mixotroph's type and the discards that die
+  ([`70a9447`](https://github.com/razinkele/PyPath/commit/70a9447982ba015b504116996970c8ddccea22ef))
+
+- **io**: An export to an EwE database leaves out protected areas and the mediation collection
+  ([`e35752f`](https://github.com/razinkele/PyPath/commit/e35752f5da06328c097e097dcc97d40919617a62))
+
+- **io**: An OBIS lookup calls only a failed request a failed connection
+  ([`eafd244`](https://github.com/razinkele/PyPath/commit/eafd244ebc2446556427554d2d7a96a678f11926))
+
+- **io**: Read_ecotracer places a group's row by its id and reads one scenario
+  ([`722980d`](https://github.com/razinkele/PyPath/commit/722980d69a8a8592b7a30a32c48fb128ed62480d))
+
+- **io**: Read_ewe_samples returns a database's samples as one container, with their discards and
+  accumulation rates
+  ([`0496907`](https://github.com/razinkele/PyPath/commit/049690790421e7b87676a3e0a6c6a77c886d377a))
+
+- **io**: Read_fleet_dynamics prices a landing by its fleet and reads costs as shares of the landed
+  value
+  ([`e33809d`](https://github.com/razinkele/PyPath/commit/e33809de1d00bbb7ec1bbaa66f0a3786e1e894ee))
+
+- **io**: Read_mediation reads back the collection PyPath exported and refuses EwE's own functions
+  ([`1b77520`](https://github.com/razinkele/PyPath/commit/1b77520bccbc4ee71ccc0e1591e5e5a3fb130e4f))
+
+- **io**: Read_mpa_config reads the protected areas of EwE, and reads back the zones PyPath exported
+  ([`ebe73d0`](https://github.com/razinkele/PyPath/commit/ebe73d0be63dd5b1546da712643b3c9fd40775b9))
+
+- **io**: Suggested habitat preferences go by where a species is usually found
+  ([`8bf5dcd`](https://github.com/razinkele/PyPath/commit/8bf5dcd61da8e61708e6cd83f027cc33311570e5))
+
+- **io**: Suggested habitat preferences stop at a lookup that cannot be made, and say why
+  ([`72e8d8c`](https://github.com/razinkele/PyPath/commit/72e8d8ce79fe448d3632e7c7aaacadc5dbaae51e))
+
+- **io**: Suggested habitat preferences use the depth range a species record has
+  ([`7209156`](https://github.com/razinkele/PyPath/commit/72091561aafb1e2cbdb802afd192a44b1b746948))
+
+- **io**: Write_ewe_samples marks what a sample does not give, and writes its discards and
+  accumulation rate
+  ([`2620afd`](https://github.com/razinkele/PyPath/commit/2620afdcd5d2847dacb4e62046fdfb673f261f74))
+
+- **parity**: The audit counts a table as its matrix row does
+  ([`66ee90f`](https://github.com/razinkele/PyPath/commit/66ee90fd7f4172230e0414c83c24684415f080ea))
+
+- **spatial**: A forced biomass is held on a grid
+  ([`4c2cf67`](https://github.com/razinkele/PyPath/commit/4c2cf67ddcd7496351bf025020f147f4903dfa80))
+
+- **spatial**: A regular grid counts a degree of longitude by its latitude
+  ([`8a2da3c`](https://github.com/razinkele/PyPath/commit/8a2da3cc65e662d5735f2bbfe869c522a2ea4d6a))
+
+- **spatial**: A run on a grid reports a crash
+  ([`ce5aa4e`](https://github.com/razinkele/PyPath/commit/ce5aa4ef330b9cc57c86c14dee2758568ce9585e))
+
+- **spatial**: A run on a grid reports each year's mean biomass
+  ([`b255e8f`](https://github.com/razinkele/PyPath/commit/b255e8f05b700de209354d205fb2a4746e3f0770))
+
+- **spatial**: A run on a grid says how it steps IBM groups
+  ([`05663cb`](https://github.com/razinkele/PyPath/commit/05663cbf12d6118facb3494d243cd48d1f120eaf))
+
+- **spatial**: Rsim_run_spatial runs on the grid the scenario carries
+  ([`4b135ae`](https://github.com/razinkele/PyPath/commit/4b135aed01f881516e26191778055aaf366f6312))
+
+- **spatial**: The chain grid's spacing is read as kilometres
+  ([`9a15cfc`](https://github.com/razinkele/PyPath/commit/9a15cfcf3f7328750298feec751dc86cb583cec1))
+
+- **spatial**: The overlap weights, the handling switch and a metabolic model act on a grid
+  ([`72ea764`](https://github.com/razinkele/PyPath/commit/72ea76476c2a2533e9275d7916015bc6a6c21ace))
+
+### Features
+
+- **io**: A model exported as a CSV bundle can be read back
+  ([`a76a645`](https://github.com/razinkele/PyPath/commit/a76a645b2c79db3b2cf290c924045c6c6f493899))
+
+- **spatial**: A protected area can be in force for some months of every year
+  ([`5a399b7`](https://github.com/razinkele/PyPath/commit/5a399b7a1f7bac00e0d5cf80edab57dbab332148))
+
+### Performance Improvements
+
+- **io**: A database's Ecospace tables are read once, not once per Ecosim scenario
+  ([`281d7a6`](https://github.com/razinkele/PyPath/commit/281d7a634b3d908b67f2bc30bbae15b4074b2b19))
+
+### Refactoring
+
+- **io**: No handler of the library swallows every error without a word
+  ([`221bfa9`](https://github.com/razinkele/PyPath/commit/221bfa9d49129623d3558cba43b74ec6021d089d))
+
+
 ## v1.37.3 (2026-12-08)
 
 ### Bug Fixes
