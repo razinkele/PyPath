@@ -29,6 +29,7 @@ from pypath_shiny.services.tasks import TaskState, TaskStatus, finish_task
 logger = logging.getLogger(__name__)
 
 __all__ = [
+    "PreviewOrder",
     "SpeciesLanding",
     "count_diet_entries",
     "download_ecobase_model",
@@ -95,6 +96,41 @@ def import_ewe_database(
 
 
 # --- on the loop, with a finished job --------------------------------------------
+
+
+class PreviewOrder:
+    """Which finished request may fill the page's one preview.
+
+    An EcoBase download and an EwE import run on worker threads and may end
+    in either order; both fill the one preview, as does a model made from
+    biodiversity data. Each request takes a number when it starts
+    (``start``) and asks with it before it fills the preview (``may_show``).
+    One that ends after a later request has filled the preview is not
+    shown, so the preview holds what was asked for last and came, as it did
+    when every request ran to its end before the next began.
+    """
+
+    def __init__(self) -> None:
+        self._started = 0
+        self._shown = 0
+
+    def start(self) -> int:
+        """The number of a request that starts now."""
+        self._started += 1
+        return self._started
+
+    def may_show(self, ticket: int) -> bool:
+        """Whether the request numbered ``ticket`` may fill the preview now.
+
+        It may unless a later one has; saying yes notes it as shown.
+        """
+        # TODO(maintainer): the other way is to start no second import while
+        # one is under way (a notice instead of a second worker). That needs
+        # no numbers, and makes the visitor wait for a slow EcoBase.
+        if ticket < self._shown:
+            return False
+        self._shown = ticket
+        return True
 
 
 def count_diet_entries(params) -> int:

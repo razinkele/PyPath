@@ -321,6 +321,7 @@ def _no_network(host, *args, **kwargs):
 _real_getaddrinfo = socket.getaddrinfo
 _ran: dict = {}
 _legends: dict = {}
+_left: dict = {}
 
 
 def run(path: Path) -> dict:
@@ -364,6 +365,11 @@ def run(path: Path) -> dict:
     finally:
         socket.getaddrinfo = _real_getaddrinfo
         os.chdir(here)
+        _left[path] = sorted(
+            file.relative_to(folder).as_posix()
+            for file in Path(folder).rglob("*")
+            if file.is_file()
+        )
         import matplotlib.pyplot as plt
 
         _legends[path] = [
@@ -379,6 +385,16 @@ def run(path: Path) -> dict:
             pass
     _ran[path] = namespace
     return namespace
+
+
+def left_behind(path: Path) -> list[str]:
+    """The files the page's blocks left in the folder they were run in.
+
+    That folder stands for the reader's own, where a file a page writes
+    replaces the reader's file of the same name.
+    """
+    run(path)
+    return _left[Path(path).resolve()]
 
 
 def legends(path: Path) -> list[list[str]]:

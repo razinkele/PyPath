@@ -1,8 +1,10 @@
 """Tests for marine data module."""
 
 import json
+import logging
 import os
 import tempfile
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -56,6 +58,88 @@ class TestMarineDataCache:
         cache = MarineDataCache(cache_dir=subdir)
         cache.put("key", b"data")
         assert os.path.isdir(subdir)
+
+    def test_an_entry_is_moved_into_place_whole(self, monkeypatch):
+        """A reader finds a whole entry or none, never the part written so
+        far: two sessions of the app may ask for the same area at once."""
+        from pypath.io.marine_data import MarineDataCache
+
+        cache = MarineDataCache(cache_dir=self.tmpdir)
+        cache.put("key", b"old")
+        seen = []
+        replace = os.replace
+
+        def watching(source, target):
+            # the moment before the entry changes: the new one lies complete
+            # beside it, and a reader still gets the old one
+            with open(source, "rb") as part:
+                seen.append((part.read(), cache.get("key")))
+            replace(source, target)
+
+        monkeypatch.setattr(os, "replace", watching)
+        cache.put("key", b"new entry")
+
+        assert seen == [(b"new entry", b"old")]
+        assert cache.get("key") == b"new entry"
+        assert os.listdir(self.tmpdir) == ["key"]
+
+    def test_a_write_that_fails_leaves_the_entry_as_it_was(self, monkeypatch):
+        from pypath.io.marine_data import MarineDataCache
+
+        cache = MarineDataCache(cache_dir=self.tmpdir)
+        cache.put("key", b"old")
+
+        def failing(source, target):
+            raise OSError("no space left")
+
+        monkeypatch.setattr(os, "replace", failing)
+        with pytest.raises(OSError, match="no space left"):
+            cache.put("key", b"new entry")
+
+        assert cache.get("key") == b"old"
+        assert os.listdir(self.tmpdir) == ["key"]
+
+    def test_a_write_that_stops_half_way_leaves_nothing_behind(self, monkeypatch):
+        from pypath.io.marine_data import MarineDataCache
+
+        cache = MarineDataCache(cache_dir=self.tmpdir)
+        cache.put("key", b"old")
+
+        def stopping(path, data):
+            with open(path, "wb") as part:
+                part.write(data[:3])
+            raise OSError("no space left")
+
+        monkeypatch.setattr(Path, "write_bytes", stopping)
+        with pytest.raises(OSError, match="no space left"):
+            cache.put("key", b"new entry")
+
+        assert cache.get("key") == b"old"
+        assert os.listdir(self.tmpdir) == ["key"]
+
+    def test_two_writers_of_one_entry_each_write_a_part_of_their_own(self, monkeypatch):
+        """A second writer that ends while the first is between its write and
+        its move leaves the first one's part where it lies."""
+        from pypath.io.marine_data import MarineDataCache
+
+        cache = MarineDataCache(cache_dir=self.tmpdir)
+        replace = os.replace
+        parts = []
+
+        def another_ends_first(source, target):
+            parts.append(os.fspath(source))
+            if len(parts) == 1:
+                cache.put("key", b"the second writer's")
+            replace(source, target)
+
+        monkeypatch.setattr(os, "replace", another_ends_first)
+        cache.put("key", b"the first writer's")
+
+        assert cache.get("key") == b"the first writer's"
+        assert os.listdir(self.tmpdir) == ["key"]
+        assert len(set(parts)) == 2
+        # beside the entry, so that the move never crosses to another disk
+        assert {os.path.dirname(part) for part in parts} == {self.tmpdir}
 
 
 def _has_geopandas():
@@ -139,6 +223,32 @@ class TestEMODnetHabitatsClient:
         assert "EUNIScomb" in gdf.columns
 
     @pytest.mark.skipif(not _has_geopandas(), reason="geopandas not installed")
+    @patch("requests.get")
+    def test_habitats_that_cannot_be_cached_are_still_returned(
+        self, mock_get, monkeypatch, caplog
+    ):
+        """The download succeeded: a cache that cannot be written (a full
+        disk, or on Windows an entry another session is reading) costs the
+        next caller a second download, not this one its answer."""
+        from pypath.io.marine_data import EMODnetHabitatsClient, MarineDataCache
+
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.content = json.dumps(self._make_mock_geojson()).encode()
+        mock_get.return_value = mock_response
+
+        def refusing(self, key, data):
+            raise PermissionError("the entry is in use")
+
+        monkeypatch.setattr(MarineDataCache, "put", refusing)
+        client = EMODnetHabitatsClient(cache=MarineDataCache(cache_dir=self.tmpdir))
+        with caplog.at_level(logging.WARNING, logger="pypath.io.marine_data"):
+            gdf = client.fetch_euseamap(bbox=(20.0, 55.0, 22.0, 56.0))
+
+        assert len(gdf) == 2
+        assert "the entry is in use" in caplog.text
+
+    @pytest.mark.skipif(not _has_geopandas(), reason="geopandas not installed")
     def test_get_habitat_types_extracts_level3(self):
         import geopandas as gpd
         from shapely.geometry import Polygon as ShapelyPolygon
@@ -173,6 +283,30 @@ class TestEMODnetBathymetryClient:
         import shutil
 
         shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    @patch("requests.get")
+    def test_depths_that_cannot_be_cached_are_still_returned(
+        self, mock_get, monkeypatch, caplog
+    ):
+        from pypath.io.marine_data import EMODnetBathymetryClient, MarineDataCache
+
+        mock_get.return_value = MagicMock(status_code=200, content=b"a raster")
+
+        def refusing(self, key, data):
+            raise OSError("no space left")
+
+        monkeypatch.setattr(MarineDataCache, "put", refusing)
+        monkeypatch.setattr(
+            EMODnetBathymetryClient,
+            "_read_geotiff_bytes",
+            staticmethod(lambda data: ("read", data)),
+        )
+        client = EMODnetBathymetryClient(cache=MarineDataCache(cache_dir=self.tmpdir))
+        with caplog.at_level(logging.WARNING, logger="pypath.io.marine_data"):
+            depths = client.fetch_depth(bbox=(20.0, 55.0, 22.0, 56.0))
+
+        assert depths == ("read", b"a raster")
+        assert "no space left" in caplog.text
 
     @pytest.mark.skipif(not _has_geopandas(), reason="geopandas not installed")
     def test_sample_to_grid_returns_correct_shape(self):

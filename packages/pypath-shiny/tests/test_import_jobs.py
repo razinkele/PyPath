@@ -22,6 +22,7 @@ import pypath_shiny.pages as pages_pkg
 from pypath_shiny.pages import ewe_scenario
 from pypath_shiny.services import import_jobs
 from pypath_shiny.services.import_jobs import (
+    PreviewOrder,
     count_diet_entries,
     download_ecobase_model,
     ewe_import_note,
@@ -317,3 +318,45 @@ def test_cancel_stops_the_page_waiting_for_the_lookup():
         if isinstance(n, ast.FunctionDef) and n.name == "_cancel_biodata_fetch"
     ]
     assert ".cancel()" in ast.unparse(cancel)
+
+
+# --- one preview for three sources ----------------------------------------------
+#
+# The EcoBase download and the EwE import run on worker threads and may end
+# in either order; both fill the page's one preview, as does a model made
+# from biodiversity data. On the event loop the later request always ended
+# last. That is kept: the preview holds what was asked for last and came.
+# The rule is tested here; that the page keeps to it, with the page's own
+# server function, in test_import_preview_order.py.
+
+
+def test_requests_that_end_in_their_turn_are_shown():
+    order = PreviewOrder()
+    first, second = order.start(), order.start()
+
+    assert order.may_show(first) is True
+    assert order.may_show(second) is True
+
+
+def test_a_request_that_ends_after_a_later_one_was_shown_is_not_shown():
+    order = PreviewOrder()
+    download, database = order.start(), order.start()
+
+    assert order.may_show(database) is True
+    assert order.may_show(download) is False
+
+
+def test_an_earlier_request_is_shown_when_the_later_one_brought_nothing():
+    # the later one failed: it never asks to be shown
+    order = PreviewOrder()
+    download, _failed_import = order.start(), order.start()
+
+    assert order.may_show(download) is True
+
+
+def test_a_request_can_be_shown_again():
+    order = PreviewOrder()
+    ticket = order.start()
+
+    assert order.may_show(ticket) is True
+    assert order.may_show(ticket) is True

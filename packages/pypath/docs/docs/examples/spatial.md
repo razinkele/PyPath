@@ -212,14 +212,16 @@ capacity of 1 everywhere.
 with `lon`, `lat` and `salinity` columns, as a layer:
 
 ```python
+import tempfile
 from pathlib import Path
 
 from pypath.io.marine_data import SalinityLoader
 
-Path("salinity_obs.csv").write_text(
-    "lon,lat,salinity\n20.1,55.1,6.8\n20.9,55.1,7.1\n20.5,55.5,7.4\n"
-)
-salinity = SalinityLoader.load_from_csv("salinity_obs.csv", grid)
+# A small table to read, written in a folder of its own.
+# For your own observations, give the path of your file.
+table = Path(tempfile.mkdtemp()) / "salinity_sample.csv"
+table.write_text("lon,lat,salinity\n20.1,55.1,6.8\n20.9,55.1,7.1\n20.5,55.5,7.4\n")
+salinity = SalinityLoader.load_from_csv(table, grid)
 print(salinity.values.round(1))
 ```
 

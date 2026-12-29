@@ -33,6 +33,7 @@ from pypath_shiny.services.cell_tables import (  # noqa: E402
 )
 from pypath_shiny.services.gt_formatters import format_dataframe  # noqa: E402
 from pypath_shiny.services.import_jobs import (  # noqa: E402
+    PreviewOrder,
     count_diet_entries,
     download_ecobase_model,
     ewe_import_note,
@@ -363,15 +364,23 @@ def import_server(
 ):
     """Data import page server logic.
 
-    ``ewe_source``, when given, receives the EwE database last imported
-    (path, groups, Ecosim scenarios and time-series datasets) for the Ecosim
-    page.
+    ``ewe_source``, when given, receives the record of the EwE database last
+    imported into the preview (path, groups, Ecosim scenarios, time-series
+    datasets and Ecospace scenarios), for the Ecosim and Ecospace pages. An
+    import that is not shown, because it ended after a later request filled
+    the preview, leaves the record as it was: it is set with its model or
+    not at all.
     """
 
     # Reactive values
     ecobase_models = reactive.Value(None)
     imported_params = reactive.Value(None)
     selected_model_id = reactive.Value(None)
+    # The preview has three sources, two of them on worker threads that end
+    # in either order. Each request is numbered as it starts, and one that
+    # ends after a later one filled the preview is not shown.
+    preview_order = PreviewOrder()
+    preview_tickets = {"ecobase": 0, "ewe": 0}
 
     # === EcoBase Functions ===
 
@@ -532,6 +541,7 @@ def import_server(
             return
 
         _notify_legacy(f"Downloading model {model_id}...", duration=5)
+        preview_tickets["ecobase"] = preview_order.start()
         ecobase_download_task.invoke(model_id)
 
     @reactive.effect
@@ -544,6 +554,13 @@ def import_server(
             kind, value = outcome
             if kind == "error":
                 _notify_legacy(f"Download error: {value}", type="error")
+                return
+            if not preview_order.may_show(preview_tickets["ecobase"]):
+                _notify_legacy(
+                    "The download ended after a model asked for later, which "
+                    "stays in the preview. Download it again to see it.",
+                    type="warning",
+                )
                 return
             imported_params.set(value)
             _notify_legacy(
@@ -596,6 +613,7 @@ def import_server(
             return
 
         _notify_legacy("Importing EwE database...", duration=5)
+        preview_tickets["ewe"] = preview_order.start()
         ewe_import_task.invoke(
             file_info[0]["datapath"],
             file_info[0]["name"],
@@ -620,6 +638,19 @@ def import_server(
                 _notify_legacy(f"{what}: {value}", type="error")
                 return
             params, record = value
+            if not preview_order.may_show(preview_tickets["ewe"]):
+                # An import that is not shown publishes nothing: the record
+                # is set with its model or not at all, and set alone it would
+                # describe a model that was never shown. The Ecosim and
+                # Ecospace pages keep what an earlier import, or an example,
+                # recorded. To have both, the visitor imports again, as the
+                # notice says.
+                _notify_legacy(
+                    "The import ended after a model asked for later, which "
+                    "stays in the preview. Import the database again to see it.",
+                    type="warning",
+                )
+                return
             imported_params.set(params)
             if ewe_source is not None:
                 ewe_source.set(record)
@@ -1287,7 +1318,10 @@ Phytoplankton"""
             )
 
             biodata_model.set(params)
-            imported_params.set(params)  # Also set imported_params for preview
+            # Also in the preview. Made on the spot, it is the newest
+            # request: a download still under way does not replace it.
+            preview_order.may_show(preview_order.start())
+            imported_params.set(params)
 
             _notify_legacy(
                 f"Model created successfully with {len(params.model)} groups!",
