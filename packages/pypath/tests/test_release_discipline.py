@@ -3,9 +3,17 @@
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+
+# Package folder -> the folder of its conda recipe
+_RECIPE_OF_PACKAGE = {"pypath": "pypath-ewe", "pypath-shiny": "pypath-shiny"}
+
+# The first setuptools that the Python packaging guide lists for a licence
+# given as a string (https://packaging.python.org, "Writing your pyproject.toml")
+_FIRST_SETUPTOOLS_WITH_LICENCE_STRING = (77, 0, 3)
 
 
 def _read_text(path: Path) -> str:
@@ -40,6 +48,36 @@ def _shiny_requires_core_min_version(shiny_pyproject_path: Path) -> str:
         raise AssertionError(
             "Could not find pypath-ewe minimum version in pypath-shiny dependencies"
         )
+    return match.group(1)
+
+
+def _pyproject(package: str) -> dict:
+    path = REPO_ROOT / "packages" / package / "pyproject.toml"
+    with path.open("rb") as handle:
+        return tomllib.load(handle)
+
+
+def _build_setuptools_floor(package: str) -> str:
+    """The ``>=`` floor of setuptools in a package's ``[build-system].requires``."""
+    requires = _pyproject(package)["build-system"]["requires"]
+    matches = [re.fullmatch(r"setuptools\s*>=\s*([0-9.]+)", item) for item in requires]
+    floors = [match.group(1) for match in matches if match]
+    if len(floors) != 1:
+        raise AssertionError(
+            f"Expected one 'setuptools>=...' build requirement in {package}: {requires}"
+        )
+    return floors[0]
+
+
+def _recipe_host_setuptools_floor(recipe: str) -> str:
+    """The ``>=`` floor of setuptools in the host section of a conda recipe."""
+    text = _read_text(REPO_ROOT / "conda-recipes" / recipe / "meta.yaml")
+    host = re.search(r"^  host:\n(.*?)^  run:", text, re.M | re.S)
+    match = host and re.search(
+        r"^    - setuptools\s*>=\s*([0-9.]+)\s*$", host.group(1), re.M
+    )
+    if not match:
+        raise AssertionError(f"No 'setuptools >=...' host requirement in {recipe}")
     return match.group(1)
 
 
@@ -108,3 +146,30 @@ def test_release_jobs_require_the_package_job_to_succeed():
     post_release = _job_condition(workflow, "post-release")
     assert "needs.release-core.result == 'success'" in post_release
     assert "needs.release-shiny.result == 'success'" in post_release
+
+
+def test_licence_is_a_string_and_no_classifier_repeats_it():
+    """setuptools reads ``license`` as an SPDX expression, a plain string. The
+    table form (``{text = "MIT"}``) and the ``License ::`` classifiers are
+    deprecated: a build warns that it "will no longer be supported" after
+    2027-02-18. With the string, the licence classifier has to go as well:
+    setuptools refuses a build that has both."""
+    for package in _RECIPE_OF_PACKAGE:
+        project = _pyproject(package)["project"]
+        assert project["license"] == "MIT", package
+        licence_classifiers = [
+            item for item in project["classifiers"] if item.startswith("License ::")
+        ]
+        assert licence_classifiers == [], package
+
+
+def test_recipes_build_with_the_setuptools_the_packages_ask_for():
+    """The conda recipes build with ``--no-build-isolation``: pip takes the
+    setuptools of the recipe's host environment and never reads
+    ``[build-system].requires``. So each recipe carries the same floor as its
+    package, and the floor is a setuptools that reads a licence string."""
+    for package, recipe in _RECIPE_OF_PACKAGE.items():
+        floor = _build_setuptools_floor(package)
+        assert _recipe_host_setuptools_floor(recipe) == floor, recipe
+        as_numbers = tuple(int(part) for part in floor.split("."))
+        assert as_numbers >= _FIRST_SETUPTOOLS_WITH_LICENCE_STRING, package

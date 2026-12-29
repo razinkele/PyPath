@@ -14,7 +14,9 @@ build:
 requirements:
   host:
     - python >=3.11
-    - setuptools >=68.0
+    # The floor of the package's pyproject.toml: build.sh passes
+    # --no-build-isolation, so pip never reads the requirement there.
+    - setuptools >=77.0.3
     - pip
   run:
     - python >=3.11
