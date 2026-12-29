@@ -1,5 +1,8 @@
 [build-system]
-requires = ["setuptools>=68.0"]
+# 77.0.3: the first setuptools that the packaging guide lists for a licence
+# given as a string. The conda recipe builds without isolation, so its host
+# requirement carries the same floor (test_release_discipline.py).
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +11,7 @@ version = "1.32.0"
 description = "Shiny web frontend for PyPath EwE food web modeling"
 readme = "README.md"
 requires-python = ">=3.11"
-license = {text = "MIT"}
+license = "MIT"
 authors = [
     {name = "PyPath Development Team"}
 ]
@@ -16,7 +19,6 @@ keywords = ["ecology", "ecosystem", "ecopath", "ecosim", "shiny", "dashboard"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Topic :: Scientific/Engineering :: Visualization",
