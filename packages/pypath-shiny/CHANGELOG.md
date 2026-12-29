@@ -6,6 +6,123 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.32.0 (2026-12-29)
+
+### Bug Fixes
+
+- **app**: A cleared numeric field gets a message, not the end of the session
+  ([`0c3ea05`](https://github.com/razinkele/PyPath/commit/0c3ea052ef321d560e0ec2d54b244ef4ea7afa38))
+
+- **app**: A crash on the Ecosim page gets one verdict, shown in both places
+  ([`dc91ccb`](https://github.com/razinkele/PyPath/commit/dc91ccbc951eb58b727b23246ed4c0a0b24bca1d))
+
+- **app**: A diet file with blank cells can be uploaded on the Ecopath page
+  ([`6b0af40`](https://github.com/razinkele/PyPath/commit/6b0af40a3187023d6088aed197b2f9e85a6cbe5f))
+
+- **app**: A download, a database import or a species lookup no longer freezes the app for other
+  users
+  ([`a899c5d`](https://github.com/razinkele/PyPath/commit/a899c5d01efa28ab20035c8b275b4c2ef40fc17a))
+
+- **app**: A hexagonal grid's borders and distances are measured in kilometres
+  ([`6bd5c85`](https://github.com/razinkele/PyPath/commit/6bd5c8510844675545fef9b10be38fe226049813))
+
+- **app**: A mixotroph's type can be entered in the Model Setup form and is shown as it is
+  ([`84bde07`](https://github.com/razinkele/PyPath/commit/84bde07a2dd7631a53d5537e13df914f8abfd6e0))
+
+- **app**: A model with a mixotroph can be balanced, and the diet check judges each group by its
+  type
+  ([`25605c1`](https://github.com/razinkele/PyPath/commit/25605c1194343d84006cb12550ebe5204a8f074a))
+
+- **app**: The annual catch table lists a short run, and the first and last year of a long one
+  ([`5a06e76`](https://github.com/razinkele/PyPath/commit/5a06e7604c2f7078d177097deae398590c046519))
+
+- **app**: The Auto-fix help describes what the box does and that it is off by default
+  ([`c25f9a2`](https://github.com/razinkele/PyPath/commit/c25f9a250d974fb55fbb9b264745ef68b9a8235f))
+
+- **app**: The balance card reports the last attempt and the model now loaded
+  ([`6caeffd`](https://github.com/razinkele/PyPath/commit/6caeffd44e39314b0d801caf2372e2757a2df95f))
+
+- **app**: The Ecosim page keeps the multi-stanza age structure
+  ([`519cf22`](https://github.com/razinkele/PyPath/commit/519cf22df3cc63cd1531f7c23da41c3e359a5e4b))
+
+- **app**: The Ecospace wizard keeps what was chosen on a step, and a grid's data go with the grid
+  ([`d1304e1`](https://github.com/razinkele/PyPath/commit/d1304e16f5de0287761d9c898a72c569cc1fc659))
+
+- **app**: The Ecospace wizard says how many groups its Auto-suggest preset found
+  ([`3f0e3a6`](https://github.com/razinkele/PyPath/commit/3f0e3a69cb5b82f1d8c20a1326aed73b63ed2a1d))
+
+- **app**: The Ecospace wizard says when Auto-suggest cannot work, and offers another try only when
+  one can help
+  ([`a318a19`](https://github.com/razinkele/PyPath/commit/a318a19ea221cd0a359b2b47cba36ec9f19c9088))
+
+- **app**: The Ecospace wizard says when its area has no habitat type Auto-suggest covers
+  ([`5997c53`](https://github.com/razinkele/PyPath/commit/5997c533d9fdad9768ed23f550141d3822e10553))
+
+- **app**: The Ecospace wizard's Auto-suggest can be tried again after its lookups failed
+  ([`e09c4f9`](https://github.com/razinkele/PyPath/commit/e09c4f92c57a1cad71f5ebef0ce57ece76b283bf))
+
+- **app**: The Ecospace wizard's Auto-suggest looks up living groups only
+  ([`934dfdc`](https://github.com/razinkele/PyPath/commit/934dfdcdfd5e747c3d5d035df5e3f68bb80d3a46))
+
+- **app**: The Ecospace wizard's downloads and species lookups no longer freeze the app for other
+  users
+  ([`29a5648`](https://github.com/razinkele/PyPath/commit/29a564872e861728f95a7647568cae64f21aaf4d))
+
+- **app**: The Ecospace wizard's regular grid has cells of the size asked for
+  ([`fabb40f`](https://github.com/razinkele/PyPath/commit/fabb40f94d928a5262ba6346944c38cae3c62dbe))
+
+- **app**: The optimisation demo's code sample runs with the library's optimiser
+  ([`d9211d5`](https://github.com/razinkele/PyPath/commit/d9211d5d9e8f5dc41dd01d82f4c873043c1d2234))
+
+- **app**: The served app logs what its pages, its services and the library report
+  ([`044b340`](https://github.com/razinkele/PyPath/commit/044b3404a4dbfe182cf5a6abccf867fad992ff17))
+
+- **app**: The species biomass form takes any species name, and says which species got no biomass
+  ([`363532e`](https://github.com/razinkele/PyPath/commit/363532e71ab17bbecd5f999918f93b84792e0741))
+
+- **app**: Two hexagons that share a border are neighbours, with that border
+  ([`56bc7e8`](https://github.com/razinkele/PyPath/commit/56bc7e8acf52dbd6eaa842d30c42d6d6bbe1bfd3))
+
+- **shiny**: A wizard draft is saved from any step and its choices reach every step
+  ([`34e817b`](https://github.com/razinkele/PyPath/commit/34e817b63d3e3736295c5ee790f4a408671408d9))
+
+- **shiny**: An import that ends late does not replace a later one
+  ([`f7ed9ef`](https://github.com/razinkele/PyPath/commit/f7ed9ef8ac353b07b3b72ae684d6316127be3759))
+
+- **shiny**: Reset Draft puts the wizard's choices back to what the steps show first
+  ([`0dac851`](https://github.com/razinkele/PyPath/commit/0dac85196e8d5e9edc9ce202ecb7d0e60830d8b6))
+
+- **shiny**: The Ecosim help describes a crash as the run reports it
+  ([`987dc59`](https://github.com/razinkele/PyPath/commit/987dc5920061b60dec97b17857f345cda8ccb3bc))
+
+- **shiny**: The Ecospace page's regular grid stays a lattice of equal square cells
+  ([`6c7c376`](https://github.com/razinkele/PyPath/commit/6c7c37639ca1d7f7f41768271062adbb93783ba1))
+
+- **shiny**: The optimisation demo's help names what can be tuned
+  ([`864e3e2`](https://github.com/razinkele/PyPath/commit/864e3e26c7a339a6e69cf72e43d148a597e57cda))
+
+- **shiny**: The Rpath diagnostics report is made off the event loop
+  ([`65f1948`](https://github.com/razinkele/PyPath/commit/65f1948c75bf26db7ae6d99307686fc30975efdb))
+
+### Features
+
+- **shiny**: A click on a group in the food-web network lists its diet and its predators
+  ([`52b8c61`](https://github.com/razinkele/PyPath/commit/52b8c61975541b42140c382e6306dfd2031c37e3))
+
+- **shiny**: The biomass map on screen can be downloaded as a page of its own
+  ([`4aabc4a`](https://github.com/razinkele/PyPath/commit/4aabc4a6e019e9835ab71a8935c32aaf0ac9e445))
+
+### Performance Improvements
+
+- **shiny**: A time step of the biomass map sends which colour to draw, not the map
+  ([`56867be`](https://github.com/razinkele/PyPath/commit/56867beb26811360f9c375eadbb2ce64e1f769d8))
+
+### Refactoring
+
+- **shiny**: No handler of the app swallows every error without a word
+  ([`5a26251`](https://github.com/razinkele/PyPath/commit/5a262513a4c218892bc7eb3cc04922a96a1c1ef7))
+
+
 ## v1.31.6 (2026-12-24)
 
 
