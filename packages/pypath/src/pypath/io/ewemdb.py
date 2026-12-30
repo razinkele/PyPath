@@ -2102,12 +2102,18 @@ def read_ewemdb(
                                                 "Catch", np.zeros((n_years, n_bio))
                                             )
 
+                                            # Base effort: a column for
+                                            # Outside and one for each gear,
+                                            # as a scenario's own matrix has
                                             rsim_fishing = RsimFishing(
                                                 ForcedEffort=(
                                                     ForcedEffort
                                                     if ForcedEffort is not None
                                                     else np.ones(
-                                                        (int(scen["num_years"]) * 12, 1)
+                                                        (
+                                                            int(scen["num_years"]) * 12,
+                                                            len(fleet_names) + 1,
+                                                        )
                                                     )
                                                 ),
                                                 ForcedFRate=frate,
