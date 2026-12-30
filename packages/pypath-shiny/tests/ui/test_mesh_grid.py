@@ -4,7 +4,9 @@ A ``.grd`` written by the test is uploaded; the page shows what it read,
 makes a grid at each resolution, refuses a mesh in metres without an EPSG
 code, and a short spatial run on the mesh grid finishes.
 
-CI ignores ``tests/ui``. Run by hand (about a minute):
+CI and the smoke workflow leave ``tests/ui`` out. ``shiny-browser-tests.yml``
+runs the folder weekly, when it is dispatched, and for a pull request that
+changes the folder or that workflow. Run by hand (about a minute):
 
     pytest packages/pypath-shiny/tests/ui/test_mesh_grid.py -v
 

@@ -4,7 +4,9 @@ A time step sends which colour to draw and the tooltip that reads its value;
 the cells, with their colours for a whole block of steps, were sent once. The
 drives count the messages the browser gets and look at what its map holds.
 
-CI ignores ``tests/ui``. Run by hand (about three minutes):
+CI and the smoke workflow leave ``tests/ui`` out. ``shiny-browser-tests.yml``
+runs the folder weekly, when it is dispatched, and for a pull request that
+changes the folder or that workflow. Run by hand (about three minutes):
 
     pytest packages/pypath-shiny/tests/ui/test_biomass_animation.py -v
 

@@ -4,7 +4,9 @@ The map is a shiny-deckgl map with its drawing tools: a polygon drawn on it
 becomes the study area, a second one replaces it, and the area survives
 leaving step 1 and coming back.
 
-CI ignores ``tests/ui``. Run by hand:
+CI and the smoke workflow leave ``tests/ui`` out. ``shiny-browser-tests.yml``
+runs the folder weekly, when it is dispatched, and for a pull request that
+changes the folder or that workflow. Run by hand:
 
     pytest packages/pypath-shiny/tests/ui/test_wizard_area_map.py -v
 

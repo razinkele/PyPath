@@ -7,7 +7,9 @@ on the progress and Summary tabs, a re-balance keeps the settings and a load
 clears them, and the EwE example route (create message, imported values,
 edit, revert).
 
-CI ignores ``tests/ui``. Run by hand (a few minutes):
+CI and the smoke workflow leave ``tests/ui`` out. ``shiny-browser-tests.yml``
+runs the folder weekly, when it is dispatched, and for a pull request that
+changes the folder or that workflow. Run by hand (a few minutes):
 
     pytest packages/pypath-shiny/tests/ui/test_prey_switching_ui_drive.py -q
 

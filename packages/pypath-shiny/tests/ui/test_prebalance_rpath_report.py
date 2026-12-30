@@ -5,7 +5,9 @@ script's output) is made on a worker thread and shown when it is ready.
 This drive pins what the page shows: the dialog with the script's output,
 the first time and again after it was closed.
 
-CI ignores ``tests/ui``. Run by hand:
+CI and the smoke workflow leave ``tests/ui`` out. ``shiny-browser-tests.yml``
+runs the folder weekly, when it is dispatched, and for a pull request that
+changes the folder or that workflow. Run by hand:
 
     pytest packages/pypath-shiny/tests/ui/test_prebalance_rpath_report.py -v
 

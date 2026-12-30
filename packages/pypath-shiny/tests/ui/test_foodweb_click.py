@@ -4,7 +4,9 @@ A click on a group lists what it eats and what eats it in the card under the
 network; a click on another group shows that one; the group stays marked when
 the network is redrawn; a click beside the groups clears the card.
 
-CI ignores ``tests/ui``. Run by hand (about half a minute):
+CI and the smoke workflow leave ``tests/ui`` out. ``shiny-browser-tests.yml``
+runs the folder weekly, when it is dispatched, and for a pull request that
+changes the folder or that workflow. Run by hand (about half a minute):
 
     pytest packages/pypath-shiny/tests/ui/test_foodweb_click.py -v
 
