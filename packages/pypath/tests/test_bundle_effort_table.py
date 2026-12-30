@@ -1,13 +1,22 @@
-"""The effort matrix of a scenario read from a bundle with a forcing table.
+"""The effort matrix of a scenario read from a bundle, and its effort table.
 
 A bundle of CSV tables made by hand may give a series by group in a table
-``EcosimForcing``, which is not a table an export writes.
+``EcosimForcing`` and an effort by time and gear in a table of its own,
+``EcosimFishing`` (``EcosimEffort`` and three more names are read as well).
+Neither is a table an export writes.
 
-The effort matrix of a scenario read from such a bundle had one column,
-whatever the number of fleets. A run takes a missing column for base effort,
-so nothing showed until something wrote to a gear's column:
-``adjust_fishing`` on a gear, or a fleet's effort shape from the tables an
-export writes. Each stopped with an IndexError.
+Two things were wrong with a scenario read from such a bundle.
+
+With a forcing table, the scenario's effort matrix had one column, whatever
+the number of fleets. A run takes a missing column for base effort, so
+nothing showed until something wrote to a gear's column: ``adjust_fishing``
+on a gear, or a fleet's effort shape from the tables an export writes. Each
+stopped with an IndexError.
+
+And the effort of the table reached no run: it is parsed and kept with the
+scenario, and nothing reads it. Nothing said so. It stays unapplied; the
+import now says so, and names the tables that carry a fleet's effort to a
+run.
 """
 
 import warnings
@@ -49,6 +58,8 @@ FORCING = {
         "1,0,ForcedMort,Algae,1.0\n1,1,ForcedMort,Algae,1.0\n"
     )
 }
+# The effort table: half the base effort for the trawl
+HALF_FOR_THE_TRAWL = "ScenarioID,Time,Gear,Effort\n1,0,Trawl,0.5\n1,1,Trawl,0.5\n"
 # The tables an export writes for a fleet's effort: a shape for the trawl
 SHAPE_FOR_THE_TRAWL = {
     "EcosimScenarioFleet": "ScenarioID,EcopathFleetID,FishRateShapeID\n1,1,7\n1,2,0\n",
@@ -77,12 +88,23 @@ def _effort(scenario):
     return np.asarray(scenario.fishing.ForcedEffort, dtype=float)
 
 
+def _said_of_the_table(caplog):
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if "is not applied to a run" in record.getMessage()
+    ]
+
+
 def _zoo_at_the_end(scenario):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         run = rsim_run(scenario, method="RK4")
     zoo = list(scenario.params.spname).index("Zoo")
     return float(np.asarray(run.out_Biomass)[-1, zoo])
+
+
+# --- a column for each gear ---------------------------------------------------
 
 
 @pytest.mark.parametrize("forcing", [True, False])
@@ -119,8 +141,8 @@ def test_a_gear_of_the_scenario_can_be_given_an_effort(tmp_path):
 
 
 def test_a_fleets_effort_shape_is_applied_beside_a_forcing_table(tmp_path):
-    """The import itself stopped with an IndexError when the bundle had a
-    forcing table too."""
+    """The tables the import's warning names: the import itself stopped with
+    an IndexError when the bundle had a forcing table too."""
     scenario = _scenario(_bundle(tmp_path, "shape", **SHAPE_FOR_THE_TRAWL))
 
     effort = _effort(scenario)
@@ -133,3 +155,105 @@ def test_a_forcing_table_that_changes_nothing_leaves_the_run_as_it_was(tmp_path)
     beside = _zoo_at_the_end(_scenario(_bundle(tmp_path, "beside", forcing=True)))
 
     assert beside == pytest.approx(without, rel=1e-12)
+
+
+# --- the effort table is not applied, and the import says so --------------------
+
+
+@pytest.mark.parametrize("forcing", [True, False])
+def test_the_effort_of_the_table_is_not_applied(forcing, tmp_path):
+    scenario = _scenario(
+        _bundle(tmp_path, "half", forcing=forcing, EcosimFishing=HALF_FOR_THE_TRAWL)
+    )
+
+    effort = _effort(scenario)
+    assert effort.shape == (MONTHS, 3)
+    assert np.all(effort == 1.0)
+
+
+@pytest.mark.parametrize("effort", ["1.0", "0.5"])
+def test_the_run_with_the_table_is_the_run_without_it(effort, tmp_path):
+    table = HALF_FOR_THE_TRAWL.replace("0.5", effort)
+
+    without = _zoo_at_the_end(_scenario(_bundle(tmp_path, "without")))
+    with_it = _zoo_at_the_end(_scenario(_bundle(tmp_path, "with", EcosimFishing=table)))
+
+    assert with_it == pytest.approx(without, rel=1e-12)
+
+
+@pytest.mark.parametrize("forcing", [True, False])
+@pytest.mark.parametrize(
+    "written_as", ["EcosimFishing", "EcosimEffort", "EcosimEffortTable"]
+)
+def test_the_import_says_that_the_table_is_not_applied(
+    written_as, forcing, tmp_path, caplog
+):
+    path = _bundle(
+        tmp_path, "said", forcing=forcing, **{written_as: HALF_FOR_THE_TRAWL}
+    )
+
+    with caplog.at_level("WARNING", logger="pypath.io.ewemdb"):
+        _scenario(path)
+
+    said = _said_of_the_table(caplog)
+    assert len(said) == 1
+    # the scenario, the table as the bundle has it, and where an effort goes
+    assert "scenario Test" in said[0] and f"table {written_as} " in said[0]
+    assert "EcosimScenarioFleet" in said[0] and "EcosimShapeFishRate" in said[0]
+
+
+def test_the_import_names_the_series_the_table_gives(tmp_path, caplog):
+    """The table may hold more than an effort: every column of numbers is
+    parsed as a series, and none of them is applied."""
+    table = "ScenarioID,Time,Gear,Effort,Catch\n1,0,Trawl,0.5,3\n1,1,Trawl,0.5,4\n"
+
+    with caplog.at_level("WARNING", logger="pypath.io.ewemdb"):
+        _scenario(_bundle(tmp_path, "two", EcosimFishing=table))
+
+    (said,) = _said_of_the_table(caplog)
+    assert "(series: Effort, Catch)" in said
+
+
+@pytest.mark.parametrize("forcing", [True, False])
+def test_a_bundle_without_the_table_is_told_nothing_of_it(forcing, tmp_path, caplog):
+    with caplog.at_level("WARNING", logger="pypath.io.ewemdb"):
+        _scenario(_bundle(tmp_path, "none", forcing=forcing))
+
+    assert _said_of_the_table(caplog) == []
+
+
+def test_only_a_scenario_the_table_has_rows_for_is_told(tmp_path, caplog):
+    scenarios = (
+        "ScenarioID,ScenarioName,StartYear,EndYear,NumYears\n"
+        "1,First,2000,2001,2\n2,Second,2000,2001,2\n"
+    )
+    for_the_second = "ScenarioID,Time,Gear,Effort\n2,0,Trawl,0.5\n2,1,Trawl,0.5\n"
+    path = _bundle(
+        tmp_path,
+        "scenarios",
+        forcing=False,
+        EcosimScenario=scenarios,
+        EcosimFishing=for_the_second,
+    )
+
+    with caplog.at_level("WARNING", logger="pypath.io.ewemdb"):
+        _scenario(path, scenario=1)
+    assert _said_of_the_table(caplog) == []
+
+    with caplog.at_level("WARNING", logger="pypath.io.ewemdb"):
+        _scenario(path, scenario=2)
+    (said,) = _said_of_the_table(caplog)
+    assert "scenario Second" in said
+
+
+def test_reading_the_model_alone_says_nothing_of_the_table(tmp_path, caplog):
+    """The warning is for a scenario that is built to be run, once; a read
+    of the database goes through every scenario it holds."""
+    path = _bundle(tmp_path, "read", EcosimFishing=HALF_FOR_THE_TRAWL)
+
+    with caplog.at_level("WARNING", logger="pypath.io.ewemdb"):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            read_ewemdb(path, include_ecosim=True)
+
+    assert _said_of_the_table(caplog) == []

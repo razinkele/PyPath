@@ -455,6 +455,21 @@ def test_an_effort_shape_that_cannot_be_read_is_reported(tmp_path, caplog):
     assert "effort" in caplog.text.lower() and "Gillnet" in caplog.text
 
 
+def test_an_exported_effort_read_back_is_not_said_to_be_left_out(tmp_path, caplog):
+    """The import says so of an effort table of a bundle made by hand, which
+    it does not apply (test_bundle_effort_table). An export has no such
+    table: its effort is in the tables that warning names."""
+    params = _every_field_model()
+    scenario = _scenario_with_effort(params, fleet=2, series=SERIES)
+    path = _bundle(params, tmp_path, scenarios=[scenario])
+
+    with caplog.at_level("WARNING", logger="pypath.io.ewemdb"):
+        back = _read_scenario(path)
+
+    np.testing.assert_allclose(_effort_of(back, "Gillnet"), SERIES, rtol=1e-6)
+    assert "is not applied to a run" not in caplog.text
+
+
 def test_an_export_says_which_forcing_it_leaves_out(tmp_path, caplog):
     """Only the effort is part of an EwE scenario's own tables. A forced
     fishing mortality is a time series in EwE: the exported scenario runs
