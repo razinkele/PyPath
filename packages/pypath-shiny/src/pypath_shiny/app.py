@@ -475,7 +475,8 @@ def server(input: Inputs, output: Outputs, session: Session):
     model_data = reactive.Value(None)  # RpathParams: Ecopath model parameters
     sim_results = reactive.Value(None)  # Dict: Ecosim simulation results
     sim_scenario = reactive.Value(None)  # RsimScenario: shared Ecosim scenario
-    # dict: the EwE database last imported (path, groups, Ecosim scenarios)
+    # dict: the record (path, groups, Ecosim scenarios) of the EwE database
+    # whose import was last shown in the preview, or of an example opened since
     ewe_source = reactive.Value(None)
     # True only while the Ecopath page's re-balance is publishing its model, so
     # the Ecosim page can tell a re-balance from any other model change

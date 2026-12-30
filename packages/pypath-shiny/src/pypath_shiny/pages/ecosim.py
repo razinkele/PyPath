@@ -1194,9 +1194,11 @@ def ecosim_server(
     sim_results : reactive.Value
         Reactive value for storing simulation results
     ewe_source : reactive.Value, optional
-        The EwE database last imported on the Data Import page (see
-        :func:`pypath_shiny.pages.ewe_scenario.ewe_source_record`); its
-        Ecosim scenarios are offered while the model has its groups.
+        The record of the EwE database whose import the Data Import page
+        last showed in its preview (see
+        :func:`pypath_shiny.pages.ewe_scenario.ewe_source_record`), or of
+        a shipped example opened since; its Ecosim scenarios are offered
+        while the model has its groups.
     rebalance_mark : reactive.Value, optional
         Set by the Ecopath page's re-balance just before it publishes its
         model; a model change that finds it set keeps the prey-switching
