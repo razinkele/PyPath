@@ -7,7 +7,9 @@
 - An imported EwE database's Ecospace scenario is loaded on the Ecospace
   page and runs.
 
-CI ignores ``tests/ui``. Run by hand (a few minutes):
+CI and the smoke workflow leave ``tests/ui`` out. ``shiny-browser-tests.yml``
+runs the folder weekly, when it is dispatched, and for a pull request that
+changes the folder or that workflow. Run by hand (a few minutes):
 
     pytest packages/pypath-shiny/tests/ui/test_load_models.py -v
 

@@ -5,7 +5,9 @@ says what the box output holds and that it fits the grid, draws a field by
 month, and a spatial run with a group carried by the water finishes with
 its sub-step check.
 
-CI ignores ``tests/ui``. Run by hand (about a minute):
+CI and the smoke workflow leave ``tests/ui`` out. ``shiny-browser-tests.yml``
+runs the folder weekly, when it is dispatched, and for a pull request that
+changes the folder or that workflow. Run by hand (about a minute):
 
     pytest packages/pypath-shiny/tests/ui/test_hydro_fields.py -v
 

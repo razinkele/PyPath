@@ -6,7 +6,9 @@ starts at once, a stale result dropped, the queued text, a closed tab's
 queued run, and a model load clearing the old results and scenario. One more
 drive checks the browser's empty "Quasi-steady above" field.
 
-CI ignores ``tests/ui``. Run by hand (several minutes):
+CI and the smoke workflow leave ``tests/ui`` out. ``shiny-browser-tests.yml``
+runs the folder weekly, when it is dispatched, and for a pull request that
+changes the folder or that workflow. Run by hand (several minutes):
 
     pytest packages/pypath-shiny/tests/ui/test_ecosim_async_runs.py -v
 

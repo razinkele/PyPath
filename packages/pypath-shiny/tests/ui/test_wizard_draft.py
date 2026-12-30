@@ -10,7 +10,9 @@ the page (the updates went to inputs that were not there), so the last
 step's summary was empty and the model would have been built from the
 defaults.
 
-CI ignores ``tests/ui``. Run by hand:
+CI and the smoke workflow leave ``tests/ui`` out. ``shiny-browser-tests.yml``
+runs the folder weekly, when it is dispatched, and for a pull request that
+changes the folder or that workflow. Run by hand:
 
     pytest packages/pypath-shiny/tests/ui/test_wizard_draft.py -v
 

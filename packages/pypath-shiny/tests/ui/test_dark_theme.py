@@ -3,7 +3,9 @@
 The header's toggle switches the page between light and dark, the choice
 survives a reload, and light mode looks as it did.
 
-CI ignores ``tests/ui``. Run by hand:
+CI and the smoke workflow leave ``tests/ui`` out. ``shiny-browser-tests.yml``
+runs the folder weekly, when it is dispatched, and for a pull request that
+changes the folder or that workflow. Run by hand:
 
     pytest packages/pypath-shiny/tests/ui/test_dark_theme.py -v
 """

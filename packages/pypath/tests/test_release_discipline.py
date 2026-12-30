@@ -165,9 +165,11 @@ def test_licence_is_a_string_and_no_classifier_repeats_it():
 
 def test_recipes_build_with_the_setuptools_the_packages_ask_for():
     """The conda recipes build with ``--no-build-isolation``: pip takes the
-    setuptools of the recipe's host environment and never reads
-    ``[build-system].requires``. So each recipe carries the same floor as its
-    package, and the floor is a setuptools that reads a licence string."""
+    setuptools of the recipe's host environment and installs nothing from
+    ``[build-system].requires``; it would check that list only with
+    ``--check-build-dependencies``, which the recipes do not pass. So each
+    recipe carries the same floor as its package, and the floor is a
+    setuptools that reads a licence string."""
     for package, recipe in _RECIPE_OF_PACKAGE.items():
         floor = _build_setuptools_floor(package)
         assert _recipe_host_setuptools_floor(recipe) == floor, recipe

@@ -4,7 +4,9 @@ The button gives an HTML file with the map of the group and time step shown.
 The drive opens the file by itself, with no app behind it, and compares what
 it draws and says with what the app's map held when the file was asked for.
 
-CI ignores ``tests/ui``. Run by hand (about a minute):
+CI and the smoke workflow leave ``tests/ui`` out. ``shiny-browser-tests.yml``
+runs the folder weekly, when it is dispatched, and for a pull request that
+changes the folder or that workflow. Run by hand (about a minute):
 
     pytest packages/pypath-shiny/tests/ui/test_biomass_map_download.py -v
 

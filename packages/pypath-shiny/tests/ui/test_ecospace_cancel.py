@@ -4,7 +4,9 @@ The spatial run reports each month and can be stopped between months: the
 page shows ``Month m of n (p%)``, Cancel ends the run at its next month
 boundary, and a new run is accepted soon after.
 
-CI ignores ``tests/ui``. Run by hand (a few minutes):
+CI and the smoke workflow leave ``tests/ui`` out. ``shiny-browser-tests.yml``
+runs the folder weekly, when it is dispatched, and for a pull request that
+changes the folder or that workflow. Run by hand (a few minutes):
 
     pytest packages/pypath-shiny/tests/ui/test_ecospace_cancel.py -v
 

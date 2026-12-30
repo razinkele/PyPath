@@ -4,7 +4,9 @@ Every table cell has a tooltip (row label, column, value; the unrounded
 value where the table rounds), tables scroll under their headings, and an
 input's hint shows on hover and on keyboard focus.
 
-CI ignores ``tests/ui``. Run by hand:
+CI and the smoke workflow leave ``tests/ui`` out. ``shiny-browser-tests.yml``
+runs the folder weekly, when it is dispatched, and for a pull request that
+changes the folder or that workflow. Run by hand:
 
     pytest packages/pypath-shiny/tests/ui/test_cell_tips.py -v
 
