@@ -37,9 +37,11 @@ for the period to run.
 
 Runs that say what they leave out. A run warns, and keeps the note in its
 output's `notes`, when the scenario holds something the run does not apply:
-a parameter ramp, an environmental forcing, a recruitment model that was not
-written into the forcing, `BURN_YEARS`, a scenario that is not `COUPLED`,
-and under the EwE rule set a link's handling time.
+a parameter ramp, an environmental forcing, a recruitment model while every
+recruitment multiplier is still 1, `BURN_YEARS`, a scenario that is not
+`COUPLED`, and under the EwE rule set a link's handling time. A run cannot
+tell whose values the recruitment multipliers hold: once one of them is not
+1, it says nothing of a recruitment model.
 
 Results that change:
 
@@ -224,8 +226,14 @@ Results that change:
   runs `burn_years` years, and `diagnose_crash_causes` reads each group's
   own numbers.
 - **Calibration (1.38):** `EcosimOptimizer` and `PestCalibrator` fit the
-  group they are given, and refuse what they cannot fit before a run
-  starts.
+  group they are given. `EcosimOptimizer` refuses a parameter it cannot set
+  before a run starts: a group's Q/B, a name it does not know, a number the
+  model does not have. `PestCalibrator` refuses an observation that is not a
+  biomass when it is added. It still takes a biomass observation that the
+  run does not reach, by its time or its group, and counts it with a
+  residual of 0: it does not move the fitted values, and it makes their
+  reported uncertainty smaller. Check the observations' years and groups
+  against the run.
 - **Spatial management evaluator (1.38):**
   `make_spatial_management_evaluator` counts the living groups only in its
   biomass figures and its collapse risk. Its `catch_total` is not a number,

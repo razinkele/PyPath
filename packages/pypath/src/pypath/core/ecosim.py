@@ -2257,6 +2257,11 @@ def _notes_on_unapplied_options(scenario: RsimScenario) -> List[str]:
     (``apply_recruitment_to_forcing``). Each such option is named in a
     warning, and the notes go with the run's output. So are the parameters
     of :func:`_notes_on_unread_parameters`.
+
+    A recruitment model is named only while every recruitment multiplier is
+    1. The multipliers do not say whose values they hold, so once one of
+    them differs (a database's egg production series, another model written
+    in), a model that was not written in is not told apart and gets no note.
     """
     notes = []
     ramps = getattr(scenario, "ramps", None)
