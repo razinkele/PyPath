@@ -416,6 +416,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#upgrading-to-138" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrading to 1.38
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#ewe-parity" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1169,6 +1180,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#upgrading-to-138" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrading to 1.38
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#ewe-parity" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1266,7 +1288,7 @@
 
 
 <h1 id="whats-new-since-10">What's new since 1.0<a class="headerlink" href="#whats-new-since-10" title="Permanent link">&para;</a></h1>
-<p>A summary by theme of pypath-ewe 1.1 to 1.37 and the matching pypath-shiny
+<p>A summary by theme of pypath-ewe 1.1 to 1.38 and the matching pypath-shiny
 releases. Each release's own entries are in the
 <a href="https://github.com/razinkele/PyPath/blob/main/packages/pypath/CHANGELOG.md">changelog</a>.
 To install the current version, see <a href="../installation/">Installation</a>.</p>
@@ -1275,6 +1297,59 @@ To install the current version, see <a href="../installation/">Installation</a>.
 <li>Releases are published as conda packages on the <code>razinka</code> channel; the
   PyPI packages stay at 0.3.0 (<a href="../installation/">Installation</a>).</li>
 <li>Python 3.11 or later is required (Python 3.10 was dropped in 1.9.0).</li>
+</ul>
+<h2 id="upgrading-to-138">Upgrading to 1.38<a class="headerlink" href="#upgrading-to-138" title="Permanent link">&para;</a></h2>
+<p>pypath-ewe 1.38 and pypath-shiny 1.32 carry the fixes of a review of the
+whole code base. They add little. What a script written for 1.37 may meet is
+of three kinds.</p>
+<p>Calls that refuse what they used to take in silence:</p>
+<ul>
+<li><code>rsim_scenario</code> refuses a key of <code>scenario_overrides</code> that it does not
+  read, and names the keys it has. A misspelt key used to leave the default
+  in place.</li>
+<li><code>set_handling_time</code> refuses a value below 1, which it used to take.</li>
+<li><code>sample_parameters</code> and a Monte Carlo run refuse a sampling method other
+  than <code>"lhs"</code> and <code>"random"</code>, which are read in any case. Any other name
+  used to draw plain random samples.</li>
+<li><code>NutrientUptake.calculate_uptake</code> needs the nutrient named,
+  <code>nutrient="N"</code> or <code>"P"</code>, and uses that nutrient's half-saturation
+  constant. It took a level and a rate, and used the rate in the constant's
+  place.</li>
+</ul>
+<p>A run that is asked for more <code>years</code> than its scenario holds is refused with
+the reason, where <code>rsim_run</code> stopped with an index error: build the scenario
+for the period to run.</p>
+<p>Runs that say what they leave out. A run warns, and keeps the note in its
+output's <code>notes</code>, when the scenario holds something the run does not apply:
+a parameter ramp, an environmental forcing, a recruitment model while every
+recruitment multiplier is still 1, <code>BURN_YEARS</code>, a scenario that is not
+<code>COUPLED</code>, and under the EwE rule set a link's handling time. A run cannot
+tell whose values the recruitment multipliers hold: once one of them is not
+1, it says nothing of a recruitment model.</p>
+<p>Results that change:</p>
+<ul>
+<li><code>set_vulnerability</code> and <code>set_handling_time</code> set the link of the predator
+  and prey named. Called with names, they used to set another link or fail.</li>
+<li><code>crash_year</code> and <code>crashed_groups</code> count a group as crashed below a
+  ten-thousandth of its own base biomass. The limit was one biomass, 1e-4,
+  for every group, so a group with a smaller base biomass was reported as
+  crashed in a run in which nothing moves.</li>
+<li>Under the Rpath rule set the first Adams-Bashforth month is Rpath's: an
+  Euler step for the groups it integrates, and its fast groups half-way to
+  their equilibrium.</li>
+<li>A multi-stanza stock comes back when recruits enter a stanza that held no
+  fish.</li>
+<li><code>run_ecosim</code> reads the method's name in any case, as <code>rsim_run</code> does, and
+  refuses a name it does not have. It took every spelling but <code>"rk4"</code> for
+  Adams-Bashforth.</li>
+<li><code>run_ensemble_rpath</code> applies a replicate's diet, catch, discard and
+  biomass accumulation samples. It applied biomass, P/B, Q/B and EE only.</li>
+<li>A distribution's <code>bounds</code> hold every Monte Carlo sample.</li>
+<li><code>create_regular_grid</code> counts a degree of longitude by the grid's latitude,
+  and <code>create_1d_grid</code> reads its spacing as kilometres (see
+  <a href="#ecospace">Ecospace</a>).</li>
+<li>The smelt IBM draws a recruit's sex from the generator it is seeded with,
+  so two runs with one seed agree.</li>
 </ul>
 <h2 id="ewe-parity">EwE parity<a class="headerlink" href="#ewe-parity" title="Permanent link">&para;</a></h2>
 <ul>
@@ -1337,6 +1412,23 @@ To install the current version, see <a href="../installation/">Installation</a>.
 <li><strong>From EwE databases (1.21–1.22):</strong> fleet rows and cell polygons of an
   Ecospace scenario, and grids placed where their cells lie on the ground.</li>
 <li><strong>EwE's relative primary production map (1.25),</strong> opt-in.</li>
+<li><strong>Grids measured on the ground (1.38):</strong> <code>create_regular_grid</code> reads its
+  bounds as longitude and latitude and counts a degree of longitude by the
+  grid's middle latitude: half-degree cells are about 3,080 km² at the
+  equator and 1,745 km² between 55° and 56° N. <code>planar=True</code> keeps the
+  lattice it built before, 111 km to a unit both ways. <code>create_1d_grid</code>
+  reads its spacing as kilometres.</li>
+<li><strong>Seasonal protected areas (1.38):</strong> <code>MPAZone(..., active_months=...)</code>
+  takes twelve flags, January first, for the months of every year in which
+  the zone is in force.</li>
+<li><strong>Runs on a grid (1.38):</strong> <code>rsim_run_spatial</code> runs on the grid the
+  scenario carries and reads <code>method</code> in any case. It holds a forced
+  biomass, applies the overlap weights, the handling switch and a metabolic
+  model, and reports each year's mean biomass (<code>annual_Biomass</code>) and a crash
+  (<code>crash_year</code>, <code>crashed_groups</code>). It computes no catch. With IBM groups
+  its notes say that they are stepped at every evaluation of the derivative,
+  where <code>rsim_run</code> steps them once a month, and that a forced biomass is
+  not held.</li>
 </ul>
 <h2 id="data-import-and-export">Data import and export<a class="headerlink" href="#data-import-and-export" title="Permanent link">&para;</a></h2>
 <ul>
@@ -1359,6 +1451,29 @@ To install the current version, see <a href="../installation/">Installation</a>.
   the groups in EwE's order. Once balanced, a real import can now be made
   into an Ecosim scenario that runs steadily; a model that stores no fate at
   all sends its detritus to the first detritus group.</li>
+<li><strong>CSV bundles, both ways (1.38):</strong> <code>write_ewemdb(..., backend="csv")</code>
+  writes a model as a zip of CSV tables, and <code>read_ewemdb</code> reads it back:
+  the Central Baltic example returns with its groups, its diet and its
+  balance. An export carries a balanced model's diets, catches and detritus
+  fates, the biomass accumulation rate, a mixotroph's type, the discards
+  that die and a scenario's effort forcing. Protected areas and a mediation
+  collection are written to a CSV bundle only.</li>
+<li><strong>Names as written (1.38):</strong> a group or fleet called <code>NA</code>, <code>None</code> or
+  <code>null</code> keeps its name in an Access database, its SQLite copy and a CSV
+  bundle, where pandas reads such a name as a missing value. In a parameter
+  CSV a cell that holds only spaces is read as blank (<code>read_rpath_params</code>).</li>
+<li><strong>EwE database readers (1.38):</strong> <code>read_ewe_samples</code> returns a database's
+  samples as one container, with their discards and accumulation rates,
+  ready for <code>run_ensemble_rpath</code>. <code>read_ecotracer</code> places a group's row by
+  its id and reads one scenario. <code>read_fleet_dynamics</code> prices a landing by
+  its fleet and reads costs as shares of the landed value. <code>read_mpa_config</code>
+  reads EwE's protected areas. <code>read_mediation</code> reads the collection PyPath
+  exported and refuses EwE's own functions. A database's Ecospace tables are
+  read once, not once for each Ecosim scenario.</li>
+<li><strong>Species lookups (1.38):</strong> a lookup gives up on WoRMS when no result
+  comes within its <code>timeout</code>, and on an OBIS search after three times that,
+  and says what kept it from an answer. Suggested habitat preferences use
+  the depth range a species record has.</li>
 </ul>
 <h2 id="analysis">Analysis<a class="headerlink" href="#analysis" title="Permanent link">&para;</a></h2>
 <ul>
@@ -1387,6 +1502,26 @@ To install the current version, see <a href="../installation/">Installation</a>.
   (<code>pypath.analysis.sespy_link</code>; SESPy is installed separately).</li>
 <li><strong>Balance check (1.11):</strong> <code>check_ecopath_balance</code> reports negative
   respiration.</li>
+<li><strong>Groups by type, values by name (1.38):</strong> <code>ecosystem_indicators</code>,
+  <code>plot_foodweb</code> and <code>plot_trophic_spectrum</code> pick groups by type, so they
+  are right in any group order. <code>summarize_ecosim_output</code> pairs each value
+  with its own group, <code>check_ecosim_stability</code> leaves the fleets out and
+  runs <code>burn_years</code> years, and <code>diagnose_crash_causes</code> reads each group's
+  own numbers.</li>
+<li><strong>Calibration (1.38):</strong> <code>EcosimOptimizer</code> and <code>PestCalibrator</code> fit the
+  group they are given. <code>EcosimOptimizer</code> refuses a parameter it cannot set
+  before a run starts: a group's Q/B, a name it does not know, a number the
+  model does not have. <code>PestCalibrator</code> refuses an observation that is not a
+  biomass when it is added. It still takes a biomass observation that the
+  run does not reach, by its time or its group, and counts it with a
+  residual of 0: it does not move the fitted values, and it makes their
+  reported uncertainty smaller. Check the observations' years and groups
+  against the run.</li>
+<li><strong>Spatial management evaluator (1.38):</strong>
+  <code>make_spatial_management_evaluator</code> counts the living groups only in its
+  biomass figures and its collapse risk. Its <code>catch_total</code> is not a number,
+  since a run on a grid computes no catch, and <code>ScenarioOptimizer</code> refuses
+  an objective that is not a number.</li>
 </ul>
 <h2 id="individual-based-models">Individual-based models<a class="headerlink" href="#individual-based-models" title="Permanent link">&para;</a></h2>
 <ul>
@@ -1418,6 +1553,16 @@ To install the current version, see <a href="../installation/">Installation</a>.
   Analysis page's diet matrix, and the Results page's trophic-level plot,
   trophic pyramid, food-web diagram and diet table pick groups by type, so
   they are right in any group order.</li>
+<li>pypath-shiny 1.32: a click on a group in the food-web network lists its
+  diet and its predators, and the biomass map on screen can be downloaded as
+  a page of its own. A download, a database import or a species lookup no
+  longer holds up the app for other users, and an import that ends late does
+  not replace a later one. The Ecospace wizard keeps what was chosen on a
+  step, saves a draft from any step and says when Auto-suggest cannot work;
+  its regular grid has cells of the size asked for, and a hexagonal grid's
+  borders and distances are in kilometres. A mixotroph's type can be entered
+  in the Model Setup form and such a model balanced, and the Ecosim page
+  keeps the multi-stanza age structure.</li>
 <li>A dark theme, theme-aware charts, cell tooltips, tables with fixed
   headings, a collapsible menu and refreshed Home and About pages.</li>
 </ul>
