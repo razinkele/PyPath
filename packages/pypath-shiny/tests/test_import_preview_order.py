@@ -204,6 +204,12 @@ class _Visitor:
         with reactive.isolate():
             return _name(self._model_data.get())
 
+    # --- what another page does ---------------------------------------------------
+
+    def another_page_records(self, record):
+        """As Home does for an example it opens: the record is shared."""
+        self._ewe_source.set(record)
+
     # --- what the page shows -----------------------------------------------------
 
     def imported_database(self):
@@ -293,6 +299,44 @@ def test_an_import_that_is_not_shown_leaves_the_record_of_an_earlier_one(monkeyp
 
         assert await visitor.use_the_previewed_model() == "EcoBase"
         # neither replaced by the record of the import not shown, nor cleared
+        assert visitor.imported_database() == {"name": "A.eweaccdb"}
+        assert len(visitor.not_shown()) == 1
+
+    _visit(monkeypatch, visit)
+
+
+def test_an_import_that_is_not_shown_leaves_a_record_that_another_page_set(monkeypatch):
+    example = {"kind": "ewef_example", "name": "an example"}
+
+    async def visit(visitor):
+        await visitor.list_models_and_pick_one()
+        visitor.another_page_records(example)
+        database = await visitor.ask_for_the_database("A.eweaccdb")
+        download = await visitor.ask_for_the_download()
+        await visitor.ends(download)
+        await visitor.ends(database)
+
+        assert await visitor.use_the_previewed_model() == "EcoBase"
+        # the example's record is not this page's to replace or to clear
+        assert visitor.imported_database() == example
+        assert len(visitor.not_shown()) == 1
+
+    _visit(monkeypatch, visit)
+
+
+def test_an_import_made_again_is_shown_with_its_record(monkeypatch):
+    async def visit(visitor):
+        await visitor.list_models_and_pick_one()
+        first = await visitor.ask_for_the_database("A.eweaccdb")
+        download = await visitor.ask_for_the_download()
+        await visitor.ends(download)
+        await visitor.ends(first)
+        assert visitor.imported_database() is None
+        again = await visitor.ask_for_the_database("A.eweaccdb")
+        await visitor.ends(again)
+
+        # what the notice of the first import asks for gives both
+        assert await visitor.use_the_previewed_model() == "A.eweaccdb"
         assert visitor.imported_database() == {"name": "A.eweaccdb"}
         assert len(visitor.not_shown()) == 1
 
