@@ -725,6 +725,46 @@ def _warn_ignored_scenario_settings(
         )
 
 
+# The names under which a database made by hand may give an effort by time
+# and gear, in the order they are looked for
+_EFFORT_TABLE_NAMES = (
+    "EcosimFishing",
+    "EcosimEffort",
+    "EcosimEfforts",
+    "EcosimFishingTable",
+    "EcosimEffortTable",
+)
+
+
+def _warn_effort_table_not_applied(scenario_meta: dict) -> None:
+    """Warn that the scenario's effort table is not applied to a run.
+
+    A database made by hand may give an effort by time and gear in a table
+    of its own (``_EFFORT_TABLE_NAMES``). It is parsed and kept with the
+    scenario (``fishing_ts``, ``fishing_monthly``) and no run reads it: a
+    scenario built from the database fishes as it would without the table.
+    The warning names the tables a fleet's effort is read from
+    (:func:`_apply_effort_shapes`).
+    """
+    table = scenario_meta.get("fishing_df")
+    if table is None or len(table) == 0:
+        return
+    series = [
+        str(key)
+        for key in (scenario_meta.get("fishing_ts") or {})
+        if not str(key).startswith("_")
+    ]
+    logger.warning(
+        "Ecosim scenario %s: the table %s %sis not applied to a run, so it "
+        "changes no fleet's effort. A fleet's effort over time is read from "
+        "EcosimScenarioFleet and EcosimShapeFishRate, where EwE keeps it and "
+        "write_ewemdb writes it",
+        scenario_meta.get("name") or scenario_meta.get("id"),
+        scenario_meta.get("fishing_table") or _EFFORT_TABLE_NAMES[0],
+        f"(series: {', '.join(series)}) " if series else "",
+    )
+
+
 def _warn_fractional_types(groups_df: pd.DataFrame, type_col: str) -> None:
     """Warn for mixotrophs (0 < Type < 1), which the reader truncates to 0."""
     types = pd.to_numeric(groups_df[type_col], errors="coerce").to_numpy(float)
@@ -1723,16 +1763,14 @@ def read_ewemdb(
                     "Ecosim_Forced",
                 ],
             )
-            fishing_df = _try_read_table_variants(
-                filepath,
-                [
-                    "EcosimFishing",
-                    "EcosimEffort",
-                    "EcosimEfforts",
-                    "EcosimFishingTable",
-                    "EcosimEffortTable",
-                ],
-            )
+            # The first of the effort table's names that the database has;
+            # the name is kept for _warn_effort_table_not_applied
+            fishing_table, fishing_df = None, None
+            for candidate in _EFFORT_TABLE_NAMES:
+                fishing_df = _try_read_table_variants(filepath, [candidate])
+                if fishing_df is not None:
+                    fishing_table = candidate
+                    break
             # Also try annual FRate / Catch tables
             frate_df = _try_read_table_variants(
                 filepath,
@@ -2102,12 +2140,18 @@ def read_ewemdb(
                                                 "Catch", np.zeros((n_years, n_bio))
                                             )
 
+                                            # Base effort: a column for
+                                            # Outside and one for each gear,
+                                            # as a scenario's own matrix has
                                             rsim_fishing = RsimFishing(
                                                 ForcedEffort=(
                                                     ForcedEffort
                                                     if ForcedEffort is not None
                                                     else np.ones(
-                                                        (int(scen["num_years"]) * 12, 1)
+                                                        (
+                                                            int(scen["num_years"]) * 12,
+                                                            len(fleet_names) + 1,
+                                                        )
                                                     )
                                                 ),
                                                 ForcedFRate=frate,
@@ -2155,6 +2199,7 @@ def read_ewemdb(
                     else:
                         ff = fishing_df.copy()
                     scen["fishing_df"] = ff
+                    scen["fishing_table"] = fishing_table
                     try:
                         month_label_relative_f = any(
                             str(c).lower().startswith("m")
@@ -4713,6 +4758,7 @@ def ecosim_scenario_from_ewemdb(
     _warn_ignored_scenario_settings(
         selected, group_types=group_types, fished=_fished_groups(params)
     )
+    _warn_effort_table_not_applied(selected)
     scenario_overrides = _build_scenario_overrides(params, selected, group_names)
 
     # Create RsimScenario with overrides applied
