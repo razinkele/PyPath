@@ -6,6 +6,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.38.1 (2026-12-30)
+
+### Bug Fixes
+
+- **io**: The effort matrix of a database with a forcing table has a column for each gear
+  ([`653ae10`](https://github.com/razinkele/PyPath/commit/653ae106864b04847e152406098dd6bc5e63eb02))
+
+- **io**: The import says that a database's effort table is not applied to a run
+  ([`e7703f0`](https://github.com/razinkele/PyPath/commit/e7703f0ec6f6d28ece8a87c38a744da06b49eb99))
+
+
 ## v1.38.0 (2026-12-29)
 
 ### Bug Fixes
