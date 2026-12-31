@@ -156,3 +156,32 @@ def test_a_new_quota_year_reopens_closed_links_in_its_first_month():
     assert out.out_FishMort[12, fish] == 0.0  # closed by the TAC in year 1
     assert out.out_FishMort[13, fish] > 0.0
     assert out.out_Catch[13, fish] > 0.0
+
+
+def test_a_run_with_fleet_dynamics_leaves_the_scenarios_effort_as_it_was():
+    """The dynamics set the fleet's effort month by month (here it grows: the
+    catch sells well), and the run fishes at it. That effort is the run's own:
+    the scenario's ForcedEffort is the caller's, which a later run of the same
+    scenario reads, so it comes out of the run as it went in."""
+    params = _make_fleet_model()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        scenario = rsim_scenario(rpath(params), params, years=range(1, 3))
+    n_links = len(scenario.params.FishFrom)
+    fd_params = create_fleet_econ_params(1, n_links)
+    fd_params.price[:] = 100.0
+    fd_params.cap_base_growth = np.array([0.5])
+    fd_params.cap_depreciate = np.array([0.05])
+    effort_before = scenario.fishing.ForcedEffort.copy()
+
+    out = rsim_run(scenario, fleet_dynamics=fd_params, method="RK4")
+
+    fish = 3
+    effort = out.fleet_dynamics.out_Effort[:, 0]
+    assert effort[-1] > effort[0]
+    # the run fishes at the dynamics' effort: month m + 1 at the effort set at
+    # the end of month m
+    np.testing.assert_allclose(
+        out.out_FishMort[2:, fish], out.out_FishMort[0, fish] * effort[1:-1], rtol=1e-12
+    )
+    np.testing.assert_array_equal(scenario.fishing.ForcedEffort, effort_before)
