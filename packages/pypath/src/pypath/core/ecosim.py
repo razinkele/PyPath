@@ -2245,6 +2245,21 @@ def _without_stanza_forced_biomass(
     return out, [note]
 
 
+def _with_own_effort(scenario: RsimScenario) -> RsimScenario:
+    """The scenario with its own copy of the effort matrix.
+
+    Fleet dynamics set each fleet's effort month by month and write it into
+    ``fishing.ForcedEffort``, where the next month reads it. A run with them
+    takes a shallow copy of the scenario that carries a copy of its fishing
+    object and of that matrix, so the effort stays the run's own: the
+    caller's scenario, which a later run reads, keeps its effort as it was.
+    """
+    out = copy.copy(scenario)
+    out.fishing = copy.copy(scenario.fishing)
+    out.fishing.ForcedEffort = np.array(scenario.fishing.ForcedEffort, copy=True)
+    return out
+
+
 def _notes_on_unapplied_options(scenario: RsimScenario) -> List[str]:
     """Notes on what the scenario carries and a run does not apply.
 
@@ -3283,6 +3298,15 @@ def rsim_run(
         scenario.start_year + n)``. A range starting at any other year raises
         ``ValueError``, since the run always reads forcing and effort from
         the scenario's first month on.
+    fleet_dynamics : FleetEconParams, optional
+        Fleet economics (``pypath.core.fleet_dynamics``,
+        ``create_fleet_econ_params``): each fleet's capacity follows its
+        profit month by month, from the first month's effort, and sets the
+        effort the next month fishes at. The run keeps that effort in its
+        own copy of the scenario's ``ForcedEffort``, so the scenario's
+        matrix comes out of the run as it went in; the effort is in
+        ``RsimOutput.fleet_dynamics.out_Effort`` (row 0 the first month's,
+        row m the one set at the end of month m).
     solver_options : dict, optional
         Options of the continuous methods (unused by RK4 and AB):
         ``rtol`` (> 0, default 1e-6), ``atol`` (a scalar > 0 or one value
@@ -3381,6 +3405,8 @@ def rsim_run(
 
     scenario, _run_notes = _without_stanza_forced_biomass(scenario)
     _run_notes = _run_notes + _notes_on_unapplied_options(scenario)
+    if fleet_dynamics is not None:
+        scenario = _with_own_effort(scenario)
     setup = _run_setup(scenario, years, mediation=mediation)
     params = scenario.params
     fishing_obj = scenario.fishing
@@ -4484,7 +4510,8 @@ def rsim_run(
                 n_fleets=_n_fd_fleets,
             )
 
-            # Write effort into ForcedEffort for next month
+            # Write effort into ForcedEffort for next month: the run's own
+            # copy of the matrix (_with_own_effort), not the caller's
             if month < n_months:
                 fishing_obj.ForcedEffort[month, 1 : _n_fd_fleets + 1] = _fleet_effort
 
