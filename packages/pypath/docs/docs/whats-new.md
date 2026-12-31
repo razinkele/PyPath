@@ -189,7 +189,10 @@ Results that change:
   matrix had one column. So `adjust_fishing` on a gear works there, where it
   stopped with an `IndexError`, and a fleet's effort shape is applied: the
   import of 1.38.0 stopped with the same error, and 1.37 left the shape
-  out. An effort by time and gear in a table of its own (`EcosimFishing`,
+  out. The one-column matrix also stopped an import given a
+  `timeseries_dataset` that holds a fleet's effort series (an `IndexError`)
+  and a run with `fleet_dynamics` (a `ValueError`); both work there now.
+  An effort by time and gear in a table of its own (`EcosimFishing`,
   `EcosimEffort` and three more names) is applied to no run, as before;
   `ecosim_scenario_from_ewemdb` now logs a warning that says so and names
   the tables a fleet's effort is read from, `EcosimScenarioFleet` and
