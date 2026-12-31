@@ -1472,7 +1472,10 @@ tell whose values the recruitment multipliers hold: once one of them is not
   matrix had one column. So <code>adjust_fishing</code> on a gear works there, where it
   stopped with an <code>IndexError</code>, and a fleet's effort shape is applied: the
   import of 1.38.0 stopped with the same error, and 1.37 left the shape
-  out. An effort by time and gear in a table of its own (<code>EcosimFishing</code>,
+  out. The one-column matrix also stopped an import given a
+  <code>timeseries_dataset</code> that holds a fleet's effort series (an <code>IndexError</code>)
+  and a run with <code>fleet_dynamics</code> (a <code>ValueError</code>); both work there now.
+  An effort by time and gear in a table of its own (<code>EcosimFishing</code>,
   <code>EcosimEffort</code> and three more names) is applied to no run, as before;
   <code>ecosim_scenario_from_ewemdb</code> now logs a warning that says so and names
   the tables a fleet's effort is read from, <code>EcosimScenarioFleet</code> and
