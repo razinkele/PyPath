@@ -1350,6 +1350,14 @@ tell whose values the recruitment multipliers hold: once one of them is not
   <a href="#ecospace">Ecospace</a>).</li>
 <li>The smelt IBM draws a recruit's sex from the generator it is seeded with,
   so two runs with one seed agree.</li>
+<li>A fleet's effort shape is applied beside the <code>EcosimForcing</code> table of a
+  database made by hand (1.38.1), so in an Ecosim run the fleet's effort
+  follows the shape, except in the years in which the import's
+  <code>timeseries_dataset</code> gives that effort, and under <code>fleet_dynamics</code>,
+  where the fleet's capacity starts at the first month's effort. In a run
+  with neither, 1.37 left the shape out there in silence, and the fleet
+  fished at its base effort; the import of 1.38.0 stopped with an
+  <code>IndexError</code> (see <a href="#data-import-and-export">Data import and export</a>).</li>
 </ul>
 <h2 id="ewe-parity">EwE parity<a class="headerlink" href="#ewe-parity" title="Permanent link">&para;</a></h2>
 <ul>
