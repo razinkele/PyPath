@@ -69,8 +69,11 @@ Results that change:
   so two runs with one seed agree.
 - A fleet's effort shape is applied beside the `EcosimForcing` table of a
   database made by hand (1.38.1), so in an Ecosim run the fleet's effort
-  follows the shape. 1.37 left the shape out there in silence, and the
-  fleet fished at its base effort; the import of 1.38.0 stopped with an
+  follows the shape, except in the years in which the import's
+  `timeseries_dataset` gives that effort, and under `fleet_dynamics`,
+  where the fleet's capacity starts at the first month's effort. In a run
+  with neither, 1.37 left the shape out there in silence, and the fleet
+  fished at its base effort; the import of 1.38.0 stopped with an
   `IndexError` (see [Data import and export](#data-import-and-export)).
 
 ## EwE parity
