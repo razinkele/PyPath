@@ -67,6 +67,11 @@ Results that change:
   [Ecospace](#ecospace)).
 - The smelt IBM draws a recruit's sex from the generator it is seeded with,
   so two runs with one seed agree.
+- A fleet's effort shape is applied beside the `EcosimForcing` table of a
+  database made by hand (1.38.1), so in an Ecosim run the fleet's effort
+  follows the shape. 1.37 left the shape out there in silence, and the
+  fleet fished at its base effort; the import of 1.38.0 stopped with an
+  `IndexError` (see [Data import and export](#data-import-and-export)).
 
 ## EwE parity
 
