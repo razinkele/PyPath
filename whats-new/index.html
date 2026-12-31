@@ -1458,6 +1458,17 @@ tell whose values the recruitment multipliers hold: once one of them is not
   fates, the biomass accumulation rate, a mixotroph's type, the discards
   that die and a scenario's effort forcing. Protected areas and a mediation
   collection are written to a CSV bundle only.</li>
+<li><strong>Forcing and effort tables made by hand (1.38.1):</strong> a database or CSV
+  bundle made by hand may give a series by group in a table <code>EcosimForcing</code>.
+  A scenario read from it now has an effort column for each fleet; the
+  matrix had one column. So <code>adjust_fishing</code> on a gear works there, where it
+  stopped with an <code>IndexError</code>, and a fleet's effort shape is applied: the
+  import of 1.38.0 stopped with the same error, and 1.37 left the shape
+  out. An effort by time and gear in a table of its own (<code>EcosimFishing</code>,
+  <code>EcosimEffort</code> and three more names) is applied to no run, as before;
+  <code>ecosim_scenario_from_ewemdb</code> now logs a warning that says so and names
+  the tables a fleet's effort is read from, <code>EcosimScenarioFleet</code> and
+  <code>EcosimShapeFishRate</code>. A database with neither table is read as it was.</li>
 <li><strong>Names as written (1.38):</strong> a group or fleet called <code>NA</code>, <code>None</code> or
   <code>null</code> keeps its name in an Access database, its SQLite copy and a CSV
   bundle, where pandas reads such a name as a missing value. In a parameter
