@@ -20288,22 +20288,22 @@ biomass in any month between the run at <code>substeps</code> and the run at
 
               <details class="mkdocstrings-source">
                 <summary>Source code in <code>pypath/core/ecosim.py</code></summary>
-                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">3122</span>
-<span class="normal">3123</span>
-<span class="normal">3124</span>
-<span class="normal">3125</span>
-<span class="normal">3126</span>
-<span class="normal">3127</span>
-<span class="normal">3128</span>
-<span class="normal">3129</span>
-<span class="normal">3130</span>
-<span class="normal">3131</span>
-<span class="normal">3132</span>
-<span class="normal">3133</span>
-<span class="normal">3134</span>
-<span class="normal">3135</span>
-<span class="normal">3136</span>
-<span class="normal">3137</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
+                <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">3137</span>
+<span class="normal">3138</span>
+<span class="normal">3139</span>
+<span class="normal">3140</span>
+<span class="normal">3141</span>
+<span class="normal">3142</span>
+<span class="normal">3143</span>
+<span class="normal">3144</span>
+<span class="normal">3145</span>
+<span class="normal">3146</span>
+<span class="normal">3147</span>
+<span class="normal">3148</span>
+<span class="normal">3149</span>
+<span class="normal">3150</span>
+<span class="normal">3151</span>
+<span class="normal">3152</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">SubstepCheck</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""What ``substep_check`` found.</span>
 
@@ -23107,22 +23107,7 @@ unchanged, which under the EwE rule is 1.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/ecosim.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">3063</span>
-<span class="normal">3064</span>
-<span class="normal">3065</span>
-<span class="normal">3066</span>
-<span class="normal">3067</span>
-<span class="normal">3068</span>
-<span class="normal">3069</span>
-<span class="normal">3070</span>
-<span class="normal">3071</span>
-<span class="normal">3072</span>
-<span class="normal">3073</span>
-<span class="normal">3074</span>
-<span class="normal">3075</span>
-<span class="normal">3076</span>
-<span class="normal">3077</span>
-<span class="normal">3078</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">3078</span>
 <span class="normal">3079</span>
 <span class="normal">3080</span>
 <span class="normal">3081</span>
@@ -23163,7 +23148,22 @@ unchanged, which under the EwE rule is 1.</p>
 <span class="normal">3116</span>
 <span class="normal">3117</span>
 <span class="normal">3118</span>
-<span class="normal">3119</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">integrate_groups</span><span class="p">(</span><span class="n">scenario</span><span class="p">:</span> <span class="s2">"RsimScenario"</span><span class="p">,</span> <span class="n">groups</span><span class="p">,</span> <span class="n">substeps</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"RsimScenario"</span><span class="p">:</span>
+<span class="normal">3119</span>
+<span class="normal">3120</span>
+<span class="normal">3121</span>
+<span class="normal">3122</span>
+<span class="normal">3123</span>
+<span class="normal">3124</span>
+<span class="normal">3125</span>
+<span class="normal">3126</span>
+<span class="normal">3127</span>
+<span class="normal">3128</span>
+<span class="normal">3129</span>
+<span class="normal">3130</span>
+<span class="normal">3131</span>
+<span class="normal">3132</span>
+<span class="normal">3133</span>
+<span class="normal">3134</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">integrate_groups</span><span class="p">(</span><span class="n">scenario</span><span class="p">:</span> <span class="s2">"RsimScenario"</span><span class="p">,</span> <span class="n">groups</span><span class="p">,</span> <span class="n">substeps</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"RsimScenario"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""A copy of a scenario in which the named fast groups are integrated.</span>
 
 <span class="sd">    Under the EwE rule a group whose turnover is fast (plankton, often</span>
@@ -23366,22 +23366,7 @@ scenario's own <code>ecospace</code>, if it has one; otherwise plain Ecosim.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/ecosim.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">3140</span>
-<span class="normal">3141</span>
-<span class="normal">3142</span>
-<span class="normal">3143</span>
-<span class="normal">3144</span>
-<span class="normal">3145</span>
-<span class="normal">3146</span>
-<span class="normal">3147</span>
-<span class="normal">3148</span>
-<span class="normal">3149</span>
-<span class="normal">3150</span>
-<span class="normal">3151</span>
-<span class="normal">3152</span>
-<span class="normal">3153</span>
-<span class="normal">3154</span>
-<span class="normal">3155</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">3155</span>
 <span class="normal">3156</span>
 <span class="normal">3157</span>
 <span class="normal">3158</span>
@@ -23450,7 +23435,22 @@ scenario's own <code>ecospace</code>, if it has one; otherwise plain Ecosim.</p>
 <span class="normal">3221</span>
 <span class="normal">3222</span>
 <span class="normal">3223</span>
-<span class="normal">3224</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">substep_check</span><span class="p">(</span>
+<span class="normal">3224</span>
+<span class="normal">3225</span>
+<span class="normal">3226</span>
+<span class="normal">3227</span>
+<span class="normal">3228</span>
+<span class="normal">3229</span>
+<span class="normal">3230</span>
+<span class="normal">3231</span>
+<span class="normal">3232</span>
+<span class="normal">3233</span>
+<span class="normal">3234</span>
+<span class="normal">3235</span>
+<span class="normal">3236</span>
+<span class="normal">3237</span>
+<span class="normal">3238</span>
+<span class="normal">3239</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">substep_check</span><span class="p">(</span>
     <span class="n">scenario</span><span class="p">:</span> <span class="s2">"RsimScenario"</span><span class="p">,</span>
     <span class="n">years</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">range</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
@@ -23646,6 +23646,34 @@ the scenario's first month on.</p>
           </tr>
           <tr class="doc-section-item">
             <td>
+                <code>fleet_dynamics</code>
+            </td>
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="FleetEconParams
+
+
+  
+      dataclass
+   (pypath.core.fleet_dynamics.FleetEconParams)" href="#pypath.core.fleet_dynamics.FleetEconParams">FleetEconParams</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Fleet economics (<code>pypath.core.fleet_dynamics</code>,
+<code>create_fleet_econ_params</code>): each fleet's capacity follows its
+profit month by month, from the first month's effort, and sets the
+effort the next month fishes at. The run keeps that effort in its
+own copy of the scenario's <code>ForcedEffort</code>, so the scenario's
+matrix comes out of the run as it went in; the effort is in
+<code>RsimOutput.fleet_dynamics.out_Effort</code> (row 0 the first month's,
+row m the one set at the end of month m).</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
                 <code>solver_options</code>
             </td>
             <td>
@@ -23796,22 +23824,7 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>pypath/core/ecosim.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">3242</span>
-<span class="normal">3243</span>
-<span class="normal">3244</span>
-<span class="normal">3245</span>
-<span class="normal">3246</span>
-<span class="normal">3247</span>
-<span class="normal">3248</span>
-<span class="normal">3249</span>
-<span class="normal">3250</span>
-<span class="normal">3251</span>
-<span class="normal">3252</span>
-<span class="normal">3253</span>
-<span class="normal">3254</span>
-<span class="normal">3255</span>
-<span class="normal">3256</span>
-<span class="normal">3257</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">3257</span>
 <span class="normal">3258</span>
 <span class="normal">3259</span>
 <span class="normal">3260</span>
@@ -25242,7 +25255,34 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
 <span class="normal">4685</span>
 <span class="normal">4686</span>
 <span class="normal">4687</span>
-<span class="normal">4688</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rsim_run</span><span class="p">(</span>
+<span class="normal">4688</span>
+<span class="normal">4689</span>
+<span class="normal">4690</span>
+<span class="normal">4691</span>
+<span class="normal">4692</span>
+<span class="normal">4693</span>
+<span class="normal">4694</span>
+<span class="normal">4695</span>
+<span class="normal">4696</span>
+<span class="normal">4697</span>
+<span class="normal">4698</span>
+<span class="normal">4699</span>
+<span class="normal">4700</span>
+<span class="normal">4701</span>
+<span class="normal">4702</span>
+<span class="normal">4703</span>
+<span class="normal">4704</span>
+<span class="normal">4705</span>
+<span class="normal">4706</span>
+<span class="normal">4707</span>
+<span class="normal">4708</span>
+<span class="normal">4709</span>
+<span class="normal">4710</span>
+<span class="normal">4711</span>
+<span class="normal">4712</span>
+<span class="normal">4713</span>
+<span class="normal">4714</span>
+<span class="normal">4715</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rsim_run</span><span class="p">(</span>
     <span class="n">scenario</span><span class="p">:</span> <span class="n">RsimScenario</span><span class="p">,</span>
     <span class="n">method</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"RK4"</span><span class="p">,</span>
     <span class="n">years</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">range</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -25286,6 +25326,15 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
 <span class="sd">        scenario.start_year + n)``. A range starting at any other year raises</span>
 <span class="sd">        ``ValueError``, since the run always reads forcing and effort from</span>
 <span class="sd">        the scenario's first month on.</span>
+<span class="sd">    fleet_dynamics : FleetEconParams, optional</span>
+<span class="sd">        Fleet economics (``pypath.core.fleet_dynamics``,</span>
+<span class="sd">        ``create_fleet_econ_params``): each fleet's capacity follows its</span>
+<span class="sd">        profit month by month, from the first month's effort, and sets the</span>
+<span class="sd">        effort the next month fishes at. The run keeps that effort in its</span>
+<span class="sd">        own copy of the scenario's ``ForcedEffort``, so the scenario's</span>
+<span class="sd">        matrix comes out of the run as it went in; the effort is in</span>
+<span class="sd">        ``RsimOutput.fleet_dynamics.out_Effort`` (row 0 the first month's,</span>
+<span class="sd">        row m the one set at the end of month m).</span>
 <span class="sd">    solver_options : dict, optional</span>
 <span class="sd">        Options of the continuous methods (unused by RK4 and AB):</span>
 <span class="sd">        ``rtol`` (&gt; 0, default 1e-6), ``atol`` (a scalar &gt; 0 or one value</span>
@@ -25384,6 +25433,8 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
 
     <span class="n">scenario</span><span class="p">,</span> <span class="n">_run_notes</span> <span class="o">=</span> <span class="n">_without_stanza_forced_biomass</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>
     <span class="n">_run_notes</span> <span class="o">=</span> <span class="n">_run_notes</span> <span class="o">+</span> <span class="n">_notes_on_unapplied_options</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">fleet_dynamics</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">scenario</span> <span class="o">=</span> <span class="n">_with_own_effort</span><span class="p">(</span><span class="n">scenario</span><span class="p">)</span>
     <span class="n">setup</span> <span class="o">=</span> <span class="n">_run_setup</span><span class="p">(</span><span class="n">scenario</span><span class="p">,</span> <span class="n">years</span><span class="p">,</span> <span class="n">mediation</span><span class="o">=</span><span class="n">mediation</span><span class="p">)</span>
     <span class="n">params</span> <span class="o">=</span> <span class="n">scenario</span><span class="o">.</span><span class="n">params</span>
     <span class="n">fishing_obj</span> <span class="o">=</span> <span class="n">scenario</span><span class="o">.</span><span class="n">fishing</span>
@@ -26487,7 +26538,8 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
                 <span class="n">n_fleets</span><span class="o">=</span><span class="n">_n_fd_fleets</span><span class="p">,</span>
             <span class="p">)</span>
 
-            <span class="c1"># Write effort into ForcedEffort for next month</span>
+            <span class="c1"># Write effort into ForcedEffort for next month: the run's own</span>
+            <span class="c1"># copy of the matrix (_with_own_effort), not the caller's</span>
             <span class="k">if</span> <span class="n">month</span> <span class="o">&lt;</span> <span class="n">n_months</span><span class="p">:</span>
                 <span class="n">fishing_obj</span><span class="o">.</span><span class="n">ForcedEffort</span><span class="p">[</span><span class="n">month</span><span class="p">,</span> <span class="mi">1</span> <span class="p">:</span> <span class="n">_n_fd_fleets</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="n">_fleet_effort</span>
 
