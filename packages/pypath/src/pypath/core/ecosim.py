@@ -3880,8 +3880,7 @@ def rsim_run(
             # runs (the derivative reads fishing_dict), and its catch starts
             # the year's cumulative catch
             _fleet_cumul_catch[:] = 0.0
-            params.FishQ = _original_fish_q.copy()
-            fishing_dict["FishQ"] = params.FishQ
+            fishing_dict["FishQ"] = _original_fish_q.copy()
         # The month's F, as the derivative applies it (EwE6 setFishTime)
         _fleet_med_now = None
         if params_dict.get("_mediation") is not None:
@@ -4515,18 +4514,20 @@ def rsim_run(
             if month < n_months:
                 fishing_obj.ForcedEffort[month, 1 : _n_fd_fleets + 1] = _fleet_effort
 
-            # Apply quota caps if TAC is set
+            # Apply quota caps if TAC is set. The capped FishQ is the run's
+            # own, kept in fishing_dict, where the derivative reads it; each
+            # cap replaces that array (apply_quota_caps returns a copy), so
+            # the caller's params.FishQ, the same array at the run's start,
+            # stays as it was
             if fleet_dynamics.tac is not None:
-                capped_q = _fleet_quota_fn(
-                    params.FishQ,
+                fishing_dict["FishQ"] = _fleet_quota_fn(
+                    fishing_dict["FishQ"],
                     _fleet_cumul_catch,
                     fleet_dynamics.tac,
                     params.FishThrough,
                     params.FishFrom,
                     _run_gear_lookup,
                 )
-                params.FishQ = capped_q
-                fishing_dict["FishQ"] = capped_q  # propagate to derivative
 
             # Store results — compute revenue/cost/profit for output
             _revenue = np.zeros(_n_fd_fleets)
