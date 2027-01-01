@@ -25282,7 +25282,8 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
 <span class="normal">4712</span>
 <span class="normal">4713</span>
 <span class="normal">4714</span>
-<span class="normal">4715</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rsim_run</span><span class="p">(</span>
+<span class="normal">4715</span>
+<span class="normal">4716</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rsim_run</span><span class="p">(</span>
     <span class="n">scenario</span><span class="p">:</span> <span class="n">RsimScenario</span><span class="p">,</span>
     <span class="n">method</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"RK4"</span><span class="p">,</span>
     <span class="n">years</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">range</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -25908,8 +25909,7 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
             <span class="c1"># runs (the derivative reads fishing_dict), and its catch starts</span>
             <span class="c1"># the year's cumulative catch</span>
             <span class="n">_fleet_cumul_catch</span><span class="p">[:]</span> <span class="o">=</span> <span class="mf">0.0</span>
-            <span class="n">params</span><span class="o">.</span><span class="n">FishQ</span> <span class="o">=</span> <span class="n">_original_fish_q</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
-            <span class="n">fishing_dict</span><span class="p">[</span><span class="s2">"FishQ"</span><span class="p">]</span> <span class="o">=</span> <span class="n">params</span><span class="o">.</span><span class="n">FishQ</span>
+            <span class="n">fishing_dict</span><span class="p">[</span><span class="s2">"FishQ"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_original_fish_q</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
         <span class="c1"># The month's F, as the derivative applies it (EwE6 setFishTime)</span>
         <span class="n">_fleet_med_now</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="n">params_dict</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_mediation"</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
@@ -26543,18 +26543,20 @@ interrupted. Without it (None, the default) the run is unchanged.</p>
             <span class="k">if</span> <span class="n">month</span> <span class="o">&lt;</span> <span class="n">n_months</span><span class="p">:</span>
                 <span class="n">fishing_obj</span><span class="o">.</span><span class="n">ForcedEffort</span><span class="p">[</span><span class="n">month</span><span class="p">,</span> <span class="mi">1</span> <span class="p">:</span> <span class="n">_n_fd_fleets</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="n">_fleet_effort</span>
 
-            <span class="c1"># Apply quota caps if TAC is set</span>
+            <span class="c1"># Apply quota caps if TAC is set. The capped FishQ is the run's</span>
+            <span class="c1"># own, kept in fishing_dict, where the derivative reads it; each</span>
+            <span class="c1"># cap replaces that array (apply_quota_caps returns a copy), so</span>
+            <span class="c1"># the caller's params.FishQ, the same array at the run's start,</span>
+            <span class="c1"># stays as it was</span>
             <span class="k">if</span> <span class="n">fleet_dynamics</span><span class="o">.</span><span class="n">tac</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="n">capped_q</span> <span class="o">=</span> <span class="n">_fleet_quota_fn</span><span class="p">(</span>
-                    <span class="n">params</span><span class="o">.</span><span class="n">FishQ</span><span class="p">,</span>
+                <span class="n">fishing_dict</span><span class="p">[</span><span class="s2">"FishQ"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_fleet_quota_fn</span><span class="p">(</span>
+                    <span class="n">fishing_dict</span><span class="p">[</span><span class="s2">"FishQ"</span><span class="p">],</span>
                     <span class="n">_fleet_cumul_catch</span><span class="p">,</span>
                     <span class="n">fleet_dynamics</span><span class="o">.</span><span class="n">tac</span><span class="p">,</span>
                     <span class="n">params</span><span class="o">.</span><span class="n">FishThrough</span><span class="p">,</span>
                     <span class="n">params</span><span class="o">.</span><span class="n">FishFrom</span><span class="p">,</span>
                     <span class="n">_run_gear_lookup</span><span class="p">,</span>
                 <span class="p">)</span>
-                <span class="n">params</span><span class="o">.</span><span class="n">FishQ</span> <span class="o">=</span> <span class="n">capped_q</span>
-                <span class="n">fishing_dict</span><span class="p">[</span><span class="s2">"FishQ"</span><span class="p">]</span> <span class="o">=</span> <span class="n">capped_q</span>  <span class="c1"># propagate to derivative</span>
 
             <span class="c1"># Store results — compute revenue/cost/profit for output</span>
             <span class="n">_revenue</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">_n_fd_fleets</span><span class="p">)</span>
