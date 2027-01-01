@@ -122,6 +122,14 @@ Results that change:
 - **Parallel work:** Monte Carlo, sensitivity analysis (`n_jobs`),
   `fit_to_timeseries(..., workers=)` and Ecospace runs
   (`rsim_run_spatial(..., n_jobs=)`) can use several processes.
+- **Fleet dynamics (1.38.2):** a run with `fleet_dynamics` leaves the
+  scenario's `ForcedEffort` and `FishQ` as they were, so a later run of that
+  scenario gives the results of the same run on a new scenario. The run
+  used to write the effort the dynamics set into `ForcedEffort`, so a later
+  run fished at that effort. A run that ended with a link closed by its TAC
+  used to leave that link's `FishQ` at 0: a later run caught nothing on the
+  link, and a run with the same TAC did not open it again, not even in a
+  new quota year. The run's own results are those of 1.38.1.
 
 ## Ecospace
 
