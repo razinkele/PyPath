@@ -8,13 +8,13 @@
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.11+-blue.svg" alt="Python 3.11+"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <a href="https://github.com/razinkele/PyPath/actions/workflows/ci.yml"><img src="https://github.com/razinkele/PyPath/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/version-1.38.1-blue" alt="Version">
+  <img src="https://img.shields.io/badge/version-1.38.2-blue" alt="Version">
   <a href="https://anaconda.org/razinka/pypath-ewe"><img src="https://img.shields.io/badge/conda-razinka-orange" alt="Conda"></a>
   <a href="https://razinkele.github.io/PyPath/"><img src="https://img.shields.io/badge/docs-API%20Reference-teal" alt="API Reference"></a>
 </p>
 
 
-### Current Version: 1.38.1
+### Current Version: 1.38.2
 
 **PyPath** is a Python implementation of the Ecopath with Ecosim (EwE) ecosystem modeling framework. It extends the R package [Rpath](https://github.com/NOAA-EDAB/Rpath) with significant new features — including the first complete lifecycle Individual-Based Model for European smelt — while maintaining full core compatibility.
 
@@ -299,7 +299,7 @@ pytest packages/pypath-shiny/tests/ -q --ignore=packages/pypath-shiny/tests/ui
 
 ## Development Status
 
-### Current Version: 1.38.1
+### Current Version: 1.38.2
 
 The core package has more than 4,000 tests, run in CI on every push; the app has about 1,400.
 

@@ -6,6 +6,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versions follow [Semant
 
 <!--next-version-placeholder-->
 
+## v1.38.2 (2027-01-01)
+
+### Bug Fixes
+
+- **ecosim**: A fleet-dynamics run leaves the scenario's effort as it was
+  ([`7a945af`](https://github.com/razinkele/PyPath/commit/7a945afd3af7f9e12cd54e862f55d2a5c41d65b0))
+
+- **ecosim**: A run with a TAC leaves the scenario's FishQ as it was
+  ([`a59ad9f`](https://github.com/razinkele/PyPath/commit/a59ad9faf939d86521fe15c3c20518833b17eff3))
+
+
 ## v1.38.1 (2026-12-30)
 
 ### Bug Fixes
