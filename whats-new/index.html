@@ -1405,6 +1405,13 @@ tell whose values the recruitment multipliers hold: once one of them is not
 <li><strong>Parallel work:</strong> Monte Carlo, sensitivity analysis (<code>n_jobs</code>),
   <code>fit_to_timeseries(..., workers=)</code> and Ecospace runs
   (<code>rsim_run_spatial(..., n_jobs=)</code>) can use several processes.</li>
+<li><strong>Fleet dynamics (1.38.2):</strong> a run with <code>fleet_dynamics</code> leaves the
+  scenario's <code>ForcedEffort</code> and <code>FishQ</code> as they were. The run
+  used to write the effort the dynamics set into <code>ForcedEffort</code>, so a later
+  run fished at that effort. A run that ended with a link closed by its TAC
+  used to leave that link's <code>FishQ</code> at 0: a later run caught nothing on the
+  link, and a run with the same TAC did not open it again, not even in a
+  new quota year. The run's own results are those of 1.38.1.</li>
 </ul>
 <h2 id="ecospace">Ecospace<a class="headerlink" href="#ecospace" title="Permanent link">&para;</a></h2>
 <ul>
