@@ -75,6 +75,13 @@ Results that change:
   with neither, 1.37 left the shape out there in silence, and the fleet
   fished at its base effort; the import of 1.38.0 stopped with an
   `IndexError` (see [Data import and export](#data-import-and-export)).
+- A run with `fleet_dynamics` leaves the scenario's `ForcedEffort` and
+  `FishQ` as they were (1.38.2). Up to 1.38.1 it wrote the effort the
+  dynamics set into `ForcedEffort`, so a later run of the scenario without
+  `fleet_dynamics` fished at that effort. A run that ended with a link
+  closed by its TAC left that link's `FishQ` at 0, so a later run caught
+  nothing on the link (see
+  [Ecosim solvers and speed](#ecosim-solvers-and-speed)).
 
 ## EwE parity
 
